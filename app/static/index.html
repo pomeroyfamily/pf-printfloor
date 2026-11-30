@@ -129,6 +129,16 @@
   <div class="cam-foot"><button type="button" class="btn ghost" id="camSmooth" aria-pressed="false" hidden>Smooth video (home network only)</button></div>
 </dialog>
 
+<!-- U1 Remote Screen (extended firmware): the printer's touchscreen, live, with touch -->
+<dialog class="cam-dlg screen-dlg" id="screenDlg" aria-labelledby="screenTitle">
+  <div class="sheet-head">
+    <div><h2 id="screenTitle"></h2><p class="muted" id="screenSub">Remote Screen: taps go to the printer</p></div>
+    <button type="button" class="icon-btn" data-close aria-label="Close Remote Screen">✕</button>
+  </div>
+  <div class="cam-view screen-view"><img id="screenImg" alt="The printer's touchscreen" draggable="false" hidden><i class="touch-ring" id="screenRing" hidden></i><p class="muted" id="screenMsg">Connecting to the printer…</p></div>
+  <div class="cam-foot"><a class="btn ghost" id="screenDirect" target="_blank" rel="noopener noreferrer">Open on the printer (home network only)</a></div>
+</dialog>
+
 <!-- Job preview, bigger (click a card's preview picture) -->
 <dialog class="cam-dlg thumb-dlg" id="thumbDlg" aria-labelledby="thumbTitle">
   <div class="sheet-head">

@@ -327,7 +327,17 @@ body:not([data-sort="manual"]) .grip { visibility: hidden; }
 .btn.danger:disabled { opacity: .45; cursor: not-allowed; }
 
 .icon-stack { display: inline-grid; grid-template-rows: 36px 36px; grid-auto-flow: column; grid-auto-columns: 36px; gap: 4px; align-items: center; flex: none; }
-a.icon-btn { display: inline-grid; place-items: center; text-decoration: none; }
+.screen-btn { display: inline-grid; place-items: center; }
+/* Remote Screen popup: the picture at its own shape (no letterboxing, so taps map straight to screen pixels) */
+.cam-dlg.screen-dlg { width: min(980px, calc(100vw - 24px), calc((100vh - 150px) * 1.5)); }   /* the U1 screen is 3:2 */
+.screen-view { position: relative; overflow: hidden; }
+.cam-view.screen-view img { width: 100%; height: auto; max-height: none; touch-action: none; user-select: none;
+  -webkit-user-select: none; cursor: pointer; image-rendering: auto; }
+.touch-ring { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / .85); pointer-events: none; opacity: 0; }
+.touch-ring.go { animation: touch-ring .45s ease-out; }
+@keyframes touch-ring { from { opacity: 1; transform: scale(.5); } to { opacity: 0; transform: scale(1.4); } }
+#screenDirect { text-decoration: none; }
 .icon-stack .screen-btn { grid-row: 1; }
 .icon-ph { width: 36px; height: 36px; display: block; }
 .card.compact .card-head .icon-stack { margin-left: auto; flex: none; }

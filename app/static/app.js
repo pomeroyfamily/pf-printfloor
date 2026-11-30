@@ -312,10 +312,8 @@ function iconStack(p) {
   return `<span class="icon-stack">${camBtn(p) || ph}${pwrBtn(p) || ph}${screenBtn(p)}</span>`;
 }
 function screenBtn(p) {
-  const url = p.status?.screen_url;
-  if (!url || !/^https?:\/\//.test(url)) return "";
-  const tip = "Remote Screen: the printer's touchscreen in a new tab (home network only)";
-  return `<a class="icon-btn screen-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Remote Screen: ${esc(p.name)}" title="${tip}">${SCREEN_SVG}</a>`;
+  if (!p.status?.screen_url) return "";
+  return `<button type="button" class="icon-btn screen-btn" data-screen aria-label="Remote Screen: ${esc(p.name)}" title="Remote Screen: the printer's touchscreen">${SCREEN_SVG}</button>`;
 }
 // Bambu reached through Bambu's cloud (away from the LAN): no built-in camera that way.
 const viaCloud = (p) => p.status?.link === "cloud" && p.status?.connection === "online";
@@ -2736,6 +2734,8 @@ document.addEventListener("click", (e) => {
   if (cb) openCamera(cb.closest(".card").dataset.id);
   const pb = e.target.closest("[data-power-open]");
   if (pb) openPower(pb.closest(".card").dataset.id);
+  const sb = e.target.closest("[data-screen]");
+  if (sb) openScreen(sb.closest(".card").dataset.id);
   if (e.target.closest("[data-open-add]")) openAdd();
 });
 for (const dlg of document.querySelectorAll("dialog")) {
@@ -2814,6 +2814,101 @@ $("#camDlg").addEventListener("close", () => { setCamFull(false); closeCameraStr
 // Full screen: the real thing where the browser allows it (desktop, iPad), otherwise the popup fills the window
 // (iPhone Safari only allows full screen for <video>).
 function camFullNow() { return $("#camDlg").classList.contains("full"); }
+// ---------------------------------------------------------------- U1 Remote Screen (through the dashboard)
+// The picture is polled (the printer answers 304 when nothing changed); taps, drags and swipes are sent as
+// down / move / up in the screen's own pixels, like the printer's own Remote Screen page does.
+const scr = { id: null, timer: null, etag: null, url: null, busy: false, down: false, lastMove: 0, fails: 0 };
+const SCREEN_POLL_MS = 500;
+function openScreen(id) {
+  const p = state.printers.find((x) => x.id === id);
+  if (!p?.status?.screen_url) return;
+  Object.assign(scr, { id, etag: null, fails: 0, down: false });
+  $("#screenTitle").textContent = p.name;
+  $("#screenDirect").href = p.status.screen_url;
+  $("#screenImg").hidden = true;
+  $("#screenMsg").hidden = false;
+  $("#screenMsg").textContent = "Connecting to the printer…";
+  $("#screenDlg").showModal();
+  pollScreen();
+}
+function stopScreen() {
+  clearTimeout(scr.timer);
+  scr.timer = null; scr.id = null;
+  if (scr.url) { URL.revokeObjectURL(scr.url); scr.url = null; }
+}
+async function pollScreen() {
+  const id = scr.id;
+  if (!id || !$("#screenDlg").open) return;
+  if (document.visibilityState === "visible" && !scr.busy) {
+    scr.busy = true;
+    try {
+      const r = await fetch(`/api/printers/${encodeURIComponent(id)}/screen.png`,
+        { cache: "no-store", headers: scr.etag ? { "If-None-Match": scr.etag } : {} });
+      if (id !== scr.id) return;
+      if (r.status === 200) {
+        const blob = await r.blob();
+        scr.etag = r.headers.get("ETag");
+        const old = scr.url;
+        scr.url = URL.createObjectURL(blob);
+        $("#screenImg").src = scr.url;
+        if (old) URL.revokeObjectURL(old);
+        $("#screenImg").hidden = false; $("#screenMsg").hidden = true; scr.fails = 0;
+      } else if (r.status !== 304) {
+        let msg = `the dashboard answered ${r.status}`;
+        try { msg = (await r.json()).detail || msg; } catch (_) { /* not JSON */ }
+        if (++scr.fails >= 3 || $("#screenImg").hidden) {
+          $("#screenImg").hidden = true; $("#screenMsg").hidden = false;
+          $("#screenMsg").textContent = `Can't show the screen: ${msg}`;
+        }
+      }
+    } catch (_) {
+      if (++scr.fails >= 3) { $("#screenMsg").hidden = false; $("#screenMsg").textContent = "Can't reach the dashboard."; }
+    } finally { scr.busy = false; }
+  }
+  if (id === scr.id) scr.timer = setTimeout(pollScreen, SCREEN_POLL_MS);
+}
+function screenXY(e) {
+  const img = $("#screenImg"), r = img.getBoundingClientRect();
+  if (!img.naturalWidth || !r.width) return null;
+  const x = Math.round((e.clientX - r.left) * img.naturalWidth / r.width);
+  const y = Math.round((e.clientY - r.top) * img.naturalHeight / r.height);
+  if (x < 0 || y < 0 || x > img.naturalWidth || y > img.naturalHeight) return null;
+  return { x, y };
+}
+function sendScreenTouch(a, pt) {
+  if (!scr.id || !pt) return;
+  fetch(`/api/printers/${encodeURIComponent(scr.id)}/screen/touch`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ a, x: pt.x, y: pt.y }),
+  }).then((r) => { if (r.status === 204) setTimeout(() => { clearTimeout(scr.timer); pollScreen(); }, 120); })   // show the result sooner
+    .catch(() => {});
+}
+function screenRing(e) {
+  const ring = $("#screenRing"), v = $("#screenDlg .screen-view").getBoundingClientRect();
+  ring.style.left = `${e.clientX - v.left}px`; ring.style.top = `${e.clientY - v.top}px`;
+  ring.hidden = false; ring.classList.remove("go"); void ring.offsetWidth; ring.classList.add("go");
+}
+function setupScreen() {
+  const img = $("#screenImg");
+  img.addEventListener("pointerdown", (e) => {
+    const pt = screenXY(e);
+    if (!pt) return;
+    e.preventDefault();
+    img.setPointerCapture?.(e.pointerId);
+    scr.down = true; screenRing(e); sendScreenTouch("down", pt);
+  });
+  img.addEventListener("pointermove", (e) => {
+    if (!scr.down || performance.now() - scr.lastMove < 50) return;          // at most 20 moves a second
+    scr.lastMove = performance.now();
+    sendScreenTouch("move", screenXY(e));
+  });
+  const up = (e) => { if (!scr.down) return; scr.down = false; sendScreenTouch("up", screenXY(e) || { x: 0, y: 0 }); };
+  img.addEventListener("pointerup", up);
+  img.addEventListener("pointercancel", up);
+  img.addEventListener("contextmenu", (e) => e.preventDefault());
+  $("#screenDlg").addEventListener("close", stopScreen);
+}
+setupScreen();
+
 function setCamFull(on) {
   const dlg = $("#camDlg");
   dlg.classList.toggle("full", on);

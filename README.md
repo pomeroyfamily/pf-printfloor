@@ -277,8 +277,9 @@ reach the page can use it.
 - **Reached by a domain name** (e.g. `printfloor.example.com` through a tunnel or proxy): add that name to
   `PRINTER_DASH_ALLOWED_HOSTS`. Otherwise the dashboard answers "doesn't answer to the name …". This blocks
   *DNS rebinding*, where a web page you visit points its own domain at the dashboard's address to control it.
-- The U1 "Smooth video" and "Remote Screen" buttons connect directly to the printer and only work on the home
-  network.
+- The U1 "Smooth video" button connects directly to the printer and only works on the home network.
+- **U1 Remote Screen** (extended firmware) passes taps through to the printer's touchscreen: anyone who can open
+  the dashboard can operate those printers' screens. Keep the dashboard behind a sign-in if it's on the internet.
 - The **AI connector** is off until you turn it on. When on, `/mcp` answers anyone with its token, read-only;
   behind Cloudflare Access only that path is let through ([docs/ai-connector.md](docs/ai-connector.md)).
 
