@@ -326,7 +326,9 @@ body:not([data-sort="manual"]) .grip { visibility: hidden; }
 .card[data-power="off"] .media, .card[data-power="off"] .card-body { opacity: .4; }
 .btn.danger:disabled { opacity: .45; cursor: not-allowed; }
 
-.icon-stack { display: inline-flex; flex-direction: column; gap: 4px; align-items: center; flex: none; }
+.icon-stack { display: inline-grid; grid-template-rows: 36px 36px; grid-auto-flow: column; grid-auto-columns: 36px; gap: 4px; align-items: center; flex: none; }
+a.icon-btn { display: inline-grid; place-items: center; text-decoration: none; }
+.icon-stack .screen-btn { grid-row: 1; }
 .icon-ph { width: 36px; height: 36px; display: block; }
 .card.compact .card-head .icon-stack { margin-left: auto; flex: none; }
 .pwr-btn { width: 36px; height: 36px; display: inline-grid; place-items: center; }

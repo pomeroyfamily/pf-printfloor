@@ -336,3 +336,50 @@ def test_u1_manual_cancel_stays_cancelled():
     assert _step(d, "cancelled", TANGLE).state.value == "cancelled"   # ... and a person cancelled it later
     d = _u1_driver()                                 # dashboard started after the print ended: not guessed
     assert _step(d, "cancelled", HOMING).state.value == "cancelled"
+
+
+def _screen_server(code, ctype="image/png"):
+    """Tiny stand-in for the U1's nginx /screen/snapshot answers."""
+    import http.server
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            body = b"\x89PNG\r\n\x1a\n" if code == 200 else b"x"
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@pytest.mark.parametrize("code,ctype,running", [(200, "image/png", True), (401, "text/html", True),
+                                                (502, "text/html", False), (404, "text/html", False),
+                                                (200, "text/html", False)])
+def test_u1_remote_screen_detection(monkeypatch, code, ctype, running):
+    """Extended firmware: /screen/snapshot answers (image, or 401 with web sign-in on) only while Remote Screen runs;
+    nginx gives 502 when it's turned off, and stock firmware has no /screen/ at all."""
+    srv = _screen_server(code, ctype)
+    try:
+        cls = get_driver("snapmaker.u1")
+        monkeypatch.setattr(cls, "screen_port", srv.server_address[1])
+        d = cls(PrinterConfig(id="u1", name="U1-1", driver="snapmaker.u1", host="127.0.0.1"), lambda s: None)
+        got = d._check_screen()
+        assert got == (f"http://127.0.0.1:{srv.server_address[1]}/screen/" if running else None)
+    finally:
+        srv.shutdown()
+
+
+def test_u1_remote_screen_unreachable_is_no_button(monkeypatch):
+    from tests.fakes.bambu_server import free_port
+    cls = get_driver("snapmaker.u1")
+    monkeypatch.setattr(cls, "screen_port", free_port())
+    d = cls(PrinterConfig(id="u1", name="U1-1", driver="snapmaker.u1", host="127.0.0.1"), lambda s: None)
+    assert d._check_screen() is None
+    assert get_driver("klipper.generic").remote_screen is False

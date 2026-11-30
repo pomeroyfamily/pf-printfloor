@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, Optional
 
@@ -36,6 +38,7 @@ AUTH_HELP = ("the printer refused this computer ({}). Enter its Moonraker API ke
 
 
 UPTIME_EVERY_S = 300
+SCREEN_EVERY_S = 300            # U1 Remote Screen: look every 5 min (and after every reconnect)
 
 
 def boot_time(uptime_s) -> Optional[datetime]:
@@ -54,6 +57,8 @@ class KlipperPrinter(PrinterBase):
     default_ports: ClassVar[tuple[int, ...]] = (80, 7125)
     chamber_sensor: ClassVar[Optional[str]] = None
     u1_filament: ClassVar[bool] = False
+    remote_screen: ClassVar[bool] = False      # look for the extended firmware's Remote Screen (/screen/)
+    screen_port: ClassVar[int] = 80            # nginx, even when Moonraker is set to 7125
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -71,6 +76,8 @@ class KlipperPrinter(PrinterBase):
         self._totals_at: Optional[float] = None       # None = read on the first poll
         self._booted_at = None                          # from /machine/proc_stats system_uptime
         self._uptime_at: Optional[float] = None
+        self._screen_url: Optional[str] = None
+        self._screen_at: Optional[float] = None       # None = check on the next poll
 
     # ------------------------------------------------------------------ connection
     def _connect(self) -> HttpJson:
@@ -118,6 +125,7 @@ class KlipperPrinter(PrinterBase):
         if self._http is None or self._static is None:
             self._http = self._connect()
             self._static = self._load_static(self._http)
+            self._screen_at = None                          # (re)connected, maybe after a reboot: look again
         h, static = self._http, self._static
         st = h.get(self._query_path(static))["result"]["status"]
         if self._totals_at is None or time.monotonic() - self._totals_at > 600:            # lifetime totals every 10 min
@@ -133,6 +141,9 @@ class KlipperPrinter(PrinterBase):
                 self._booted_at = boot_time(up)
             except DriverError:
                 self._booted_at = None                  # machine component missing / not allowed
+        if self.remote_screen and (self._screen_at is None or time.monotonic() - self._screen_at > SCREEN_EVERY_S):
+            self._screen_at = time.monotonic()
+            self._screen_url = self._check_screen()
         fname = (st.get("print_stats") or {}).get("filename") or None
         if fname != self._meta_for:
             self._meta_for, self._meta = fname, None
@@ -162,6 +173,7 @@ class KlipperPrinter(PrinterBase):
         self._printer_stopped(st, status)
         status.device_name = static.get("name") or self._fallback_name(static)
         status.booted_at = self._booted_at
+        status.screen_url = self._screen_url
         if isinstance(self._totals, dict) and isinstance(self._totals.get("total_print_time"), (int, float)):
             status.lifetime_print_s = float(self._totals["total_print_time"])
             jobs = self._totals.get("total_jobs")
@@ -173,6 +185,20 @@ class KlipperPrinter(PrinterBase):
             status.job.thumbnail_url = self._thumb_url
             status.job.thumbnail_source = "printer"
         await self._publish(status)
+
+    def _check_screen(self) -> Optional[str]:
+        """Blocking. The extended firmware serves /screen/ always; /screen/snapshot only answers (an image, or 401 when
+        the firmware's web sign-in is on) while Remote Screen is turned on and running. Otherwise nginx gives 502."""
+        base = f"http://{self.config.host}" + ("" if self.screen_port == 80 else f":{self.screen_port}")
+        req = urllib.request.Request(base + "/screen/snapshot", headers={"User-Agent": "pf-printfloor"})
+        try:
+            with urllib.request.urlopen(req, timeout=4) as r:
+                ok = r.status == 200 and (r.headers.get("Content-Type") or "").startswith("image/")
+        except urllib.error.HTTPError as e:
+            ok = e.code in (401, 403)                      # signed-in only, but running
+        except Exception:  # noqa: BLE001 - not reachable / no extended firmware: no button
+            ok = False
+        return base + "/screen/" if ok else None
 
     def _printer_stopped(self, st: dict, status) -> None:
         """U1: a print the PRINTER stopped (e.g. "Corexy home is unstable" while homing) reports state "cancelled",
@@ -258,6 +284,7 @@ class SnapmakerU1(KlipperPrinter):
     default_ports = (80, 7125)
     chamber_sensor = "temperature_sensor cavity"
     u1_filament = True
+    remote_screen = True
 
     def _add_static(self, h: HttpJson, static: dict) -> None:
         try:
