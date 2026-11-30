@@ -24,8 +24,14 @@ Driver `snapmaker.u1`. Connects to Moonraker over HTTP (port 80). Local network 
 
 The extended firmware can show the printer's touchscreen in a browser, with touch control
 (`http://<printer>/screen/`). When it's turned on and running, the U1's card gets a **Remote Screen** button (a
-monitor icon next to the camera) that opens it in a new tab. Like Smooth video, it goes straight to the printer, so
-it only works on the home network.
+monitor icon next to the camera). It opens the printer's screen in a window inside the dashboard, live, and **taps,
+drags and swipes go to the printer**, just like touching the real screen. It goes through the dashboard, so it also
+works away from home. **Open on the printer** in that window opens the printer's own page instead (home network
+only).
+
+**Touch control is real control.** Anyone who can open your dashboard can use the printer's screen through it:
+cancel a print, move the axes, start a print. Keep the dashboard behind a sign-in (for example Cloudflare Access)
+if it's reachable from the internet.
 
 - Turn it on in the printer's Firmware Config page (`http://<printer>/firmware-config/` → Web → **Remote Screen
   Access**), then reboot the printer once it's done printing. A reboot ends a running print.

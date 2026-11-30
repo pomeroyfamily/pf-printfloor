@@ -28,6 +28,7 @@ from .history import usage_key
 from .plugs import GoveeAuthError, GoveeError, suggest_plugs
 from .manager import Manager
 from . import mcp as mcp_server
+from . import remote_screen
 from .store import DuplicatePrinter, PrinterStore
 
 log = logging.getLogger(__name__)
@@ -124,6 +125,12 @@ class NotifyPerson(BaseModel):
 
 class NotifyDefaults(BaseModel):
     defaults: dict[str, bool]
+
+
+class ScreenTouch(BaseModel):
+    a: str
+    x: int
+    y: int
 
 
 class NotifyLink(BaseModel):
@@ -394,6 +401,39 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         f = _feed(request, pid)
         return {"running": f.running, "label": f.label, "error": f.error, "viewers": f.viewers, "seq": f.seq,
                 "player_url": f.player_url}
+
+    # ------------------------------------------------------------------ U1 Remote Screen (extended firmware)
+    def _screen_base(request: Request, pid: str) -> str:
+        m = mgr(request)
+        cfg = m.store.get(pid)
+        st = m.status.get(pid)
+        url = st.screen_url if st else None
+        if not cfg or not url or not url.startswith(f"http://{cfg.host}") or not url.endswith("/screen/"):
+            raise HTTPException(404, "Remote Screen isn't running on this printer")
+        return url
+
+    @app.get("/api/printers/{pid}/screen.png")
+    async def screen_png(pid: str, request: Request):
+        base = _screen_base(request, pid)
+        try:
+            png, etag = await asyncio.to_thread(remote_screen.snapshot, base, request.headers.get("if-none-match"))
+        except remote_screen.ScreenError as e:
+            raise HTTPException(502, str(e))
+        hdr = {**NO_STORE, **({"ETag": etag} if etag else {})}
+        if png is None:
+            return Response(status_code=304, headers=hdr)
+        return Response(png, media_type="image/png", headers=hdr)
+
+    @app.post("/api/printers/{pid}/screen/touch")
+    async def screen_touch(pid: str, body: ScreenTouch, request: Request):
+        base = _screen_base(request, pid)
+        try:
+            await asyncio.to_thread(remote_screen.touch, base, body.a, body.x, body.y)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except remote_screen.ScreenError as e:
+            raise HTTPException(502, str(e))
+        return Response(status_code=204)
 
     @app.get("/api/printers/{pid}/camera.jpg")
     async def camera_snapshot(pid: str, request: Request, after: int = 0, wait: float = 1.5):
