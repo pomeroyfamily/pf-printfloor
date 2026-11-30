@@ -20,6 +20,20 @@ Driver `snapmaker.u1`. Connects to Moonraker over HTTP (port 80). Local network 
 - The extended firmware is not made by Snapmaker or by this project. Read its instructions and keep the stock
   firmware file so you can go back.
 
+## Remote Screen (extended firmware)
+
+The extended firmware can show the printer's touchscreen in a browser, with touch control
+(`http://<printer>/screen/`). When it's turned on and running, the U1's card gets a **Remote Screen** button (a
+monitor icon next to the camera) that opens it in a new tab. Like Smooth video, it goes straight to the printer, so
+it only works on the home network.
+
+- Turn it on in the printer's Firmware Config page (`http://<printer>/firmware-config/` → Web → **Remote Screen
+  Access**), then reboot the printer once it's done printing. A reboot ends a running print.
+- The dashboard checks every 5 minutes and after the printer reconnects, so the button shows up within a few
+  minutes of the reboot. Turned off again, the button goes away the same way.
+- The firmware's docs don't mention a password for this page unless you turn on the Firmware Config web sign-in,
+  so anyone on your home network can use the touchscreen.
+
 **If extended-firmware pictures come back empty** (black or no picture) after installing it: in the printer's
 camera settings set the camera to **Internal**, save, then set it back to **Paxx12** and save.
 

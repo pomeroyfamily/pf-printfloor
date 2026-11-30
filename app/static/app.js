@@ -296,6 +296,7 @@ function cardHTML(p, inOverlay = false) {
 }
 
 const CAM_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>';
+const SCREEN_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10.5 8.5v4l1.2-1.1 1 2 .9-.4-1-2h1.6z" fill="currentColor" stroke-width="1"/></svg>';
 const POWER_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
 function pwrBtn(p) {
   if (!p.power) return "";
@@ -305,9 +306,16 @@ function pwrBtn(p) {
   return `<button type="button" class="icon-btn pwr-btn" data-power-open data-pstate="${s}" aria-label="Power for ${esc(p.name)}: ${tip}" title="${tip}">${POWER_SVG}</button>`;
 }
 // Always two slots (camera over power) so every card has the same size; a missing button leaves blank space.
+// A U1 running the extended firmware's Remote Screen gets a third button beside them (a second column).
 function iconStack(p) {
   const ph = `<span class="icon-ph" aria-hidden="true"></span>`;
-  return `<span class="icon-stack">${camBtn(p) || ph}${pwrBtn(p) || ph}</span>`;
+  return `<span class="icon-stack">${camBtn(p) || ph}${pwrBtn(p) || ph}${screenBtn(p)}</span>`;
+}
+function screenBtn(p) {
+  const url = p.status?.screen_url;
+  if (!url || !/^https?:\/\//.test(url)) return "";
+  const tip = "Remote Screen: the printer's touchscreen in a new tab (home network only)";
+  return `<a class="icon-btn screen-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Remote Screen: ${esc(p.name)}" title="${tip}">${SCREEN_SVG}</a>`;
 }
 // Bambu reached through Bambu's cloud (away from the LAN): no built-in camera that way.
 const viaCloud = (p) => p.status?.link === "cloud" && p.status?.connection === "online";
@@ -389,7 +397,7 @@ function rowHTML(p) {
     <div class="lc lc-time">${cyc || esc(time)}</div>
     <div class="lc lc-filament"><div class="spools dense${units.length > 2 || units.reduce((n, u) => n + u.slots.length, 0) > 7 ? " denser" : ""}">${spools}</div></div>
     <div class="lc lc-location">${esc(locName(locOf(p)))}</div>
-    <div class="lc lc-actions">${camBtn(p) || ph}${pwrBtn(p) || ph}<button type="button" class="btn" data-details>Details</button></div>`;
+    <div class="lc lc-actions">${screenBtn(p)}${camBtn(p) || ph}${pwrBtn(p) || ph}<button type="button" class="btn" data-details>Details</button></div>`;
 }
 
 function renderCard(p, el) {

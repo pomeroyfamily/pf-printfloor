@@ -132,6 +132,7 @@ class PrinterStatus(BaseModel):
     lifetime_jobs: Optional[int] = None
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     link: Optional[str] = None               # Bambu: "local" or "cloud" (how the dashboard reaches it right now)
+    screen_url: Optional[str] = None          # U1 extended firmware "Remote Screen" (/screen/), when it's running
     last_seen_at: Optional[datetime] = None   # last time the printer itself reported (shown on offline cards)
     booted_at: Optional[datetime] = None      # when the printer's own computer last started (Klipper: uptime;
                                               # Bambu: report counter starting over, detected by the manager)
