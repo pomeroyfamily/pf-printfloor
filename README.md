@@ -228,7 +228,8 @@ Everything else is configured in the app (gear menu):
   mean "any of these"; ticks in different sections must all match. What's picked shows as chips next to the
   buttons (✕ removes one, **Clear all** removes them all). **Manage locations…** is at the bottom.
 - **Group** button: **None**, **Status**, **Maker**, **Model** or **Location**. Each group gets its own lane with a
-  title and count; click the title to fold it (remembered per browser, per kind of grouping). Grouped by status,
+  title and count; click the title to fold it (remembered per browser, per kind of grouping). Under **Order** in
+  the same menu, ▲/▼ move a lane (e.g. Paused first, or Snapmaker above Bambu Lab); remembered per browser. Grouped by status,
   printers move lanes on their own as their status changes. Sorting and dragging cards work within a lane; move
   a printer to another location in Details.
 - **Fold the toolbar**: the small arrow at the top right hides the buttons for more room (remembered per browser);

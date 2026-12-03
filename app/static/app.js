@@ -5,7 +5,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const state = { printers: [], catalog: [], account: null, detailsId: null, view: "full", overlayId: null,
-                filter: new Set(), locs: new Set(), groupBy: "none", collapsed: new Set(),
+                filter: new Set(), locs: new Set(), groupBy: "none", collapsed: new Set(), laneOrder: {},
                 layout: { dashboard: { name: "PF PrintFloor", banner: true }, locations: { items: [], default: null } } };
 const VIEWS = ["full", "compact", "list"];
 
@@ -487,8 +487,15 @@ function laneOf(p) {
     default: return "";
   }
 }
-// lanes in display order: [{id, name, color?}]
+// lanes in display order: [{id, name, color?}]. Your order from the Group menu (per kind, per browser) comes
+// first; lanes it doesn't name yet (a new maker, say) follow in their usual order.
 function lanes() {
+  const list = defaultLanes(), mine = state.laneOrder[state.groupBy];
+  if (!Array.isArray(mine) || !mine.length) return list;
+  const at = new Map(mine.map((id, i) => [id, i]));
+  return list.map((l, i) => [l, at.has(l.id) ? at.get(l.id) : mine.length + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+}
+function defaultLanes() {
   const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
   switch (state.groupBy) {
     case "status": return Object.keys(STATUS_RANK).sort((a, b) => STATUS_RANK[a] - STATUS_RANK[b])
@@ -611,11 +618,16 @@ function loadFilter() {
     state.collapsed = new Set(lanesSaved != null ? JSON.parse(lanesSaved)
       : JSON.parse(localStorage.getItem("collapsedLocs") || "[]").map((id) => `location:${id}`));   // from before lanes
   } catch (_) { state.collapsed = new Set(); }
+  try {
+    const o = JSON.parse(localStorage.getItem("laneOrder") || "{}");
+    state.laneOrder = o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  } catch (_) { state.laneOrder = {}; }
 }
 function saveFilter() {
   try {
     localStorage.setItem("filter", JSON.stringify([...state.filter]));
     localStorage.setItem("groups", JSON.stringify([...state.groups]));
+    localStorage.setItem("laneOrder", JSON.stringify(state.laneOrder));
     localStorage.setItem("sort", state.sort);
     localStorage.setItem("sortDir", state.sortDir);
     localStorage.setItem("locs", JSON.stringify([...state.locs]));
@@ -769,9 +781,19 @@ function renderGroupBtn() {
   if (!$("#groupPop").hidden) renderGroupPop();
 }
 function renderGroupPop() {
-  const html = `<div class="pop-sec" role="radiogroup" aria-label="Group printers by">` + GROUP_BYS.map(([k, label]) =>
+  let html = `<div class="pop-sec" role="radiogroup" aria-label="Group printers by">` + GROUP_BYS.map(([k, label]) =>
     `<label class="check radio"><input type="radio" name="groupBy" value="${k}" ${state.groupBy === k ? "checked" : ""}><span>${label}</span></label>`).join("")
     + `</div>`;
+  if (grouped()) {
+    const ls = lanes(), last = ls.length - 1;
+    const custom = Array.isArray(state.laneOrder[state.groupBy]) && state.laneOrder[state.groupBy].length;
+    html += `<div class="pop-sec lane-order"><h4>Order</h4>` + ls.map((l, i) =>
+      `<div class="lane-row" data-lane="${esc(l.id)}">${l.color ? `<i class="lane-dot" style="background:${l.color}" aria-hidden="true"></i>` : ""}<span>${esc(l.name)}</span>
+        <button type="button" class="icon-btn mini" data-lane-move="-1" aria-label="Move ${esc(l.name)} up"${i === 0 ? " disabled" : ""}>▲</button>
+        <button type="button" class="icon-btn mini" data-lane-move="1" aria-label="Move ${esc(l.name)} down"${i === last ? " disabled" : ""}>▼</button></div>`).join("")
+      + (custom ? `<div class="pop-foot"><button type="button" class="link-btn" data-lane-reset>Reset order</button></div>` : "")
+      + `</div>`;
+  }
   const pop = $("#groupPop");
   if (pop.childNodes.length) morph(pop, html); else pop.innerHTML = html;
   syncChecks(pop);
@@ -791,6 +813,22 @@ function setupGroup() {
     regroup();
   });
   $("#groupPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { setGroupPop(false); $("#groupBtn").focus(); } });
+  $("#groupPop").addEventListener("click", (e) => {
+    if (e.target.closest("[data-lane-reset]")) {
+      delete state.laneOrder[state.groupBy];
+      regroup(); renderGroupPop(); return;
+    }
+    const b = e.target.closest("[data-lane-move]");
+    if (!b) return;
+    const id = b.closest("[data-lane]").dataset.lane, dir = Number(b.dataset.laneMove);
+    const ids = lanes().map((l) => l.id), i = ids.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    state.laneOrder[state.groupBy] = ids;
+    regroup(); renderGroupPop();
+    const again = $(`#groupPop [data-lane="${CSS.escape(id)}"] [data-lane-move="${dir}"]`);   // keep moving with Enter
+    (again && !again.disabled ? again : $(`#groupPop [data-lane="${CSS.escape(id)}"] [data-lane-move="${-dir}"]`))?.focus();
+  });
   for (const box of [$("#grid"), $("#wallGrid")]) box.addEventListener("click", (e) => {      // fold a lane
     const t = e.target.closest("[data-lane-toggle]");
     if (!t) return;
