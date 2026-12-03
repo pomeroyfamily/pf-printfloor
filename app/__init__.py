@@ -1,2 +1,2 @@
 """PF PrintFloor: a live, status-only dashboard for a fleet of 3D printers."""
-__version__ = "0.5.3"   # keep in step with pyproject.toml (tests/test_web.py checks)
+__version__ = "0.5.4"   # keep in step with pyproject.toml (tests/test_web.py checks)
