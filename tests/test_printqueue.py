@@ -245,3 +245,18 @@ def test_compose_path_mapping(env, monkeypatch):
     assert [l["id"] for l in env.get("/api/pq/board").json()["settings"]["saved_locations"]] == ["nas"]
     other = env.post("/api/pq/fileinfo", json={"pasted": "C:\\Users\\d\\Downloads\\Owl Box"}).json()
     assert not other["readable"] and not other["mapped"] and other["name"] == "Owl Box"
+
+
+def test_only_added_printers_count(env):
+    mgr = env.app.state.mgr
+    a = env.post("/api/printers", json=BAMBU).json()
+    other = dict(BAMBU, name="U1-1", host="10.0.0.190", serial="01S099000000015")
+    b = env.post("/api/printers", json=other).json()
+    env.post("/api/pq/printers", json={"printer_id": a["id"]})
+    ev = {"type": "job_ended", "result": "finished", "job": "Claw_PETG"}
+    assert mgr.pq.on_job_ended({**ev, "printer_id": b["id"]}) is None        # not in the queue: ignored
+    assert mgr.pq.on_job_ended({**ev, "printer_id": a["id"]}) == "inbox"
+    assert env.get("/api/pq/board").json()["inbox_count"] == 1
+    # an item left from a printer later taken out of the queue stops showing
+    env.delete(f"/api/pq/printers/{a['id']}")
+    assert env.get("/api/pq/inbox").json() == [] and env.get("/api/pq/board").json()["inbox_count"] == 0

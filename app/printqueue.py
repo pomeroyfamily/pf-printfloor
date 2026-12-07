@@ -826,6 +826,8 @@ class PrintQueue:
         happened ('done' / 'inbox') or None (failed / cancelled / not tracked)."""
         if ev.get("type") != "job_ended" or ev.get("result") != "finished":
             return None
+        if not self._printer_row(ev.get("printer_id") or ""):
+            return None                                    # printer not in the queue: not tracked
         name = ev.get("file_name") or ev.get("job") or ""
         key = norm_name(name)
         if not key:
@@ -855,13 +857,15 @@ class PrintQueue:
     def inbox(self) -> list[dict]:
         with self.lock:
             rows = self.db.execute("SELECT id, job_id, printer_id, printer_name, print_name, ended_at FROM pq_inbox "
-                                   "WHERE status = 'open' ORDER BY id DESC LIMIT 500").fetchall()
+                                   "WHERE status = 'open' AND printer_id IN (SELECT printer_id FROM pq_printers) "
+                                   "ORDER BY id DESC LIMIT 500").fetchall()
         return [{"id": r[0], "job_id": r[1], "printer_id": r[2], "printer_name": r[3], "print_name": r[4],
                  "ended_at": r[5]} for r in rows]
 
     def inbox_count(self) -> int:
         with self.lock:
-            return self.db.execute("SELECT COUNT(*) FROM pq_inbox WHERE status = 'open'").fetchone()[0]
+            return self.db.execute("SELECT COUNT(*) FROM pq_inbox WHERE status = 'open' AND printer_id IN "
+                                   "(SELECT printer_id FROM pq_printers)").fetchone()[0]
 
     def _inbox_item(self, iid: int) -> dict:
         item = next((i for i in self.inbox() if i["id"] == iid), None)
