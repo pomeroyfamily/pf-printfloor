@@ -48,6 +48,9 @@ things it can switch are a printer's **smart plug** (Govee) and the printer's **
   external camera URL per printer.
 - **Pause, resume and stop** a print from Details or the camera popup (Stop asks first). Bambu printers need
   Developer Mode for this ([notes](#printer-control-pause--resume--stop)).
+- **Control panel** (sliders button on the card, or More controls… in Details): start a print from the printer's
+  own files or from a mapped drive (Browse), pick which AMS slot prints each color, and set the light, speed,
+  temperatures, fans and what's loaded in each AMS slot. Bambu Lab (Developer Mode) and Klipper / U1.
 - **Smart plugs (Govee)**: on/off per printer, emergency stop with typed confirmation, optional automatic
   daily power cycle.
 - **Notifications** to each person's own app (ntfy, Telegram, Discord, email, Pushover and more): finished,
@@ -387,6 +390,19 @@ These are deliberate rules or printer quirks that can look odd.
   apps otherwise. Developer Mode keeps the printer off the Bambu cloud (no Bambu Handy or MakerWorld printing).
   Printers reached through the Bambu cloud show the buttons greyed out.
 - The AI connector stays read-only: it can't pause or stop anything.
+- **Developer Mode is detected** from the printer's own report (`print.fun`, or `flag3` on firmware that leaves it
+  empty). Off: the buttons say so. Not reported (some A1 / P1 firmware): **Check Developer Mode** in Details sends
+  the external spool's own settings back unchanged, which only Developer Mode accepts; the first command that goes
+  through also counts.
+- **Control panel** (shown only when the printer takes commands):
+  - **Start a print**: a file already on the printer (Bambu: SD card and its cache folder; Klipper: its G-code
+    files), or one from a mapped drive (Browse; needs `PQ_PATHS`), which is copied to the printer first. Bambu needs a
+    *sliced* 3MF (in the slicer: Export plate sliced file); Klipper needs G-code. Pick the plate and, on Bambu, which
+    AMS slot prints each filament (filled in by matching material and color). Start asks first.
+  - **Light** and **speed** (Silent / Standard / Sport / Ludicrous) on Bambu; speed % on Klipper.
+  - **Temperatures** and **fans**: target values (0 = off).
+  - **AMS slots** (Bambu): material and color of what's loaded, like setting it on the printer's screen.
+  - Bambu commands follow the community's protocol notes (OpenBambuAPI, ha-bambulab), not Bambu documentation.
 
 ### Cameras
 

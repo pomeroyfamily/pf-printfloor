@@ -35,6 +35,9 @@ class FakeMoonraker:
                 self._send(code, json.dumps(obj).encode())
 
             def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                if n:
+                    self.rfile.read(n)
                 outer.posts.append(self.path)
                 if outer.post_error:
                     return self._json({"error": {"code": 400, "message": outer.post_error}}, 400)
@@ -47,6 +50,9 @@ class FakeMoonraker:
                 u = urllib.parse.urlsplit(self.path)
                 path, qs = urllib.parse.unquote(u.path), u.query
                 fx = outer.fx
+                if path == "/server/files/list":
+                    return self._json({"result": [{"path": "cube.gcode", "modified": 2, "size": 10},
+                                                  {"path": "notes.txt", "modified": 3, "size": 1}]})
                 if path == "/server/info":
                     return self._json({"result": fx["server_info"]})
                 if path == "/printer/info":

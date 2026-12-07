@@ -625,7 +625,7 @@ $("#pqEditRequeue").addEventListener("click", async () => {
 // ---------------------------------------------------------------- browse (New and Edit)
 // Like Windows: the drives are the mapped paths as your computers show them (Y:\, Z:\), a clickable trail,
 // folders first, then model files; List or Icons (a 3MF's own picture). Picking fills the Path box.
-const pqB = { target: null, loc: null, path: "", data: null, seq: 0 };
+const pqB = { target: null, loc: null, path: "", data: null, seq: 0, kinds: "models" };
 function pqBView() { try { return localStorage.getItem("pqBrowseView") || "icons"; } catch (_) { return "icons"; } }
 const PQ_FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2h7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>';
 const PQ_DRIVE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="17" cy="12" r="1" fill="currentColor"/></svg>';
@@ -639,8 +639,9 @@ function pqBThumb(e) {
   const url = `/api/pq/image?loc=${encodeURIComponent(e.loc)}&path=${encodeURIComponent(e.path)}&v=${encodeURIComponent(e.v || "")}`;
   return `<img src="${url}" alt="" loading="lazy" draggable="false" data-fallback="3MF">`;
 }
-function pqOpenBrowse(targetId) {
+function pqOpenBrowse(targetId, kinds = "models") {
   pqB.target = targetId;
+  pqB.kinds = kinds;                                   // "print": sliced files a printer can print (.3mf, .gcode)
   pqBRenderView();
   $("#pqBrowseDlg").showModal();
   pqBrowseGo(pqB.loc, pqB.path);
@@ -649,7 +650,7 @@ async function pqBrowseGo(loc, path) {
   const seq = ++pqB.seq;
   $("#pqBrowseBody").setAttribute("aria-busy", "true");
   let data;
-  try { data = await api("GET", `/api/pq/browse?${loc ? `loc=${encodeURIComponent(loc)}&` : ""}path=${encodeURIComponent(path || "")}`); }
+  try { data = await api("GET", `/api/pq/browse?${loc ? `loc=${encodeURIComponent(loc)}&` : ""}path=${encodeURIComponent(path || "")}&kinds=${pqB.kinds}`); }
   catch (err) {
     if (seq !== pqB.seq) return;
     if (loc) {                                         // folder gone: back to the drives, saying why
@@ -681,7 +682,7 @@ function pqBRender() {
     }
   }
   $("#pqCrumbs").innerHTML = crumbs.join(`<span aria-hidden="true">›</span>`);
-  $("#pqBrowseDir").hidden = !d.loc;
+  $("#pqBrowseDir").hidden = !d.loc || pqB.kinds === "print";       // printing needs a file, not a folder
   const icons = pqBView() === "icons";
   const items = d.entries.map((e, i) => `<button type="button" class="pq-bitem" data-bi="${i}" title="${esc(e.shown || e.name)}">
       ${icons ? `<span class="pq-bthumb">${pqBThumb(e)}</span>` : pqBIcon(e)}<span class="pq-bname">${esc(e.name)}</span></button>`).join("");
@@ -693,11 +694,12 @@ function pqBRender() {
   });
   $("#pqBrowseBody").scrollTop = 0;
 }
-function pqBPick(shown) {
+function pqBPick(shown, loc, path) {
   const input = $("#" + pqB.target);
   $("#pqBrowseDlg").close();
   if (!input) return;
   input.value = shown;
+  input.dataset.loc = loc || ""; input.dataset.path = path || "";
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 document.addEventListener("click", (e) => {
@@ -713,9 +715,9 @@ $("#pqBrowseBody").addEventListener("click", (e) => {
   if (!b) return;
   const en = pqB.data.entries[Number(b.dataset.bi)];
   if (en.kind === "location" || en.kind === "folder") pqBrowseGo(en.loc, en.path);
-  else pqBPick(en.shown);
+  else pqBPick(en.shown, en.loc, en.path);
 });
-$("#pqBrowseDir").addEventListener("click", () => { if (pqB.data?.loc) pqBPick(pqB.data.shown); });
+$("#pqBrowseDir").addEventListener("click", () => { if (pqB.data?.loc) pqBPick(pqB.data.shown, pqB.data.loc, pqB.data.path); });
 $("#pqBrowseView").addEventListener("click", (e) => {
   const b = e.target.closest("[data-v]");
   if (!b) return;

@@ -1,4 +1,4 @@
-"""Implicit FTPS (port 990) client used for Bambu job thumbnails.
+"""Implicit FTPS (port 990) client used for Bambu job thumbnails, and to upload a file to print (control panel).
 
 Bambu P1/A1 FTPS is slow (~70-200 KB/s) and a job's .3mf can be 30 MB+ (verified).
 Three ways to get one member out of a zip on the printer, fastest first:
@@ -100,6 +100,27 @@ def list_names(ftp: ftplib.FTP, folder: str) -> list[str]:
         return []
     names = raw.decode(ftp.encoding or "utf-8", "replace").splitlines()
     return [n.rsplit("/", 1)[-1] for n in names if n.strip()]
+
+
+def upload(ftp: ftplib.FTP, path: str, data: bytes, progress: Optional[Callable[[int], None]] = None) -> None:
+    """STOR a file. The data connection is closed with a proper TLS shutdown when the server allows it, then
+    the 226 is read; any refusal (550: no SD card, full) raises ftplib.error_perm."""
+    ftp.voidcmd("TYPE I")
+    conn = ftp.transfercmd(f"STOR {path}")
+    try:
+        view, sent = memoryview(data), 0
+        while sent < len(data):
+            n = conn.send(view[sent:sent + 65536])
+            sent += n
+            if progress:
+                progress(sent)
+        try:
+            conn.unwrap()
+        except (ssl.SSLError, OSError, AttributeError):
+            pass
+    finally:
+        conn.close()
+    ftp.voidresp()
 
 
 # --------------------------------------------------------------------------- ranged reads

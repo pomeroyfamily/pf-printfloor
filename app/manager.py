@@ -486,7 +486,9 @@ class Manager:
         d["power"] = self.plugs.view(cfg.id, cfg.settings.get("plug"), st)
         drv = self.drivers.get(cfg.id)
         d["control"] = {"supported": bool(drv and drv.can_control),
-                        "blocked": drv.control_blocked() if drv and drv.can_control else None}
+                        "blocked": drv.control_blocked() if drv and drv.can_control else None,
+                        "panel": bool(drv and drv.can_panel and drv.panel_blocked() is None),
+                        "panel_blocked": drv.panel_blocked() if drv and drv.can_panel else None}
         d["autocycle"] = self.autocycle.view(cfg) if d["power"] else None
         return d
 

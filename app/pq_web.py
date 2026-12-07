@@ -152,8 +152,8 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
 
     # ---- files
     @app.get("/api/pq/browse")
-    async def pq_browse(request: Request, loc: Optional[str] = None, path: str = ""):
-        return run(pq(request).browse, loc, path)
+    async def pq_browse(request: Request, loc: Optional[str] = None, path: str = "", kinds: str = "models"):
+        return run(pq(request).browse, loc, path, kinds)
 
     @app.post("/api/pq/fileinfo")
     async def pq_fileinfo(request: Request, body: dict):
