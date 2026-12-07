@@ -46,6 +46,8 @@ things it can switch are a printer's **smart plug** (Govee) and the printer's **
 - **Dashboard name** shown as a banner (can be hidden).
 - **Cameras**: per-card camera button, full-screen camera, a camera wall, and a **Fit to screen** show mode;
   external camera URL per printer.
+- **Pause, resume and stop** a print from Details or the camera popup (Stop asks first). Bambu printers need
+  Developer Mode for this ([notes](#printer-control-pause--resume--stop)).
 - **Smart plugs (Govee)**: on/off per printer, emergency stop with typed confirmation, optional automatic
   daily power cycle.
 - **Notifications** to each person's own app (ntfy, Telegram, Discord, email, Pushover and more): finished,
@@ -240,6 +242,9 @@ Everything else is configured in the app (gear menu):
     per browser). The buttons and mouse pointer hide after 3 seconds; move the mouse or tap to bring them back.
     Esc (twice if the browser is in full screen) or **Exit** leaves it.
 - **Camera popup**: the full-screen button (or double-click the picture) fills the screen with one camera.
+  While a print runs, **Pause / Resume / Stop** sit under the picture, so you can act on what you see.
+- **Control** (in Details, while a print runs): **Pause**, **Resume** and **Stop**. Stop asks for confirmation.
+  The answer from the printer shows next to the buttons.
 - **Power button** on a card (only when a plug is assigned): green = on, red = off, yellow = plug not online.
 - **Notifications** (gear menu): add people, paste each one's notification address, and tick which events they
   get, for all printers or per printer. Step by step: [docs/notifications.md](docs/notifications.md).
@@ -267,8 +272,8 @@ dashboard later doesn't rename an icon already on the home screen; remove it and
 
 ## Remote access and security
 
-The dashboard has **no login of its own**, and it can switch printers off through their plugs. Anyone who can
-reach the page can use it.
+The dashboard has **no login of its own**, and it can pause and stop prints and switch printers off through their
+plugs. Anyone who can reach the page can use it.
 
 - On the home network, treat it like any other unauthenticated LAN service.
 - **Do not expose it to the internet without authentication.** A Cloudflare Tunnel with **Cloudflare Access**
@@ -369,6 +374,18 @@ These are deliberate rules or printer quirks that can look odd.
   10 minutes.
 - The cloud connection details come from community projects and have only been tested against a stand-in
   server so far. The printer must stay in normal cloud mode (not LAN Only).
+
+### Printer control (pause / resume / stop)
+
+- The buttons only show while a print is running or paused; the dashboard checks the state again before sending.
+- **Klipper / U1**: Moonraker's pause, resume and cancel (your `PAUSE` / `RESUME` / `CANCEL_PRINT` macros run).
+- **Centauri Carbon**: SDCP commands, on a short connection of their own. If open slicers hold all of the
+  printer's connection slots, the button says so; try again.
+- **Bambu Lab**: only over the home network, and only with the printer in **Developer Mode** (on the printer:
+  Settings → Network → LAN Only Mode, then Developer Mode). Bambu's current firmware refuses commands from other
+  apps otherwise. Developer Mode keeps the printer off the Bambu cloud (no Bambu Handy or MakerWorld printing).
+  Printers reached through the Bambu cloud show the buttons greyed out.
+- The AI connector stays read-only: it can't pause or stop anything.
 
 ### Cameras
 

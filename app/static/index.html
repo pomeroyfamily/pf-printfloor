@@ -126,7 +126,7 @@
     <button type="button" class="icon-btn" data-close aria-label="Close camera">✕</button>
   </div>
   <div class="cam-view"><img id="camImg" alt="Live camera" hidden><iframe id="camFrame" title="Smooth camera video" hidden allow="autoplay"></iframe><p class="muted" id="camMsg">Connecting to the camera…</p></div>
-  <div class="cam-foot"><button type="button" class="btn ghost" id="camSmooth" aria-pressed="false" hidden>Smooth video (home network only)</button></div>
+  <div class="cam-foot"><div id="camCtl"></div><button type="button" class="btn ghost" id="camSmooth" aria-pressed="false" hidden>Smooth video (home network only)</button></div>
 </dialog>
 
 <!-- U1 Remote Screen (extended firmware): the printer's touchscreen, live, with touch -->
@@ -155,6 +155,19 @@
     <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
   </div>
   <div class="modal-body" id="powerBody"></div>
+</dialog>
+
+<!-- Stop print confirmation -->
+<dialog class="modal" id="stopDlg" aria-labelledby="stopTitle">
+  <div class="modal-head">
+    <h2 id="stopTitle">Stop print?</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="modal-body">
+    <p id="stopText"></p>
+    <div class="row-actions"><button type="button" class="btn ghost" data-close>Keep printing</button>
+      <button type="button" class="btn danger armed" id="stopYes">Stop print</button></div>
+  </div>
 </dialog>
 
 <!-- Job history -->

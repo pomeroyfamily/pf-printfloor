@@ -1,7 +1,7 @@
 # Govee smart plugs
 
 PF PrintFloor can switch a printer's Govee Wi-Fi smart plug: on and off from the dashboard, an **emergency stop**,
-and an optional **daily power cycle**. Everything else on the dashboard stays read-only.
+and an optional **daily power cycle**.
 
 Tested with the Govee **H5086** plug. Other Govee plugs that the Govee cloud API can switch should work too.
 

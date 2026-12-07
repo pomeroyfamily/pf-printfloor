@@ -3,7 +3,8 @@
 Poll mode (decision O6): the printer allows only 5 WebSocket clients and open slicers hold
 slots, so every poll_interval we connect -> read -> disconnect, never holding a slot. A refused
 connection ("500 too many client") shows the card as Busy and retries.
-Read-only: only SDCP read commands are ever sent (0 status, 1 attributes, 320/321 print history, 324 Canvas).
+Status: only SDCP read commands (0 status, 1 attributes, 320/321 print history, 324 Canvas). The dashboard's control
+buttons add 129 pause / 130 stop / 131 resume, each on its own short connection.
 Real-hardware findings: docs/SPEC.md section 5.4.
 """
 from __future__ import annotations
@@ -20,8 +21,8 @@ import uuid
 from typing import ClassVar, Optional
 
 from ... import config
-from ...errors import DriverError, PrinterUnreachable
-from ...models import JobState
+from ...errors import ControlRefused, DriverError, PrinterBusy, PrinterUnreachable
+from ...models import ConnState, JobState
 from ...transports.websocket import WebSocket
 from ..base import FieldSpec, PrinterBase
 from ..registry import register
@@ -29,6 +30,7 @@ from . import parse
 
 log = logging.getLogger(__name__)
 READ_CMDS = {0, 1, 320, 321, 324}   # 320/321 = print history ids / details
+CONTROL_CMDS = {"pause": 129, "stop": 130, "resume": 131}   # SDCP v3; only from the dashboard's buttons
 
 
 def udp_discover(host: str, port: int = 3000, timeout: float = 2.0) -> Optional[dict]:
@@ -47,7 +49,7 @@ def udp_discover(host: str, port: int = 3000, timeout: float = 2.0) -> Optional[
 
 
 def request(cmd: int, mainboard: str, data: Optional[dict] = None) -> str:
-    assert cmd in READ_CMDS, "this dashboard only sends SDCP read commands"
+    assert cmd in READ_CMDS or cmd in CONTROL_CMDS.values(), "unexpected SDCP command"
     return json.dumps({"Id": uuid.uuid4().hex,
                        "Data": {"Cmd": cmd, "Data": data or {}, "RequestID": secrets.token_hex(8),
                                 "MainboardID": mainboard, "TimeStamp": int(time.time() * 1000), "From": 1},
@@ -241,6 +243,57 @@ class SDCPPrinter(PrinterBase):
         if self._thumb_url and self._thumb_task_id == (status.get("PrintInfo") or {}).get("TaskId"):
             st.job.thumbnail_url, st.job.thumbnail_source = self._thumb_url, "printer"
         await self._publish(st)
+
+    # ------------------------------------------------------------------ control
+    can_control = True
+
+    def control_blocked(self) -> Optional[str]:
+        if self.status.connection != ConnState.ONLINE:
+            return "Not connected to the printer right now."
+        if not self._mainboard:
+            return "The printer's Mainboard ID isn't known yet."
+        return None
+
+    def _send_control(self, cmd: int) -> Optional[int]:
+        """Blocking: connect, send one command, wait for its answer. Returns the Ack (0 = done) or None (no answer)."""
+        try:
+            ws = WebSocket(self.config.host, int(self.setting("ws_port", self.ws_port)))
+        except PrinterBusy:
+            raise ControlRefused("The printer's connection slots are full (open slicers hold them). Try again.") from None
+        except DriverError as e:
+            raise ControlRefused(f"Couldn't reach the printer ({e}).") from None
+        try:
+            ws.settimeout(1.0)
+            ws.send_text(request(cmd, self._mainboard))
+            deadline = time.monotonic() + 6
+            while time.monotonic() < deadline:
+                try:
+                    txt = ws.recv_text()
+                except socket.timeout:
+                    continue
+                except (ConnectionError, OSError):
+                    return None
+                if txt is None:
+                    return None
+                try:
+                    msg = json.loads(txt)
+                except ValueError:
+                    continue
+                d = msg.get("Data") or {}
+                if "sdcp/response" in msg.get("Topic", "") and d.get("Cmd") == cmd:
+                    ack = (d.get("Data") or {}).get("Ack")
+                    return int(ack) if isinstance(ack, (int, float)) else 0
+            return None
+        finally:
+            ws.close()
+
+    async def _control(self, action: str) -> str:
+        ack = await asyncio.to_thread(self._send_control, CONTROL_CMDS[action])
+        if ack is None:
+            return "Sent, but the printer didn't answer. Watch its status."
+        if ack != 0:
+            raise ControlRefused(f"The printer refused it (code {ack}). It may not be in a state that allows this.")
+        return "Sent. The printer confirmed."
 
     # ------------------------------------------------------------------ thumbnails
     async def _maybe_thumbnail(self, status: dict) -> None:
