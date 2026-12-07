@@ -102,6 +102,10 @@
 <main>
   <section class="grid" id="grid" aria-label="Printers"></section>
   <section class="pq" id="pq" aria-label="Print queue" hidden>
+    <div class="seg pq-pane-seg" id="pqPaneSeg" role="group" aria-label="Show">
+      <button type="button" data-pane="cats" aria-pressed="true">Categories</button>
+      <button type="button" data-pane="printers" aria-pressed="false">Printers</button>
+    </div>
     <div class="pq-board">
       <div class="pq-cols" id="pqCols"></div>
       <aside class="pq-printers" id="pqPrinters" aria-label="Printers"></aside>
@@ -338,7 +342,9 @@
       <div class="pq-new-top">
         <div class="pq-new-fields">
           <label class="field"><span>Name</span><input id="pqNewName" maxlength="120" placeholder="e.g. Christmas minis"></label>
-          <label class="field"><span>Path</span><input id="pqNewPath" maxlength="500" placeholder="Paste a file or folder path (optional)" autocomplete="off" spellcheck="false"></label>
+          <div class="field"><span>Path</span><div class="pq-pathrow">
+            <input id="pqNewPath" aria-label="Path" maxlength="500" placeholder="Paste a file or folder path (optional)" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn" data-browse="pqNewPath">Browse</button></div></div>
           <p class="note" id="pqNewPathNote"></p>
         </div>
         <div class="pq-new-pic" id="pqNewPic" hidden></div>
@@ -373,6 +379,19 @@
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>
+</dialog>
+<dialog class="modal pq-modal pq-browse-dlg" id="pqBrowseDlg" aria-labelledby="pqBrowseTitle">
+  <div class="modal-head"><h2 id="pqBrowseTitle">Browse</h2>
+    <div class="seg mini" id="pqBrowseView" role="group" aria-label="View">
+      <button type="button" data-v="list" aria-pressed="false">List</button>
+      <button type="button" data-v="icons" aria-pressed="true">Icons</button></div>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <nav class="pq-crumbs" id="pqCrumbs" aria-label="Folder"></nav>
+  <div class="modal-body pq-bbody" id="pqBrowseBody"></div>
+  <div class="modal-foot">
+    <button type="button" class="btn ghost" data-close>Cancel</button>
+    <button type="button" class="btn" id="pqBrowseDir">Use this folder</button>
+  </div>
 </dialog>
 <dialog class="modal pq-modal" id="pqInboxDlg" aria-labelledby="pqInboxTitle">
   <div class="modal-head"><h2 id="pqInboxTitle">Inbox</h2>

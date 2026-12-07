@@ -7,9 +7,13 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 .pq-bar .pq-new { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 
 .pq { display: grid; gap: 12px; }
-.pq-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 16px; align-items: start; }
-.pq-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; overflow-x: auto;
+/* Categories share ~40% of the width, printers ~60% as a grid of cards (layout C, 2026-12-07). Categories get
+   at least ~200px each (up to 60% of the width) so none is cut off; past that they scroll sideways. */
+.pq-board { display: grid; gap: 16px; align-items: start;
+  grid-template-columns: minmax(min(calc(var(--ncat, 3) * 212px - 12px), 60%), 2fr) minmax(0, 3fr); }
+.pq-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 12px; overflow-x: auto;
   padding-bottom: 6px; align-items: start; }
+.pq-pane-seg { display: none; }
 .pq-col, .pq-printer { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-width: 0; }
 .pq-col-head, .pq-pr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pq-col-head h3, .pq-pr-head h3 { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -41,7 +45,8 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 .pq-warn { font-size: 12px; color: var(--paused); margin-top: 3px; }
 .pq-more { width: 30px; height: 30px; font-size: 18px; line-height: 1; }
 
-.pq-printers { display: grid; gap: 12px; position: sticky; top: 8px; max-height: calc(100dvh - 120px); overflow-y: auto; }
+.pq-printers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; }
+.pq-printers > .pq-noprinters { grid-column: 1 / -1; }
 .pq-noprinters { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 8px; justify-items: start; }
 .pq-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); flex: none; }
 .pq-dot.printing, .pq-dot.preparing { background: var(--printing); }
@@ -131,11 +136,15 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
   border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / .25); max-width: calc(100vw - 24px); }
 .pq-toast .btn { color: var(--surface); border-color: color-mix(in srgb, var(--surface) 40%, transparent); min-height: 32px; padding: 4px 10px; }
 
+/* Phone / narrow: one list at a time (Categories | Printers), each full width, top to bottom */
 @media (max-width: 820px) {
+  .pq-pane-seg { display: flex; }
+  .pq-pane-seg button { flex: 1; }
   .pq-board { grid-template-columns: 1fr; }
-  .pq-printers { position: static; max-height: none; order: -1; grid-auto-flow: column; grid-auto-columns: minmax(240px, 85%);
-    overflow-x: auto; align-items: start; }
-  .pq-cols { grid-auto-columns: minmax(240px, 85%); }
+  .pq-cols { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+  .pq-printers { grid-template-columns: 1fr; }
+  body:not([data-pqpane="printers"]) .pq-printers { display: none; }
+  body[data-pqpane="printers"] .pq-cols { display: none; }
 }
 @media (max-width: 560px) {
   /* phone: the view switch gets its own full-width row; card size + settings below it */
@@ -155,3 +164,41 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 @media (max-width: 560px) { .pq-new-pic img { width: 84px; height: 84px; } }
 .pq-row { flex-wrap: wrap; }
 .pq-row [data-rmrow] { margin-left: auto; align-self: center; }
+
+/* Path + Browse */
+.pq-pathrow { display: flex; gap: 8px; }
+.pq-pathrow input { flex: 1; min-width: 0; }
+#pqeMore summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted); }
+
+/* Browse window (Windows-like) */
+.pq-browse-dlg { width: min(860px, calc(100vw - 24px)); }
+.pq-browse-dlg .modal-head { gap: 10px; }
+.pq-browse-dlg .modal-head h2 { flex: 1; }
+.pq-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 0 20px 8px; font-size: 14px; color: var(--muted); }
+.pq-crumbs button { border: 0; background: transparent; padding: 3px 6px; border-radius: 6px; cursor: pointer; color: var(--ink); font: inherit; }
+.pq-crumbs button:hover { background: var(--surface-2); }
+.pq-crumbs button:last-child { font-weight: 600; }
+.pq-bbody { height: min(60vh, 560px); overflow-y: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pq-bitem { border: 0; background: transparent; cursor: pointer; border-radius: 8px; color: inherit; font: inherit; text-align: left; }
+.pq-bitem:hover, .pq-bitem:focus-visible { background: var(--surface-2); }
+.pq-bname { overflow-wrap: anywhere; }
+.pq-bico { display: grid; place-items: center; color: var(--muted); font-size: 11px; font-weight: 700; flex: none; }
+.pq-bico svg { width: 100%; height: 100%; }
+.pq-bico.folder { color: #e0b44c; }
+/* List */
+.pq-bbody[data-view="list"] .pq-bitems { display: grid; align-content: start; }
+.pq-bbody[data-view="list"] .pq-bitem { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+.pq-bbody[data-view="list"] .pq-bico { width: 22px; height: 22px; }
+.pq-bbody[data-view="list"] .pq-bico.file { width: auto; min-width: 34px; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+/* Icons */
+.pq-bbody[data-view="icons"] .pq-bitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; align-content: start; }
+.pq-bbody[data-view="icons"] .pq-bitem { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 8px 6px; text-align: center; font-size: 13px; }
+.pq-bthumb { width: 112px; height: 112px; display: grid; place-items: center; }
+.pq-bthumb img { width: 100%; height: 100%; object-fit: contain; }
+.pq-bthumb .pq-bico { width: 72px; height: 72px; }
+.pq-bthumb .pq-bico.file { width: 72px; height: 88px; border: 2px solid var(--line); border-radius: 8px; font-size: 14px; }
+@media (max-width: 560px) {
+  .pq-bbody[data-view="icons"] .pq-bitems { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  .pq-bthumb { width: 84px; height: 84px; }
+  .pq-crumbs { padding: 0 16px 8px; }
+}
