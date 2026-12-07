@@ -3,9 +3,11 @@
 # never started the tag-push run, so no image was built.
 # The image is only published if the tests pass AND the built container starts and answers.
 name: Release
+# If GitHub drops the event again: Actions -> Release -> Run workflow, "Use workflow from" = Tags -> the version.
 on:
   release:
     types: [published]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
