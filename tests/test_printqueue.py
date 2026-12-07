@@ -221,3 +221,27 @@ def test_settings_validation_and_page(env):
     assert env.put("/api/pq/settings", json={"enabled": False, "done_days": 5}).json()["enabled"] is False
     page = env.get("/").text
     assert 'src="/static/pq.js?v=' in page and 'href="/static/pq.css?v=' in page
+
+
+def test_compose_path_mapping(env, monkeypatch):
+    setup_loc(env)                                    # one set in the app earlier: still works alongside
+    old = env.post("/api/pq/tickets", json={"source": {"loc": "nas", "path": "Grinch/a.3mf"}}).json()[0]
+    monkeypatch.setenv("PQ_PATHS", f"Y:\\={env.models}; /Volumes/3D = /nowhere")
+    s = env.get("/api/pq/board").json()["settings"]
+    assert [l["show_as"] for l in s["env_locations"]] == ["Y:\\", "/Volumes/3D"]
+    # pasted Windows path -> read on the server: plates, picture, remembered; kept exactly as typed
+    info = env.post("/api/pq/fileinfo", json={"pasted": "y:\\XL Grinch.3mf"}).json()
+    assert info["readable"] and info["plates"] == [1, 2, 3] and info["shown"] == "y:\\XL Grinch.3mf"
+    t = env.post("/api/pq/tickets", json={"source": {"pasted": "Y:\\Grinch\\a.3mf"}}).json()[0]
+    assert t["path_shown"] == "Y:\\Grinch\\a.3mf" and t["has_image"]
+    assert env.get(f"/api/pq/tickets/{t['id']}/image").content == PNG + b"1"
+    # mapped but missing, or not mapped: kept as typed, no picture, still saves
+    miss = env.post("/api/pq/fileinfo", json={"pasted": "Y:\\nope.3mf"}).json()
+    assert not miss["readable"] and miss["mapped"] and miss["name"] == "nope"
+    t2 = env.post("/api/pq/tickets", json={"source": {"pasted": "Y:\\nope.3mf"}}).json()[0]
+    assert t2["path_shown"] == "Y:\\nope.3mf" and not t2["has_image"]
+    assert env.get(f"/api/pq/tickets/{old['id']}/image").status_code == 200
+    assert env.put("/api/pq/settings", json={"done_days": 4}).status_code == 200
+    assert [l["id"] for l in env.get("/api/pq/board").json()["settings"]["saved_locations"]] == ["nas"]
+    other = env.post("/api/pq/fileinfo", json={"pasted": "C:\\Users\\d\\Downloads\\Owl Box"}).json()
+    assert not other["readable"] and not other["mapped"] and other["name"] == "Owl Box"

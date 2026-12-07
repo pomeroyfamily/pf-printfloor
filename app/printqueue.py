@@ -219,6 +219,25 @@ def warnings_for(t: dict, prn: dict) -> list[str]:
     return out
 
 
+# --------------------------------------------------------------------------- path mapping (compose file)
+ENV_PATHS = "PQ_PATHS"
+
+
+def env_locations() -> list[dict]:
+    """PQ_PATHS maps paths as your computers show them to folders this server can read, e.g.
+    PQ_PATHS='Y:\\=/models' or several separated by ';'  ('Y:\\3DPrint=/models;/Volumes/3D=/mac3d')."""
+    out = []
+    for part in (os.environ.get(ENV_PATHS) or "").split(";"):
+        if "=" not in part:
+            continue
+        shown, server = (x.strip().strip('"').strip("'") for x in part.rsplit("=", 1))
+        if not shown or not server.startswith("/"):
+            continue
+        out.append({"id": "p" + re.sub(r"[^a-z0-9]+", "-", server.lower()).strip("-"),
+                    "name": shown, "path": server, "show_as": shown, "env": True})
+    return out
+
+
 # --------------------------------------------------------------------------- the queue
 class PrintQueue:
     def __init__(self, db: sqlite3.Connection, lock: threading.Lock, get_setting: Callable, set_setting: Callable):
@@ -235,14 +254,20 @@ class PrintQueue:
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict[str, Any]:
         v = self._get_setting(SETTINGS_KEY) or {}
+        env = env_locations()
         return {"enabled": v.get("enabled", True) is not False,
-                "locations": v.get("locations") or [],
+                # compose-file mappings first, then any set in the app (older tickets keep their pictures)
+                "locations": env + [l for l in (v.get("locations") or []) if l.get("id") not in {e["id"] for e in env}],
+                "saved_locations": v.get("locations") or [],
+                "env_locations": env,
                 "done_days": int(v.get("done_days") or 3),
                 "card_defaults": [f for f in (v.get("card_defaults") or []) if f in CARD_FIELDS]}
 
     def set_settings(self, enabled: Optional[bool] = None, locations: Optional[list[dict]] = None,
                      done_days: Optional[int] = None, card_defaults: Optional[list[str]] = None) -> dict[str, Any]:
         cur = self.settings()
+        cur["locations"] = cur.pop("saved_locations")
+        cur.pop("env_locations", None)
         if enabled is not None:
             cur["enabled"] = bool(enabled)
         if done_days is not None:
@@ -340,29 +365,37 @@ class PrintQueue:
                 "entries": entries}
 
     def file_info(self, loc_id: Optional[str], rel: Optional[str], pasted: Optional[str]) -> dict[str, Any]:
-        """What the new-ticket box needs for a picked or pasted file: kind, plates, shown path, remembered values."""
-        if pasted and not loc_id:
-            loc_id, rel = self.from_pasted(pasted)
+        """What the New box needs for a picked or pasted path: kind, plates, path as shown, remembered values.
+        A pasted path inside a mapped folder is read from the server (plate pictures); anything else, or a
+        file the server can't find, is kept exactly as typed."""
+        typed = (pasted or "").strip().strip('"')
+        if typed and not loc_id:
+            loc_id, rel = self.from_pasted(typed)
+        p = None
         if loc_id:
             loc = self._loc(loc_id)
             p = self.resolve(loc_id, rel or "")
             if not p.exists():
-                raise PQError("file not found")
+                if not typed:
+                    raise PQError("file not found")
+                p = None
+        if p is not None:
             kind = kind_of(p)
             plates = plates_of(p) if kind == "3mf" else []
             key = self.file_key(loc_id, rel or "", None)
             name = p.stem if kind != "folder" else p.name
             info = {"loc": loc_id, "path": p.relative_to(Path(loc["path"]).resolve()).as_posix(),
-                    "shown": self.shown(loc, rel or ""), "kind": kind, "plates": plates, "readable": True}
+                    "shown": typed[:500] or self.shown(loc, rel or ""), "kind": kind, "plates": plates,
+                    "readable": True}
         else:
-            text = (pasted or "").strip().strip('"')
-            if not text:
-                raise PQError("pick a file or paste a path")
-            name = (PureWindowsPath(text) if "\\" in text else PurePosixPath(text)).stem
-            suffix = (PureWindowsPath(text) if "\\" in text else PurePosixPath(text)).suffix.lower()
-            kind = {".3mf": "3mf", ".stl": "stl"}.get(suffix, "path")
-            key = self.file_key(None, None, text)
-            info = {"loc": None, "path": None, "shown": text[:500], "kind": kind, "plates": [], "readable": False}
+            if not typed:
+                raise PQError("paste a path")
+            pp = PureWindowsPath(typed) if "\\" in typed or re.match(r"^[A-Za-z]:", typed) else PurePosixPath(typed)
+            name = pp.stem if pp.suffix else pp.name
+            kind = {".3mf": "3mf", ".stl": "stl"}.get(pp.suffix.lower(), "path")
+            key = self.file_key(None, None, typed)
+            info = {"loc": None, "path": None, "shown": typed[:500], "kind": kind, "plates": [], "readable": False,
+                    "mapped": bool(loc_id)}
         mem = self._mem(key) or {}
         info["key"] = key
         info["name"] = mem.get("name") or name
