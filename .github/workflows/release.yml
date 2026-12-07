@@ -1,9 +1,11 @@
-# Publishes the ready-made image when a version tag is pushed (e.g. v0.1.0).
+# Publishes the ready-made image when a GitHub release is published (its tag, e.g. v0.6.0).
+# Triggered by the release itself, not the tag push: on 2026-12-07 publishing v0.6.0 created the tag but GitHub
+# never started the tag-push run, so no image was built.
 # The image is only published if the tests pass AND the built container starts and answers.
 name: Release
 on:
-  push:
-    tags: ["v*.*.*"]
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
