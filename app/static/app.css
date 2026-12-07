@@ -804,3 +804,16 @@ body[data-bar="min"] .top { padding-top: 18px; padding-bottom: 8px; min-height: 
 .cam-foot { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 #camCtl:empty { display: none; }
 .cam-foot:has(> #camCtl:empty):has(> #camSmooth[hidden]) { display: none; }
+
+/* Header stays put when switching PrintFloor / Queue / Cameras:
+   - the scrollbar's space is always reserved (PrintFloor scrolls, the Queue often doesn't), so nothing shifts sideways;
+   - above phone width the buttons on the right never drop to a second row; the toolbar on the left wraps instead.
+     (Its contents differ per view, so letting the whole header wrap moved the switch between rows.) */
+html { scrollbar-gutter: stable; }
+@media (min-width: 561px) {
+  .top { flex-wrap: nowrap; }
+  .top-title { flex: 1 1 auto; min-width: 0; }
+  /* level with the toolbar's first row (title line + its 8px gap), not its last row, so it can't move down */
+  .top-actions { flex: none; align-self: flex-start; margin-top: 34px; }
+  .top-title:has(> #dashName[hidden]) + .top-actions { margin-top: 8px; }   /* name banner turned off */
+}
