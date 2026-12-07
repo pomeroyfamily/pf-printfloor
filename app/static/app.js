@@ -1942,17 +1942,28 @@ function stopTile(id) { const l = wall.loops.get(id); if (l) { l.stop = true; if
 function stopWall() { for (const id of [...wall.loops.keys()]) stopTile(id); }
 function setWall(on) {
   wall.on = on;
-  // On the wall, Full/Compact turns into one "Dashboard" button (same box, same width, so Cameras doesn't move).
-  const seg = $(".top-actions .seg:not(.mini)");
-  if (on) seg.style.width = `${seg.getBoundingClientRect().width}px`; else seg.style.width = "";
-  seg.querySelectorAll("[data-view]").forEach((b) => { b.hidden = on; });
-  $("#dashBtn").hidden = !on;
   document.body.dataset.wall = on ? "1" : "";
   $("#wall").hidden = !on;
-  $("#grid").hidden = on;
-  $("#wallBtn").setAttribute("aria-pressed", String(on));
+  $("#grid").hidden = on || document.body.dataset.pq === "1";
+  syncMode();
   if (on) { renderWall(); } else { if (wall.fit) setFit(false); stopWall(); }
 }
+// Queue / Cameras / PrintFloor: one switch. The card-size buttons only apply to PrintFloor; they stay in place
+// (just hidden) in the other views so nothing in the header moves.
+function syncMode() {
+  const m = document.body.dataset.pq === "1" ? "queue" : wall.on ? "cameras" : "floor";
+  document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+}
+$("#modeSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (!b) return;
+  if (b.dataset.mode === "queue") { if (window.pqShow) window.pqShow(true); }
+  else {
+    if (window.pqShow) window.pqShow(false);
+    if (wall.on !== (b.dataset.mode === "cameras")) setWall(b.dataset.mode === "cameras");
+  }
+  syncMode();
+});
 document.addEventListener("visibilitychange", () => {          // background tab: stop pulling camera frames
   if (!wall.on) return;
   if (document.hidden) stopWall(); else renderWall();
@@ -3046,7 +3057,6 @@ $("#camDlg").addEventListener("cancel", (e) => {   // Esc in the window-filling 
 });
 $("#powerDlg").addEventListener("close", () => { state.powerDlgId = null; state.powerConfirm = null; state.powerArm = null; });
 $("#camSmooth").addEventListener("click", () => setSmooth($("#camSmooth").getAttribute("aria-pressed") !== "true"));
-$("#wallBtn").addEventListener("click", () => setWall(!wall.on));
 $("#fitBtn").addEventListener("click", () => setFit(true));
 $("#fitExit").addEventListener("click", () => setFit(false));
 $("#fitPick").addEventListener("click", () => { renderFitDlg(); $("#fitDlg").showModal(); });
@@ -3066,7 +3076,6 @@ document.addEventListener("keydown", (e) => {
 for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) {
   document.addEventListener(ev, () => { if (wall.fit) setTimeout(fitLayout, 50); });
 }
-$("#dashBtn").addEventListener("click", () => setWall(false));
 $("#wall").addEventListener("click", (e) => {
   const t = e.target.closest("[data-cam-open]");
   if (t && !wall.fit) openCamera(t.closest(".cam-tile").dataset.id);   // show screen: taps don't open popups
