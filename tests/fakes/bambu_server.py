@@ -82,6 +82,8 @@ class FakeBambu:
         self.silent_after = silent_after
         self.no_rest = no_rest      # like the P1P's BBL-P003 FTP server: REST -> 502
         self.requests: list[dict] = []
+        self.control_result: Optional[str] = "success"   # answer to print.pause/resume/stop; None = no answer
+        self.control_reason = ""
         self.mqtt_port = free_port()
         self.ftps_port = free_port()
         self.cert, self.key = make_cert(tmp, serial)
@@ -130,6 +132,12 @@ class FakeBambu:
                         full = dict(self.fixture["merged_state"], command="push_status", msg=0)
                         w.write(_publish_pkt(report, json.dumps({"print": full}).encode()))
                         asyncio.create_task(self._stream(w, report))
+                    elif payload.get("print", {}).get("command") in ("pause", "resume", "stop"):
+                        if self.control_result is not None:
+                            p = payload["print"]
+                            w.write(_publish_pkt(report, json.dumps({"print": {
+                                "command": p["command"], "sequence_id": p["sequence_id"], "param": "",
+                                "result": self.control_result, "reason": self.control_reason}}).encode()))
                     elif payload.get("info", {}).get("command") == "get_version":
                         w.write(_publish_pkt(report, json.dumps({"info": self.fixture["version"]}).encode()))
                 elif typ == 12:

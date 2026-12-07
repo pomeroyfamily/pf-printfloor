@@ -23,6 +23,7 @@ from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
 from .discovery.bambu_ssdp import BambuSSDP
 from .drivers import catalog, get_driver
+from .errors import ControlRefused
 from .cameras import CameraUnavailable, FRAME_TIMEOUT_S
 from .history import usage_key
 from .plugs import GoveeAuthError, GoveeError, suggest_plugs
@@ -125,6 +126,10 @@ class NotifyPerson(BaseModel):
 
 class NotifyDefaults(BaseModel):
     defaults: dict[str, bool]
+
+
+class ControlIn(BaseModel):
+    action: str        # pause | resume | stop
 
 
 class ScreenTouch(BaseModel):
@@ -392,6 +397,20 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         m.autocycle._views.pop(pid, None)
         m.broadcast_printers()
         return Response(status_code=204)
+
+    # ------------------------------------------------------------------ control (pause / resume / stop)
+    @app.post("/api/printers/{pid}/control")
+    async def printer_control(pid: str, body: ControlIn, request: Request):
+        m = mgr(request)
+        _cfg(request, pid)
+        try:
+            r = await m.control(pid, body.action)
+        except KeyError:
+            raise HTTPException(404, "printer not found")
+        except ControlRefused as e:
+            raise HTTPException(409, str(e))
+        m.broadcast_printers()
+        return r
 
     # ------------------------------------------------------------------ cameras
     NO_STORE = {"Cache-Control": "no-store"}

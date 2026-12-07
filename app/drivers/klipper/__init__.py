@@ -1,6 +1,7 @@
 """Klipper / Moonraker family.
 
-Polls Moonraker's HTTP API (GET only; nothing is ever sent to Klipper). KlipperPrinter holds the
+Polls Moonraker's HTTP API (GET). The only things ever sent are the dashboard's control buttons:
+POST /printer/print/pause | resume | cancel. KlipperPrinter holds the
 Moonraker plumbing; children add printer-specific extras (SnapmakerU1: filament slots, cavity
 chamber sensor, device name/serial from /machine/system_info).
 Real-hardware findings: docs/SPEC.md section 5.2.
@@ -16,9 +17,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, Optional
 
 from ... import config
-from ...errors import AuthFailed, DriverError, PrinterUnreachable
+from ...errors import AuthFailed, ControlRefused, DriverError, PrinterUnreachable
 from ...transports.http import HttpJson, quote
-from ...models import JobState, PrinterError
+from ...models import ConnState, JobState, PrinterError
 from ..base import FieldSpec, PrinterBase
 from ..registry import register
 from . import parse
@@ -185,6 +186,28 @@ class KlipperPrinter(PrinterBase):
             status.job.thumbnail_url = self._thumb_url
             status.job.thumbnail_source = "printer"
         await self._publish(status)
+
+    # ------------------------------------------------------------------ control
+    can_control = True
+    MOONRAKER_ACTION = {"pause": "pause", "resume": "resume", "stop": "cancel"}
+
+    def control_blocked(self) -> Optional[str]:
+        if self.status.connection != ConnState.ONLINE:
+            return "Not connected to the printer right now."
+        return None
+
+    def _post_action(self, action: str) -> None:
+        h = self._http or self._connect()
+        h.post("/printer/print/" + self.MOONRAKER_ACTION[action])
+
+    async def _control(self, action: str) -> str:
+        try:
+            await asyncio.to_thread(self._post_action, action)
+        except AuthFailed as e:
+            raise ControlRefused(AUTH_HELP.format(e)) from None
+        except DriverError as e:
+            raise ControlRefused(f"The printer refused it ({e}).") from None
+        return "Sent. The printer accepted it."
 
     def _check_screen(self) -> Optional[str]:
         """Blocking. The extended firmware serves /screen/ always; /screen/snapshot only answers (an image, or 401 when

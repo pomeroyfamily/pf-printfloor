@@ -23,8 +23,9 @@ from .autocycle import AutoCycle, settings_of as autocycle_settings
 from .notify import Notifier
 from .drivers import driver_for_model_code, get_driver
 from .store import DuplicatePrinter
-from .drivers.base import PrinterBase
-from .models import ConnState, PrinterStatus
+from .drivers.base import CONTROL_ACTIONS, PrinterBase
+from .errors import ControlRefused
+from .models import ConnState, JobState, PrinterStatus
 from .store import PrinterConfig, PrinterStore
 
 from .transports.tls import cert_fingerprint, common_name, peer_cert
@@ -439,6 +440,28 @@ class Manager:
     def broadcast_printers(self) -> None:
         self._broadcast({"type": "printers", "printers": self.printers(), "layout": self.layout()})
 
+    # ------------------------------------------------------------------ control (pause / resume / stop)
+    # Which job states each button makes sense in. The printer has the last word; this just stops an obvious mistake
+    # (Resume on a printer that isn't paused) before anything is sent.
+    CONTROL_STATES = {"pause": {JobState.PRINTING, JobState.PREPARING},
+                      "resume": {JobState.PAUSED},
+                      "stop": {JobState.PRINTING, JobState.PREPARING, JobState.PAUSED}}
+
+    async def control(self, pid: str, action: str) -> dict[str, Any]:
+        if action not in CONTROL_ACTIONS:
+            raise ControlRefused(f"unknown action {action!r}")
+        drv = self.drivers.get(pid)
+        if drv is None:
+            raise KeyError(pid)
+        st = self.status.get(pid)
+        state = st.state if st else JobState.UNKNOWN
+        if state not in self.CONTROL_STATES[action]:
+            word = {"pause": "printing", "resume": "paused", "stop": "printing or paused"}[action]
+            raise ControlRefused(f"Only works while the printer is {word} (it's {state.value} now).")
+        note = await drv.control(action)
+        log.info("printer %s: %s sent (%s)", pid, action, note)
+        return {"ok": True, "message": note}
+
     # ------------------------------------------------------------------ views
     def printer_view(self, cfg: PrinterConfig, locs: Optional[dict] = None) -> dict[str, Any]:
         d = cfg.to_public()
@@ -461,6 +484,9 @@ class Manager:
         st = self.status.get(cfg.id)
         d["status"] = st.model_dump(mode="json") if st else None
         d["power"] = self.plugs.view(cfg.id, cfg.settings.get("plug"), st)
+        drv = self.drivers.get(cfg.id)
+        d["control"] = {"supported": bool(drv and drv.can_control),
+                        "blocked": drv.control_blocked() if drv and drv.can_control else None}
         d["autocycle"] = self.autocycle.view(cfg) if d["power"] else None
         return d
 

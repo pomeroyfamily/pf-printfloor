@@ -68,6 +68,7 @@ class FakeCC:
         self.canvas_mode, self.busy = canvas, busy             # canvas: answer | close | silent
         self.thumbnails = thumbnails or {}
         self.cmds: list[int] = []
+        self.control_ack = 0                                   # Ack for 129/130/131
         self.history_details: list[dict] = list(history or [])  # Cmd 321 rows; Cmd 320 lists their TaskIds
         self.requested_ids: list[list[str]] = []
         self.camera_calls: list = []
@@ -153,7 +154,7 @@ class FakeCC:
         threading.Thread(target=self._http.serve_forever, daemon=True).start()
 
     def _ack(self, cmd: int, req: dict) -> dict:
-        data = self.canvas_reply if cmd == 324 else {"Ack": 0}
+        data = self.canvas_reply if cmd == 324 else {"Ack": self.control_ack if cmd in (129, 130, 131) else 0}
         if cmd == 386:
             self.camera_calls.append((req.get("Data") or {}).get("Enable"))
             data = {"Ack": 0}

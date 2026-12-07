@@ -18,13 +18,14 @@ from typing import Any, Awaitable, Callable, ClassVar, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from ..errors import AuthFailed, DriverError, PrinterBusy, PrinterUnreachable  # noqa: F401 (re-exported)
+from ..errors import AuthFailed, ControlRefused, DriverError, PrinterBusy, PrinterUnreachable  # noqa: F401 (re-exported)
 from ..models import ConnState, PrinterStatus
 from ..store import PrinterConfig
 
 log = logging.getLogger(__name__)
 
 StatusCallback = Callable[[PrinterStatus], Awaitable[None] | None]
+CONTROL_ACTIONS = ("pause", "resume", "stop")
 
 
 # --------------------------------------------------------------------------- UI metadata
@@ -60,6 +61,7 @@ class PrinterBase(ABC):
     default_poll_interval: ClassVar[float] = 20.0
     abstract: ClassVar[bool] = True         # families stay True; concrete children set False
     available: ClassVar[bool] = True        # False while a family's driver is not built yet
+    can_control: ClassVar[bool] = False     # family implements _control() (pause / resume / stop)
 
     # reconnect backoff (seconds) for live mode / after failures in poll mode
     backoff_steps: ClassVar[tuple[float, ...]] = (2, 5, 10, 30, 60)
@@ -115,6 +117,26 @@ class PrinterBase(ABC):
     async def _poll_once(self) -> None:
         """Poll mode: connect, read status, publish, disconnect."""
         raise NotImplementedError
+
+    # ---------------------------------------------------------------- control (pause / resume / stop)
+    def control_blocked(self) -> Optional[str]:
+        """Why the printer can't take a command right now (None = it can). Shown under the buttons."""
+        if not self.can_control:
+            return "This printer type can't be controlled from the dashboard yet."
+        return None
+
+    async def control(self, action: str) -> str:
+        """Send pause / resume / stop. Returns a short note for the person; raises ControlRefused."""
+        if action not in CONTROL_ACTIONS:
+            raise ControlRefused(f"unknown action {action!r}")
+        why = self.control_blocked()
+        if why:
+            raise ControlRefused(why)
+        log.info("printer %s: %s requested from the dashboard", self.config.id, action)
+        return await self._control(action)
+
+    async def _control(self, action: str) -> str:
+        raise ControlRefused("This printer type can't be controlled from the dashboard yet.")
 
     @classmethod
     async def discover(cls, timeout: float = 5.0) -> list[DiscoveredPrinter]:

@@ -324,6 +324,76 @@ function camBtn(p) {
   return p.camera?.kind ? `<button type="button" class="icon-btn cam-btn" data-camera aria-label="Camera: ${esc(p.name)}" title="Camera">${CAM_SVG}</button>` : "";
 }
 
+// ---------------------------------------------------------------- control (pause / resume / stop)
+// Shown in Details and under the camera. The server checks again and the printer has the last word.
+const ctlNote = {};                                  // printer id -> {text, err} from the last button press
+const DEV_MODE = "Bambu printers take commands only in Developer Mode (printer: Settings → Network → LAN Only Mode, then Developer Mode).";
+function ctlBlocked(p) {
+  const st = p.status;
+  if (!st || st.connection !== "online") return "Not connected to the printer right now.";
+  if (p.family === "bambu" && st.link === "cloud") return "Reached through the Bambu cloud right now: controls only work on the home network.";
+  return p.control?.blocked || "";
+}
+function ctlHTML(p, where) {
+  if (!p?.control?.supported) return "";
+  const s = p.status?.state;
+  const blocked = ctlBlocked(p);
+  const dis = blocked ? " disabled" : "";
+  const btns = [];
+  if (s === "printing" || s === "preparing") btns.push(`<button type="button" class="btn" data-ctl="pause"${dis}>Pause</button>`);
+  if (s === "paused") btns.push(`<button type="button" class="btn" data-ctl="resume"${dis}>Resume</button>`);
+  if (ACTIVE.has(s)) btns.push(`<button type="button" class="btn danger" data-ctl="stop"${dis}>Stop</button>`);
+  const n = ctlNote[p.id];
+  const note = blocked && btns.length ? blocked : n ? n.text : "";
+  if (!btns.length && where === "cam") return n ? `<span class="ctl-msg${n.err ? " err" : ""}">${esc(n.text)}</span>` : "";
+  return `<div class="ctl" data-ctl-for="${esc(p.id)}">
+    ${btns.length ? `<span class="ctl-btns">${btns.join("")}</span>` : `<span class="muted">Pause, Resume and Stop show here while a print runs.</span>`}
+    ${note ? `<span class="ctl-msg${n?.err && !blocked ? " err" : ""}" role="status">${esc(note)}</span>` : ""}
+  </div>`;
+}
+function renderCtl(id) {
+  const p = state.printers.find((x) => x.id === id);
+  if ($("#camDlg").open && $("#camDlg").dataset.for === id) morph($("#camCtl"), ctlHTML(p, "cam"));
+  const sec = $("#ctlSec");
+  if (sec && state.detailsId === id) morph(sec, `<h3>Control</h3>${ctlHTML(p, "details")}`);
+}
+async function sendCtl(id, action) {
+  const p = state.printers.find((x) => x.id === id);
+  if (!p) return;
+  for (const b of document.querySelectorAll(`[data-ctl-for="${CSS.escape(id)}"] [data-ctl]`)) b.disabled = true;
+  ctlNote[id] = { text: `Sending ${action}…`, err: false };
+  renderCtl(id);
+  try {
+    const r = await api("POST", `/api/printers/${id}/control`, { action });
+    ctlNote[id] = { text: r.message, err: false };
+  } catch (err) {
+    ctlNote[id] = { text: err.message, err: true };
+  }
+  renderCtl(id);
+  setTimeout(() => { if (ctlNote[id] && !ctlNote[id].err) { delete ctlNote[id]; renderCtl(id); } }, 15000);
+}
+function askStop(id) {
+  const p = state.printers.find((x) => x.id === id);
+  if (!p) return;
+  const dlg = $("#stopDlg");
+  dlg.dataset.for = id;
+  $("#stopText").textContent = `Stop the print on ${p.name}${p.status?.job?.name ? ` (${p.status.job.name})` : ""}? It can't be resumed afterwards.`;
+  dlg.showModal();
+}
+$("#stopYes").addEventListener("click", () => {
+  const dlg = $("#stopDlg"), id = dlg.dataset.for;
+  dlg.close();
+  if (id) sendCtl(id, "stop");
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ctl]");
+  if (!b || b.disabled) return;
+  const id = b.closest("[data-ctl-for]")?.dataset.ctlFor;
+  if (!id) return;
+  e.stopPropagation();
+  if (b.dataset.ctl === "stop") askStop(id); else sendCtl(id, b.dataset.ctl);
+});
+
 function compactHTML(p) {
   const st = p.status;
   const act = activeSlot(st);
@@ -1707,6 +1777,7 @@ function openCamera(id) {
     setTimeout(() => { if (dlg.open && dlg.dataset.for === id) img.src = `/api/printers/${id}/camera.mjpg?r=${Date.now()}`; }, 4000);
   };
   dlg.dataset.for = id;
+  morph($("#camCtl"), ctlHTML(p, "cam"));
   $("#camFrame").hidden = true; $("#camFrame").removeAttribute("src");
   $("#camSmooth").hidden = true; $("#camSmooth").setAttribute("aria-pressed", "false");
   img.src = `/api/printers/${id}/camera.mjpg?r=${Date.now()}`;
@@ -1951,6 +2022,7 @@ function renderDetails() {
         ["Preview from", esc(job.thumbnail_source === "cloud" ? "Bambu cloud" : job.thumbnail_source === "printer" ? "The printer" : "")],
       ])}
     </section>
+    ${p.control?.supported ? `<section class="sec" id="ctlSec"><h3>Control</h3>${ctlHTML(p, "details")}</section>` : ""}
     <section class="sec" id="usageSec">${usageHTML(p)}</section>
     <section class="sec">
       <h3>Temperatures</h3>
@@ -2767,6 +2839,8 @@ function connect() {
       renderSummary();
       if (state.overlayId === p.id) overlayCard();
       if (state.detailsId === p.id && !$("#detailsBody").contains(document.activeElement)) renderDetails();
+      else renderCtl(p.id);
+      if ($("#camDlg").open && $("#camDlg").dataset.for === p.id) renderCtl(p.id);
     } else if (ev.type === "account") loadAccount();
     else if (ev.type === "job") {
       if (state.detailsId === ev.printer_id) loadUsage(ev.printer_id);
