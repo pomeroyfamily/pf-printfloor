@@ -54,6 +54,36 @@ class HttpJson:
         except ValueError:
             return None
 
+    def post_file(self, path: str, field: str, filename: str, data: bytes, extra: Optional[dict] = None,
+                  timeout: float = 600) -> Any:
+        """multipart/form-data upload (Moonraker /server/files/upload)."""
+        import uuid
+        b = "----pf" + uuid.uuid4().hex
+        parts = []
+        for k, v in (extra or {}).items():
+            parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        safe = filename.replace('"', "_")
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{safe}"\r\n'
+                     f'Content-Type: application/octet-stream\r\n\r\n'.encode() + data + b"\r\n")
+        body = b"".join(parts) + f"--{b}--\r\n".encode()
+        req = urllib.request.Request(self.base + path, method="POST", data=body,
+                                     headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+        if self.api_key:
+            req.add_header("X-Api-Key", self.api_key)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out = r.read(1024 * 1024)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise AuthFailed(f"HTTP {e.code}") from e
+            raise DriverError(f"HTTP {e.code} for {path}") from e
+        except (urllib.error.URLError, OSError) as e:
+            raise PrinterUnreachable(f"{self.base} not reachable ({getattr(e, 'reason', e)})") from e
+        try:
+            return json.loads(out.decode("utf-8", "replace")) if out else None
+        except ValueError:
+            return None
+
     def get_bytes(self, path: str, max_bytes: int = 5 * 1024 * 1024) -> bytes:
         with self._open(path) as r:
             return r.read(max_bytes)

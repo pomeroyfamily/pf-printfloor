@@ -62,6 +62,7 @@ class PrinterBase(ABC):
     abstract: ClassVar[bool] = True         # families stay True; concrete children set False
     available: ClassVar[bool] = True        # False while a family's driver is not built yet
     can_control: ClassVar[bool] = False     # family implements _control() (pause / resume / stop)
+    can_panel: ClassVar[bool] = False       # family has the control panel (light, temps, fans, start a print ...)
 
     # reconnect backoff (seconds) for live mode / after failures in poll mode
     backoff_steps: ClassVar[tuple[float, ...]] = (2, 5, 10, 30, 60)
@@ -137,6 +138,28 @@ class PrinterBase(ABC):
 
     async def _control(self, action: str) -> str:
         raise ControlRefused("This printer type can't be controlled from the dashboard yet.")
+
+    # ---- control panel (families with can_panel override these)
+    def panel_blocked(self) -> Optional[str]:
+        return None if self.can_panel else "No control panel for this printer type yet."
+
+    def panel_info(self) -> dict:
+        return {}
+
+    async def panel_do(self, action: str, args: dict) -> str:
+        raise ControlRefused("No control panel for this printer type yet.")
+
+    async def printer_files(self) -> list[dict]:
+        raise ControlRefused("Starting prints isn't supported for this printer type yet.")
+
+    async def file_plates(self, path: str) -> list[dict]:
+        raise ControlRefused("Starting prints isn't supported for this printer type yet.")
+
+    async def start_file(self, path: str, plate: int, mapping: list[int], bed_leveling: bool = True) -> str:
+        raise ControlRefused("Starting prints isn't supported for this printer type yet.")
+
+    async def upload_file(self, data: bytes, name: str) -> str:
+        raise ControlRefused("Sending files isn't supported for this printer type yet.")
 
     @classmethod
     async def discover(cls, timeout: float = 5.0) -> list[DiscoveredPrinter]:

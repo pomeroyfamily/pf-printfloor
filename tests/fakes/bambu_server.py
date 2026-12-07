@@ -69,6 +69,9 @@ async def _read_pkt(r: asyncio.StreamReader):
     return h, await r.readexactly(n)
 
 
+CONTROL_REPLIES = {"pause", "resume", "stop", "print_speed", "gcode_line", "ams_filament_setting", "project_file"}
+
+
 class FakeBambu:
     def __init__(self, tmp: Path, fixture: dict, serial: str = "01S099000000014", code: str = "12345678",
                  deltas: Optional[list[dict]] = None, delta_interval: float = 0.05, silent_after: bool = False,
@@ -132,10 +135,12 @@ class FakeBambu:
                         full = dict(self.fixture["merged_state"], command="push_status", msg=0)
                         w.write(_publish_pkt(report, json.dumps({"print": full}).encode()))
                         asyncio.create_task(self._stream(w, report))
-                    elif payload.get("print", {}).get("command") in ("pause", "resume", "stop"):
+                    elif (payload.get("print", {}).get("command") in CONTROL_REPLIES
+                          or payload.get("system", {}).get("command") == "ledctrl"):
                         if self.control_result is not None:
-                            p = payload["print"]
-                            w.write(_publish_pkt(report, json.dumps({"print": {
+                            top = "print" if "print" in payload else "system"
+                            p = payload[top]
+                            w.write(_publish_pkt(report, json.dumps({top: {
                                 "command": p["command"], "sequence_id": p["sequence_id"], "param": "",
                                 "result": self.control_result, "reason": self.control_reason}}).encode()))
                     elif payload.get("info", {}).get("command") == "get_version":
@@ -180,7 +185,7 @@ class FakeBambu:
 
         no_rest = self.no_rest
         auth = DummyAuthorizer()
-        auth.add_user("bblp", self.code, str(self.ftp_root), perm="elr")
+        auth.add_user("bblp", self.code, str(self.ftp_root), perm="elrw")
         Implicit.authorizer = auth
         Implicit.certfile, Implicit.keyfile = str(self.cert), str(self.key)
         Implicit.tls_control_required = Implicit.tls_data_required = True

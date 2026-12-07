@@ -309,7 +309,7 @@ function pwrBtn(p) {
 // A U1 running the extended firmware's Remote Screen gets a third button beside them (a second column).
 function iconStack(p) {
   const ph = `<span class="icon-ph" aria-hidden="true"></span>`;
-  return `<span class="icon-stack">${camBtn(p) || ph}${pwrBtn(p) || ph}${screenBtn(p)}</span>`;
+  return `<span class="icon-stack">${camBtn(p) || ph}${pwrBtn(p) || ph}${screenBtn(p)}${window.panelBtn ? window.panelBtn(p) : ""}</span>`;
 }
 function screenBtn(p) {
   if (!p.status?.screen_url) return "";
@@ -332,6 +332,7 @@ function ctlBlocked(p) {
   const st = p.status;
   if (!st || st.connection !== "online") return "Not connected to the printer right now.";
   if (p.family === "bambu" && st.link === "cloud") return "Reached through the Bambu cloud right now: controls only work on the home network.";
+  if (p.family === "bambu" && st.dev_mode === "off") return "Developer Mode is off on this printer. " + DEV_MODE;
   return p.control?.blocked || "";
 }
 function ctlHTML(p, where) {
@@ -345,9 +346,15 @@ function ctlHTML(p, where) {
   if (ACTIVE.has(s)) btns.push(`<button type="button" class="btn danger" data-ctl="stop"${dis}>Stop</button>`);
   const n = ctlNote[p.id];
   const note = blocked && btns.length ? blocked : n ? n.text : "";
-  if (!btns.length && where === "cam") return n ? `<span class="ctl-msg${n.err ? " err" : ""}">${esc(n.text)}</span>` : "";
+  const more = p.control?.panel ? `<button type="button" class="btn ghost" data-panel="${esc(p.id)}">More controls…</button>` : "";
+  // Bambu: the panel needs Developer Mode reported on. Not reported yet (A1 / P1 often don't): offer a check.
+  const check = where === "details" && p.family === "bambu" && !p.control?.panel && p.status?.connection === "online"
+    && p.status?.link !== "cloud" && p.status?.dev_mode !== "off"
+    ? `<button type="button" class="btn ghost" data-devcheck="${esc(p.id)}" title="Sends the external spool's own settings back unchanged: only Developer Mode accepts it">Check Developer Mode</button>` : "";
+  if (!btns.length && where === "cam") return `${more}${n ? `<span class="ctl-msg${n.err ? " err" : ""}">${esc(n.text)}</span>` : ""}`;
   return `<div class="ctl" data-ctl-for="${esc(p.id)}">
     ${btns.length ? `<span class="ctl-btns">${btns.join("")}</span>` : `<span class="muted">Pause, Resume and Stop show here while a print runs.</span>`}
+    ${more}${check}
     ${note ? `<span class="ctl-msg${n?.err && !blocked ? " err" : ""}" role="status">${esc(note)}</span>` : ""}
   </div>`;
 }
@@ -465,7 +472,7 @@ function rowHTML(p) {
     <div class="lc lc-time">${cyc || esc(time)}</div>
     <div class="lc lc-filament"><div class="spools dense${units.length > 2 || units.reduce((n, u) => n + u.slots.length, 0) > 7 ? " denser" : ""}">${spools}</div></div>
     <div class="lc lc-location">${esc(locName(locOf(p)))}</div>
-    <div class="lc lc-actions">${screenBtn(p)}${camBtn(p) || ph}${pwrBtn(p) || ph}<button type="button" class="btn" data-details>Details</button></div>`;
+    <div class="lc lc-actions">${window.panelBtn ? window.panelBtn(p) : ""}${screenBtn(p)}${camBtn(p) || ph}${pwrBtn(p) || ph}<button type="button" class="btn" data-details>Details</button></div>`;
 }
 
 function renderCard(p, el) {

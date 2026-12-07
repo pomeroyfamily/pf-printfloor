@@ -100,10 +100,19 @@ def bambu(srv):
     return get_driver("bambu.x1c")(cfg)
 
 
+DEV_ON = "3EC18FFF9CFF"          # print.fun with Developer Mode on (ha-bambulab sample)
+
+
+def x1c(dev_on=True):
+    fx = fixture("x1c_fw011200_running_cloud.json")
+    if dev_on:
+        fx["merged_state"]["fun"] = DEV_ON
+    return fx
+
+
 def run_bambu(tmp_path, setup, action="pause"):
     async def go():
-        async with FakeBambu(tmp_path, fixture("x1c_fw011200_running_cloud.json"), serial="00M099000000008",
-                             ftps=False) as srv:
+        async with FakeBambu(tmp_path, x1c(), serial="00M099000000008", ftps=False) as srv:
             setup(srv)
             d = bambu(srv)
             await online(d)
@@ -187,6 +196,7 @@ def test_cc_refusal():
 # ---------------------------------------------------------------------- API: state checks
 class StubDriver:
     can_control = True
+    can_panel = False
 
     def __init__(self):
         self.sent = []
@@ -219,7 +229,8 @@ def test_api_checks_state_before_sending(tmp_path, monkeypatch):
         assert c.post(f"/api/printers/{pid}/control", json={"action": "explode"}).status_code == 409
         assert c.post("/api/printers/nope/control", json={"action": "pause"}).status_code == 404
         assert drv.sent == ["pause"]
-        assert c.get("/api/printers").json()[0]["control"] == {"supported": True, "blocked": None}
+        assert c.get("/api/printers").json()[0]["control"] == {"supported": True, "blocked": None, "panel": False,
+                                                               "panel_blocked": None}
 
 
 def test_cross_site_control_is_refused(tmp_path, monkeypatch):
@@ -228,3 +239,211 @@ def test_cross_site_control_is_refused(tmp_path, monkeypatch):
         pid = c.post("/api/printers", json={"driver": "snapmaker.u1", "name": "U1", "host": "10.0.0.5"}).json()["id"]
         r = c.post(f"/api/printers/{pid}/control", json={"action": "stop"}, headers={"Sec-Fetch-Site": "cross-site"})
         assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------- Bambu control panel (Developer Mode)
+from app.drivers.bambu import control as bctl  # noqa: E402
+
+
+def test_dev_mode_flags():
+    assert bctl.dev_mode_from_report({"fun": "3EC1AFFF9CFF"}, None) == "off"
+    assert bctl.dev_mode_from_report({"fun": "3EC18FFF9CFF"}, None) == "on"
+    assert bctl.dev_mode_from_report({"fun": "", "flag3": 0x3629F}, None) == "off"     # A1 mini: bit 16 set
+    assert bctl.dev_mode_from_report({"fun": "", "flag3": 0x2629F}, None) == "on"
+    assert bctl.dev_mode_from_report({"mc_percent": 5}, "on") == "on"                  # delta: keep the last
+
+
+def test_payloads_and_mapping():
+    assert bctl.p_slot(0, 2, "petg", "#ff8800") == {"print": {
+        "command": "ams_filament_setting", "ams_id": 0, "tray_id": 2, "tray_info_idx": "GFG99",
+        "tray_color": "FF8800FF", "nozzle_temp_min": 220, "nozzle_temp_max": 260, "tray_type": "PETG"}}
+    assert bctl.p_temp("bed", 60)["print"]["param"] == "M140 S60\n"
+    with pytest.raises(ValueError):
+        bctl.p_temp("nozzle", 400)
+    assert bctl.p_fan("aux", 100)["print"]["param"] == "M106 P2 S255\n"
+    st = bctl.p_start("cache/box.gcode.3mf", 2, [1, -1, 254])["print"]
+    assert st["param"] == "Metadata/plate_2.gcode" and st["url"] == "file:///sdcard/cache/box.gcode.3mf"
+    assert st["use_ams"] and st["subtask_name"] == "box" and st["ams_mapping"] == [1, -1, 254]
+    fil = [{"id": 1, "type": "PETG", "color": "#FF0000"}, {"id": 3, "type": "PLA", "color": "#FFFFFF"}]
+    slots = [{"tray": 0, "material": "PETG", "color": "#00FF00"}, {"tray": 1, "material": "PETG", "color": "#EE1111"},
+             {"tray": 2, "material": "PLA", "color": "#FAFAFA"}]
+    m = bctl.default_mapping(fil, slots)
+    assert m == {1: 1, 3: 2}
+    assert bctl.mapping_list(m, fil) == [1, -1, 2]
+
+
+SLICE_INFO = b"""<?xml version="1.0"?><config>
+<plate><metadata key="index" value="1"/><filament id="1" type="PETG" color="#FF0000"/></plate>
+<plate><metadata key="index" value="2"/><filament id="2" type="PLA" color="#FFFFFF"/><filament id="1" type="PETG" color="#FF0000"/></plate>
+</config>"""
+
+
+def sliced_3mf(path, plates=(1, 2)):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("Metadata/slice_info.config", SLICE_INFO)
+        for n in plates:
+            z.writestr(f"Metadata/plate_{n}.gcode", "G28\n")
+
+
+def test_bambu_panel_end_to_end(tmp_path, monkeypatch):
+    """Developer Mode on: panel info, light/speed/temp/fan/slot commands, files on the SD card, start, upload."""
+    import json as _json
+    monkeypatch.setattr(Manager, "_start", lambda self, cfg: None)
+    sliced_3mf(tmp_path / "Lid.gcode.3mf")
+
+    async def go(srv):
+        sliced_3mf(srv.ftp_root / "Box.gcode.3mf")
+        sliced_3mf(srv.ftp_root / "cache" / "Old.3mf", plates=(1,))
+        (srv.ftp_root / "notes.txt").write_text("x")
+        d = bambu(srv)
+        await online(d)
+        for _ in range(40):
+            if d.status.dev_mode == "on":
+                break
+            await asyncio.sleep(0.05)
+        assert d.status.dev_mode == "on" and d.panel_blocked() is None
+        info = d.panel_info()
+        assert info["speeds"][4] == "Ludicrous" and any(s["label"] == "A1" for s in info["slots"])
+        assert any(s["tray"] == 254 for s in info["slots"])            # external spool
+        notes = [await d.panel_do("light", {"on": True}), await d.panel_do("speed", {"level": 3}),
+                 await d.panel_do("temp", {"heater": "nozzle", "target": 215}),
+                 await d.panel_do("fan", {"fan": "part", "percent": 50}),
+                 await d.panel_do("slot", {"ams_id": 0, "tray_id": 1, "material": "PETG", "color": "#00ff00"})]
+        assert notes == ["Done."] * 5
+        with pytest.raises(ControlRefused):
+            await d.panel_do("temp", {"heater": "bed", "target": 200})
+        files = await d.printer_files()
+        assert [(f["path"], f["folder"]) for f in files] == [("Box.gcode.3mf", "SD card"), ("cache/Old.3mf", "Cache")]
+        plates = await d.file_plates("Box.gcode.3mf")
+        assert [p["plate"] for p in plates] == [1, 2] and [f["id"] for f in plates[1]["filaments"]] == [1, 2]
+        d.status.state = JobState.IDLE
+        assert await d.start_file("Box.gcode.3mf", 2, [0, 254]) == "Started."
+        name = await d.upload_file((tmp_path / "Lid.gcode.3mf").read_bytes(), "Lid.gcode.3mf")
+        assert name == "Lid.gcode.3mf" and (srv.ftp_root / "Lid.gcode.3mf").read_bytes() == (tmp_path / "Lid.gcode.3mf").read_bytes()
+        with pytest.raises(ControlRefused):
+            await d.upload_file(b"x", "model.stl")
+        await d.stop()
+
+    async def main():
+        async with FakeBambu(tmp_path, x1c(), serial="00M099000000008") as srv:
+            await go(srv)
+            return srv
+    srv = asyncio.run(main())
+    sent = [r["payload"] for r in srv.requests]
+    cmds = [(next(iter(p)), p[next(iter(p))].get("command")) for p in sent]
+    assert ("system", "ledctrl") in cmds and ("print", "project_file") in cmds
+    start = next(p["print"] for p in sent if p.get("print", {}).get("command") == "project_file")
+    assert start["param"] == "Metadata/plate_2.gcode" and start["ams_mapping"] == [0, 254] and start["use_ams"]
+    slot = next(p["print"] for p in sent if p.get("print", {}).get("command") == "ams_filament_setting")
+    assert slot["tray_color"] == "00FF00FF" and slot["tray_info_idx"] == "GFG99"
+    del _json
+
+
+def test_bambu_dev_mode_off_hides_panel_and_blocks(tmp_path):
+    async def go():
+        async with FakeBambu(tmp_path, x1c(dev_on=False), serial="00M099000000008", ftps=False) as srv:
+            d = bambu(srv)
+            await online(d)
+            for _ in range(40):
+                if d.status.dev_mode:
+                    break
+                await asyncio.sleep(0.05)
+            out = (d.status.dev_mode, d.panel_blocked(), await press(d, "pause"))
+            await d.stop()
+            return out
+    mode, panel_why, (note, err) = asyncio.run(go())
+    assert mode == "off" and "Developer Mode is off" in panel_why and "Developer Mode is off" in err
+
+
+def test_bambu_unknown_dev_mode_check(tmp_path):
+    """A1 / P1 style: no fun, no flag3 -> unknown; Check Developer Mode learns it from the answer."""
+    async def go():
+        fx = x1c(dev_on=False)
+        fx["merged_state"].pop("fun", None)
+        async with FakeBambu(tmp_path, fx, serial="00M099000000008", ftps=False) as srv:
+            d = bambu(srv)
+            await online(d)
+            await asyncio.sleep(0.3)
+            before = (d.status.dev_mode, d.panel_blocked())
+            msg = await d.check_dev_mode()
+            await asyncio.sleep(0.1)
+            after = (d.status.dev_mode, d.panel_blocked())
+            await d.stop()
+            return before, msg, after
+    before, msg, after = asyncio.run(go())
+    assert before[0] is None and "Check Developer Mode" in before[1]
+    assert "Developer Mode is on" in msg and after == ("on", None)
+
+
+# ---------------------------------------------------------------------- Klipper control panel
+def test_klipper_panel_files_start_upload(tmp_path):
+    fm = FakeMoonraker(KFX)
+
+    async def go():
+        d = klipper(fm)
+        await online(d)
+        info = d.panel_info()
+        assert any(h["key"] == "heater_bed" and h["label"] == "Bed" for h in info["heaters"])
+        assert await d.panel_do("temp", {"heater": "heater_bed", "target": 60}) == "Done."
+        assert await d.panel_do("speed", {"percent": 120}) == "Done."
+        with pytest.raises(ControlRefused):
+            await d.panel_do("temp", {"heater": "nope", "target": 60})
+        files = await d.printer_files()
+        d.status.state = JobState.IDLE
+        r = await d.start_file("box.gcode", 1, [])
+        name = await d.upload_file(b"G28\n", "lid.gcode")
+        await d.stop()
+        return files, r, name
+    try:
+        files, r, name = asyncio.run(go())
+    finally:
+        fm.close()
+    assert r == "Started." and name == "lid.gcode"
+    assert any(p.startswith("/printer/gcode/script?script=SET_HEATER_TEMPERATURE") for p in fm.posts)
+    assert "/printer/print/start?filename=box.gcode" in fm.posts and "/server/files/upload" in fm.posts
+    assert [f["name"] for f in files] == ["cube.gcode"]
+
+
+class StubPanel(StubDriver):
+    can_panel = True
+    family = "bambu"
+
+    def __init__(self):
+        super().__init__()
+        self.status = PrinterStatus(printer_id="x", connection=ConnState.ONLINE, state=JobState.IDLE, dev_mode="on")
+        self.uploaded = []
+
+    def panel_blocked(self):
+        return None
+
+    def panel_info(self):
+        return {"family": "bambu", "slots": [{"tray": 0, "material": "PETG", "color": "#FF0000", "present": True}]}
+
+    async def upload_file(self, data, name):
+        self.uploaded.append((name, len(data)))
+        return name
+
+
+def test_api_send_from_mapped_drive(tmp_path, monkeypatch):
+    monkeypatch.setattr(Manager, "_start", lambda self, cfg: None)
+    models = tmp_path / "models"
+    models.mkdir()
+    sliced_3mf(models / "Box.gcode.3mf")
+    (models / "Raw.3mf").write_bytes(b"PK\x05\x06" + b"\0" * 18)          # empty zip: not sliced
+    monkeypatch.setenv("PQ_PATHS", f"Y:\\={models}")
+    with TestClient(create_app(tmp_path / "db.sqlite", start_drivers=False, ssdp_ports=())) as c:
+        pid = c.post("/api/printers", json={"driver": "bambu.x1c", "name": "X1C", "host": "10.0.0.5",
+                                            "serial": "00M099000000008", "secrets": {"access_code": "a"}}).json()["id"]
+        drv = StubPanel()
+        c.app.state.mgr.drivers[pid] = drv
+        loc = c.get("/api/pq/browse").json()["entries"][0]["loc"]
+        r = c.post(f"/api/printers/{pid}/send", json={"loc": loc, "path": "Raw.3mf"})
+        assert r.status_code == 400 and "isn't sliced" in r.json()["detail"]
+        r = c.post(f"/api/printers/{pid}/send", json={"loc": loc, "path": "Box.gcode.3mf"}).json()
+        assert r["path"] == "Box.gcode.3mf" and [p["plate"] for p in r["plates"]] == [1, 2]
+        assert r["default"]["1"] == {"1": 0} and drv.uploaded[0][0] == "Box.gcode.3mf"
+        assert c.post(f"/api/printers/{pid}/send", json={"loc": loc, "path": "../x"}).status_code == 400
+        assert c.get(f"/api/printers/{pid}/panel").json()["dev_mode"] == "on"
+        pb = c.get("/api/pq/browse", params={"loc": loc, "kinds": "print"}).json()
+        assert [e["name"] for e in pb["entries"]] == ["Box.gcode.3mf", "Raw.3mf"]

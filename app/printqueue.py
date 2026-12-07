@@ -107,6 +107,7 @@ OPTIONS_SHOWN = 8
 MAX_ENTRIES = 2000
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MODEL_EXTS = {".3mf": "3mf", ".stl": "stl", ".obj": "obj", ".step": "step", ".stp": "step"}   # shown in Browse
+PRINT_EXTS = {".3mf": "3mf", ".gcode": "gcode"}   # Browse from the control panel: files a printer can print
 THUMB_CACHE_MAX = 3000                       # cached Browse pictures kept on disk (oldest removed first)
 UNDO_KEEP = timedelta(days=1)
 _PLATE_RE = re.compile(r"^Metadata/plate_(\d+)\.png$")
@@ -370,7 +371,7 @@ class PrintQueue:
                     return loc["id"], t[len(p):].strip("/")
         return None, None
 
-    def browse(self, loc_id: Optional[str], rel: str = "") -> dict[str, Any]:
+    def browse(self, loc_id: Optional[str], rel: str = "", kinds: str = "models") -> dict[str, Any]:
         if not loc_id:
             return {"loc": None, "path": "", "shown": "",
                     "entries": [{"name": l.get("show_as") or l["name"], "loc": l["id"], "path": "", "kind": "location",
@@ -395,7 +396,7 @@ class PrintQueue:
                 continue
             if rp != root and root not in rp.parents:
                 continue                                   # links pointing outside the location
-            ek = "folder" if k == "folder" else MODEL_EXTS.get(p.suffix.lower())
+            ek = "folder" if k == "folder" else (PRINT_EXTS if kinds == "print" else MODEL_EXTS).get(p.suffix.lower())
             if ek:
                 rel_p = rp.relative_to(root).as_posix()
                 e = {"name": p.name, "loc": loc_id, "path": rel_p, "kind": ek, "shown": self.shown(loc, rel_p)}

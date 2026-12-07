@@ -209,10 +209,11 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js"))).hexdigest()[:10]
+    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js", "panel.js"))).hexdigest()[:10]
     _page = (STATIC / "index.html").read_text().replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
         .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
-        .replace('href="/static/pq.css"', f'href="/static/pq.css?v={_ver}"').replace('src="/static/pq.js"', f'src="/static/pq.js?v={_ver}"')
+        .replace('href="/static/pq.css"', f'href="/static/pq.css?v={_ver}"').replace('src="/static/pq.js"', f'src="/static/pq.js?v={_ver}"') \
+        .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')
     app.add_middleware(Guard, page_csp=csp(script_hashes(_page)), extra_hosts=allowed_hosts_from_env())
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -411,6 +412,98 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
             raise HTTPException(409, str(e))
         m.broadcast_printers()
         return r
+
+    # ------------------------------------------------------------------ control panel (light, temps, fans, AMS, start)
+    def _drv(request: Request, pid: str, panel: bool = True):
+        _cfg(request, pid)
+        drv = mgr(request).drivers.get(pid)
+        if drv is None:
+            raise HTTPException(404, "printer not running")
+        why = drv.panel_blocked() if panel else None
+        if why:
+            raise HTTPException(409, why)
+        return drv
+
+    async def _ctl(coro):
+        try:
+            return await coro
+        except ControlRefused as e:
+            raise HTTPException(409, str(e))
+
+    @app.get("/api/printers/{pid}/panel")
+    async def panel_get(pid: str, request: Request):
+        drv = _drv(request, pid, panel=False)
+        return {**drv.panel_info(), "blocked": drv.panel_blocked(), "state": drv.status.state.value,
+                "dev_mode": drv.status.dev_mode}
+
+    @app.post("/api/printers/{pid}/panel")
+    async def panel_post(pid: str, body: dict, request: Request):
+        drv = _drv(request, pid)
+        note = await _ctl(drv.panel_do(str(body.get("action") or ""), body))
+        log.info("printer %s: panel %s sent", pid, body.get("action"))
+        return {"ok": True, "message": note}
+
+    @app.post("/api/printers/{pid}/devmode")
+    async def panel_devmode(pid: str, request: Request):
+        drv = _drv(request, pid, panel=False)
+        if not hasattr(drv, "check_dev_mode"):
+            raise HTTPException(400, "only Bambu printers have Developer Mode")
+        msg = await _ctl(drv.check_dev_mode())
+        mgr(request).broadcast_printers()
+        return {"message": msg, "dev_mode": drv.status.dev_mode}
+
+    @app.get("/api/printers/{pid}/files")
+    async def panel_files(pid: str, request: Request):
+        return await _ctl(_drv(request, pid).printer_files())
+
+    def _default_maps(drv, plates: list[dict]) -> dict:
+        from .drivers.bambu import control as bctl
+        slots = drv.panel_info().get("slots") or []
+        avail = [s for s in slots if s.get("present")]
+        return {str(p["plate"]): bctl.default_mapping(p["filaments"], avail) for p in plates}
+
+    @app.get("/api/printers/{pid}/files/plates")
+    async def panel_plates(pid: str, path: str, request: Request):
+        drv = _drv(request, pid)
+        plates = await _ctl(drv.file_plates(path))
+        return {"path": path, "plates": plates, "default": _default_maps(drv, plates)}
+
+    @app.post("/api/printers/{pid}/send")
+    async def panel_send(pid: str, body: dict, request: Request):
+        """Copy a file from a mapped folder (Browse) to the printer, ready to start."""
+        from .drivers.bambu import control as bctl
+        drv = _drv(request, pid)
+        m = mgr(request)
+        try:
+            p = m.pq.resolve(str(body.get("loc") or ""), str(body.get("path") or ""))
+        except Exception as e:  # noqa: BLE001 - unknown location / outside it
+            raise HTTPException(400, str(e))
+        if not p.is_file():
+            raise HTTPException(404, "file not found")
+        if p.stat().st_size > 512 * 1024 * 1024:
+            raise HTTPException(400, "that file is too big to send (over 512 MB)")
+        data = await asyncio.to_thread(p.read_bytes)
+        plates = []
+        if drv.family == "bambu":
+            try:
+                plates = bctl.plates_from_local(data)
+            except Exception:  # noqa: BLE001 - not a zip
+                plates = []
+            if not plates:
+                raise HTTPException(400, "That 3MF isn't sliced (no plate G-code inside). In your slicer use "
+                                         "Export plate sliced file (or Export all sliced file) and pick that.")
+        name = await _ctl(drv.upload_file(data, p.name))
+        plates = plates or await _ctl(drv.file_plates(name))
+        return {"path": name, "plates": plates, "default": _default_maps(drv, plates)}
+
+    @app.post("/api/printers/{pid}/start")
+    async def panel_start(pid: str, body: dict, request: Request):
+        drv = _drv(request, pid)
+        mapping = [int(x) for x in (body.get("mapping") or [])][:32]
+        msg = await _ctl(drv.start_file(str(body.get("path") or ""), int(body.get("plate") or 1), mapping,
+                                        bool(body.get("bed_leveling", True))))
+        log.info("printer %s: started %s plate %s", pid, body.get("path"), body.get("plate"))
+        return {"ok": True, "message": msg}
 
     # ------------------------------------------------------------------ cameras
     NO_STORE = {"Cache-Control": "no-store"}

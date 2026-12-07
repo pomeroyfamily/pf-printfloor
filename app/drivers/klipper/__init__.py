@@ -78,6 +78,8 @@ class KlipperPrinter(PrinterBase):
         self._booted_at = None                          # from /machine/proc_stats system_uptime
         self._uptime_at: Optional[float] = None
         self._screen_url: Optional[str] = None
+        self._last_st: dict = {}
+        self._upload: Optional[dict] = None
         self._screen_at: Optional[float] = None       # None = check on the next poll
 
     # ------------------------------------------------------------------ connection
@@ -105,7 +107,7 @@ class KlipperPrinter(PrinterBase):
         heaters = h.get("/printer/objects/query?heaters")["result"]["status"].get("heaters", {})
         sensors = heaters.get("available_sensors") or []
         info = h.get("/printer/info").get("result", {})
-        static = {"objects": objects, "sensors": sensors,
+        static = {"objects": objects, "sensors": sensors, "heaters": heaters.get("available_heaters") or [],
                   "firmware": (info.get("software_version") or "").split("_")[0] or None,
                   "hostname": info.get("hostname"), "name": None, "serial": None}
         self._add_static(h, static)
@@ -115,7 +117,7 @@ class KlipperPrinter(PrinterBase):
         """Children add model-specific facts (name, serial, firmware)."""
 
     def _query_path(self, static: dict) -> str:
-        wanted = ["print_stats", "virtual_sdcard", "toolhead", "webhooks"]
+        wanted = ["print_stats", "virtual_sdcard", "toolhead", "webhooks", "gcode_move"]
         wanted += [o for o in ("print_task_config",) if o in static["objects"]]
         wanted += static["sensors"] + parse.fan_objects(static["objects"])
         return "/printer/objects/query?" + "&".join(quote(o).replace("/", "%2F")
@@ -145,6 +147,7 @@ class KlipperPrinter(PrinterBase):
         if self.remote_screen and (self._screen_at is None or time.monotonic() - self._screen_at > SCREEN_EVERY_S):
             self._screen_at = time.monotonic()
             self._screen_url = self._check_screen()
+        self._last_st = st
         fname = (st.get("print_stats") or {}).get("filename") or None
         if fname != self._meta_for:
             self._meta_for, self._meta = fname, None
@@ -208,6 +211,106 @@ class KlipperPrinter(PrinterBase):
         except DriverError as e:
             raise ControlRefused(f"The printer refused it ({e}).") from None
         return "Sent. The printer accepted it."
+
+    # ------------------------------------------------------------------ control panel
+    can_panel = True
+    PRINTABLE_EXT: ClassVar[tuple[str, ...]] = (".gcode", ".gco", ".g")
+
+    def panel_blocked(self) -> Optional[str]:
+        return self.control_blocked()
+
+    def _heater_label(self, name: str) -> str:
+        i = parse.tool_index(name)
+        if i is not None:
+            return "Nozzle" if i == 0 and len([h for h in (self._static or {}).get("heaters", [])
+                                               if parse.tool_index(h) is not None]) <= 1 else f"T{i + 1} nozzle"
+        if name == "heater_bed":
+            return "Bed"
+        return name.split(" ", 1)[-1].replace("_", " ").capitalize()
+
+    def panel_info(self) -> dict:
+        st, static = self._last_st or {}, self._static or {}
+        heaters = [{"key": h, "label": self._heater_label(h), "target": (st.get(h) or {}).get("target")}
+                   for h in static.get("heaters", [])]
+        fan = "fan" in static.get("objects", [])
+        sf = (st.get("gcode_move") or {}).get("speed_factor")
+        return {"family": "klipper", "light": None, "speed_pct": round(sf * 100) if isinstance(sf, (int, float)) else None,
+                "heaters": heaters, "fans": [{"key": "part", "label": "Part cooling",
+                                               "percent": round(((st.get("fan") or {}).get("speed") or 0) * 100)}] if fan else [],
+                "slots": [], "start": True, "upload": self._upload, "upload_types": list(self.PRINTABLE_EXT)}
+
+    def _script(self, gcode: str) -> None:
+        h = self._http or self._connect()
+        h.post("/printer/gcode/script?script=" + quote(gcode))
+
+    async def panel_do(self, action: str, a: dict) -> str:
+        try:
+            if action == "temp":
+                name, t = str(a.get("heater")), int(a.get("target"))
+                if name not in (self._static or {}).get("heaters", []):
+                    raise ValueError("unknown heater")
+                if not 0 <= t <= (130 if name == "heater_bed" else 320):
+                    raise ValueError("temperature out of range")
+                g = f"SET_HEATER_TEMPERATURE HEATER={name.split(' ', 1)[-1]} TARGET={t}"
+            elif action == "fan":
+                p = int(a.get("percent"))
+                if not 0 <= p <= 100:
+                    raise ValueError("fan must be 0-100 %")
+                g = f"M106 S{round(p * 2.55)}"
+            elif action == "speed":
+                p = int(a.get("percent"))
+                if not 10 <= p <= 300:
+                    raise ValueError("speed must be 10-300 %")
+                g = f"M220 S{p}"
+            else:
+                raise ControlRefused(f"unknown action {action!r}")
+        except (TypeError, ValueError) as e:
+            raise ControlRefused(str(e)) from None
+        try:
+            await asyncio.to_thread(self._script, g)
+        except DriverError as e:
+            raise ControlRefused(f"The printer refused it ({e}).") from None
+        return "Done."
+
+    async def printer_files(self) -> list[dict]:
+        def run():
+            h = self._http or self._connect()
+            items = (h.get("/server/files/list?root=gcodes").get("result") or [])
+            return sorted(({"path": f["path"], "name": f["path"].rsplit("/", 1)[-1],
+                            "folder": f["path"].rsplit("/", 1)[0] if "/" in f["path"] else "Printer",
+                            "modified": f.get("modified")} for f in items
+                           if isinstance(f, dict) and str(f.get("path", "")).lower().endswith(self.PRINTABLE_EXT)),
+                          key=lambda f: -(f.get("modified") or 0))[:300]
+        try:
+            return await asyncio.to_thread(run)
+        except DriverError as e:
+            raise ControlRefused(f"Couldn't read the printer's files ({e}).") from None
+
+    async def file_plates(self, path: str) -> list[dict]:
+        return [{"plate": 1, "filaments": [], "image": False}]   # G-code: one plate, tools as sliced
+
+    async def start_file(self, path: str, plate: int, mapping: list[int], bed_leveling: bool = True) -> str:
+        if self.status.state in (JobState.PRINTING, JobState.PREPARING, JobState.PAUSED):
+            raise ControlRefused("The printer is busy with a print.")
+        try:
+            await asyncio.to_thread(lambda: (self._http or self._connect()).post("/printer/print/start?filename=" + quote(path)))
+        except DriverError as e:
+            raise ControlRefused(f"The printer refused it ({e}).") from None
+        return "Started."
+
+    async def upload_file(self, data: bytes, name: str) -> str:
+        if not name.lower().endswith(self.PRINTABLE_EXT):
+            raise ControlRefused("Only sliced G-code (.gcode) can be sent to a Klipper printer.")
+        safe = name.replace("/", "_").replace("\\", "_")
+        self._upload = {"name": safe, "sent": 0, "total": len(data)}
+        try:
+            await asyncio.to_thread(lambda: (self._http or self._connect()).post_file(
+                "/server/files/upload", "file", safe, data, {"root": "gcodes"}))
+        except DriverError as e:
+            raise ControlRefused(f"Couldn't copy it to the printer ({e}).") from None
+        finally:
+            self._upload = None
+        return safe
 
     def _check_screen(self) -> Optional[str]:
         """Blocking. The extended firmware serves /screen/ always; /screen/snapshot only answers (an image, or 401 when

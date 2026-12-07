@@ -25,15 +25,19 @@ from ...transports.mqtt import MqttConnection
 from ...transports.tls import cert_fingerprint, common_name, peer_cert, peer_common_name
 from ..base import FieldSpec, PrinterBase
 from ..registry import register
-from . import parse, thumbnails
+from . import control as ctl, parse, thumbnails
+from ...transports import ftps
 
 log = logging.getLogger(__name__)
 
 PUSHALL = json.dumps({"pushing": {"sequence_id": "1", "command": "pushall", "version": 1, "push_target": 1}})
 GET_VERSION = json.dumps({"info": {"sequence_id": "2", "command": "get_version"}})
 CONTROL_CMDS = {"pause", "resume", "stop"}  # dashboard action -> Bambu print.command (same words)
+# Answers to the dashboard's commands (never status): kept out of the status merge.
+REPLY_CMDS = CONTROL_CMDS | {"print_speed", "gcode_line", "ams_filament_setting", "project_file", "ledctrl"}
 DEV_MODE_HELP = ("Bambu printers take commands from other apps only in Developer Mode: on the printer, Settings -> "
                  "Network, turn on LAN Only Mode, then Developer Mode.")
+PQ_ACTIVE_STATES = {JobState.PRINTING, JobState.PREPARING, JobState.PAUSED}
 _THUMB_LIMIT = 2                             # at most 2 printers downloading over FTPS at once
 _thumb_slots: dict[int, asyncio.Semaphore] = {}
 
@@ -89,6 +93,8 @@ class BambuPrinter(PrinterBase):
         self._conn: Optional[MqttConnection] = None   # the connection _pump is reading (for control commands)
         self._replies: dict[str, asyncio.Future] = {}  # control sequence_id -> the printer's answer
         self._ctl_seq = 0
+        self._dev_mode: Optional[str] = None           # "on" / "off" / None: Developer Mode, from the report
+        self._upload: Optional[dict] = None            # file being sent to the printer: {name, sent, total}
 
     # ---------------------------------------------------------------- session
     # Connection (Details): "auto" (default) = the printer's own MQTT on the LAN; if that fails for
@@ -264,9 +270,13 @@ class BambuPrinter(PrinterBase):
                 data = json.loads(payload)
             except (ValueError, UnicodeDecodeError):
                 continue
-            if isinstance(data.get("print"), dict) and data["print"].get("command") in CONTROL_CMDS:
-                self._control_reply(data["print"])       # an answer to a button, not a status report
+            reply = next((data[k] for k in ("print", "system") if isinstance(data.get(k), dict)
+                          and data[k].get("command") in REPLY_CMDS), None)
+            if reply is not None:
+                self._control_reply(reply)                # an answer to a button, not a status report
                 continue
+            if isinstance(data.get("print"), dict):
+                self._dev_mode = ctl.dev_mode_from_report(data["print"], self._dev_mode)
             if isinstance(data.get("print"), dict):
                 if parse.merge_report(self._state, data["print"]):
                     self._thumb_url = None
@@ -284,7 +294,10 @@ class BambuPrinter(PrinterBase):
         return False
 
     # ---------------------------------------------------------------- control
+    # Pause / resume / stop, and the control panel (light, speed, temps, fans, AMS slots, start a print).
+    # Developer Mode is read from the report (print.fun / flag3, see control.py); a refused command also says so.
     can_control = True
+    can_panel = True
     CONTROL_WAIT_S: ClassVar[float] = 6.0
 
     def control_blocked(self) -> Optional[str]:
@@ -292,6 +305,18 @@ class BambuPrinter(PrinterBase):
             return "Not connected to the printer right now."
         if self._link == "cloud":
             return "Reached through the Bambu cloud right now. Controls only work on the home network. " + DEV_MODE_HELP
+        if self._dev_mode == "off":
+            return "Developer Mode is off on this printer. " + DEV_MODE_HELP
+        return None
+
+    def panel_blocked(self) -> Optional[str]:
+        """The panel only shows once the printer itself reports Developer Mode on (or a command went through)."""
+        why = self.control_blocked()
+        if why:
+            return why
+        if self._dev_mode != "on":
+            return ("This printer hasn't said whether Developer Mode is on. Use Check Developer Mode in Details, "
+                    "or press Pause once while it prints.")
         return None
 
     def _control_reply(self, msg: dict) -> None:
@@ -302,34 +327,206 @@ class BambuPrinter(PrinterBase):
         if fut is not None and not fut.done():
             fut.set_result(msg)
 
-    async def _control(self, action: str) -> str:
+    async def _send(self, payload: dict, wait: float = 0.0) -> Optional[dict]:
+        """Publish one command with our own sequence_id; wait for its answer when wait > 0.
+        Raises ControlRefused when the printer answers with a failure."""
         conn = self._conn
         if conn is None:
             raise ControlRefused("Not connected to the printer right now.")
+        top = next(iter(payload))
+        body = dict(payload[top])
         self._ctl_seq += 1
         seq = str(20000 + self._ctl_seq)
+        body["sequence_id"] = seq
+        key = f"{seq}:{body.get('command')}"
         fut = asyncio.get_running_loop().create_future()
-        key = f"{seq}:{action}"
-        self._replies[key] = fut
-        self._replies[seq] = fut
+        self._replies[key] = self._replies[seq] = fut
         try:
-            conn.publish(f"device/{self._serial}/request",
-                         json.dumps({"print": {"sequence_id": seq, "command": action, "param": ""}}))
-            try:
-                reply = await asyncio.wait_for(asyncio.shield(fut), self.CONTROL_WAIT_S)
-            except asyncio.TimeoutError:
-                reply = None
+            conn.publish(f"device/{self._serial}/request", json.dumps({top: body}))
+            reply = None
+            if wait:
+                try:
+                    reply = await asyncio.wait_for(asyncio.shield(fut), wait)
+                except asyncio.TimeoutError:
+                    reply = None
         finally:
             self._replies.pop(key, None)
             self._replies.pop(seq, None)
         if reply is None:
+            return None
+        result = str(reply.get("result") or "").lower()
+        if result in ("", "success", "ok"):
+            self._dev_mode = "on"                        # it took a command from us: Developer Mode is on
+            return reply
+        why = str(reply.get("reason") or reply.get("result") or "no reason given")
+        if "verify" in why.lower() or "sign" in why.lower():
+            self._dev_mode = "off"
+        await self._publish_state()
+        raise ControlRefused(f"The printer refused it ({why}). " + DEV_MODE_HELP)
+
+    async def _control(self, action: str) -> str:
+        reply = await self._send({"print": {"command": action, "param": ""}}, wait=self.CONTROL_WAIT_S)
+        if reply is None:
             return ("Sent, but the printer didn't answer. Watch its status; if nothing changes, check Developer "
                     "Mode. " + DEV_MODE_HELP)
-        result = str(reply.get("result") or "").lower()
-        if result == "success":
-            return "Sent. The printer confirmed."
-        why = reply.get("reason") or reply.get("result") or "no reason given"
-        raise ControlRefused(f"The printer refused it ({why}). " + DEV_MODE_HELP)
+        return "Sent. The printer confirmed."
+
+    async def check_dev_mode(self) -> str:
+        """On demand (Details): re-send the external spool's own settings unchanged - a harmless command that only
+        Developer Mode accepts (the same check Bambuddy uses on A1 / P1 printers that don't report it)."""
+        why = self.control_blocked()
+        if why and self._dev_mode != "off":
+            raise ControlRefused(why)
+        t = self._state.get("vt_tray") if isinstance(self._state.get("vt_tray"), dict) else {}
+        body = {"command": "ams_filament_setting", "ams_id": ctl.EXTERNAL_AMS, "tray_id": ctl.EXTERNAL_TRAY,
+                "tray_info_idx": t.get("tray_info_idx") or "", "tray_color": t.get("tray_color") or "",
+                "nozzle_temp_min": int(t.get("nozzle_temp_min") or 0), "nozzle_temp_max": int(t.get("nozzle_temp_max") or 0),
+                "tray_type": t.get("tray_type") or ""}
+        try:
+            reply = await self._send({"print": body}, wait=self.CONTROL_WAIT_S)
+        except ControlRefused:
+            return "Developer Mode is off: the printer refused a command. " + DEV_MODE_HELP
+        await self._publish_state()
+        if reply is None:
+            return "The printer didn't answer, so it's still not known. Try again, or press Pause once while it prints."
+        return "Developer Mode is on. The control panel is available."
+
+    # ---- panel
+    def panel_info(self) -> dict:
+        s = self._state
+        light = next((l.get("mode") for l in (s.get("lights_report") or []) if isinstance(l, dict)
+                      and l.get("node") == "chamber_light"), None)
+        slots = []
+        for u in self.status.filament:
+            for sl in u.slots:
+                if u.id == "external":
+                    if sl.index:
+                        continue                         # second external spool (H2D): not handled yet
+                    ams_id, tray_id = ctl.EXTERNAL_AMS, ctl.EXTERNAL_TRAY
+                elif u.id.startswith("ams") and u.id[3:].isdigit():
+                    ams_id, tray_id = int(u.id[3:]), sl.index
+                else:
+                    continue
+                slots.append({"unit": u.kind if u.id != "external" else "External", "ams_id": ams_id,
+                              "tray_id": tray_id, "tray": ctl.global_tray(ams_id, tray_id),
+                              "label": "Ext" if u.id == "external" else f"{chr(65 + ams_id)}{tray_id + 1}",
+                              "material": sl.material, "color": sl.color_hex, "present": sl.present})
+        fans = [{"key": f.key, "label": f.label, "percent": f.percent} for f in self.status.fans
+                if f.key in ctl.FANS and (f.key == "part" or getattr(self, f"has_{f.key}_fan", True))]
+        temps = {t.key: t.target for t in self.status.temps}
+        return {"family": "bambu", "light": light, "speed": int(s["spd_lvl"]) if str(s.get("spd_lvl", "")).isdigit() else None,
+                "speeds": ctl.SPEEDS, "heaters": [{"key": "nozzle", "label": "Nozzle", "target": temps.get("nozzle")},
+                                                  {"key": "bed", "label": "Bed", "target": temps.get("bed")}],
+                "fans": fans, "slots": slots, "materials": list(ctl.MATERIALS), "upload": self._upload,
+                "start": True, "upload_types": [".3mf"]}
+
+    async def panel_do(self, action: str, a: dict) -> str:
+        try:
+            if action == "light":
+                p = ctl.p_light(bool(a.get("on")))
+            elif action == "speed":
+                p = ctl.p_speed(int(a.get("level")))
+            elif action == "temp":
+                p = ctl.p_temp(str(a.get("heater")), int(a.get("target")))
+            elif action == "fan":
+                p = ctl.p_fan(str(a.get("fan")), int(a.get("percent")))
+            elif action == "slot":
+                p = ctl.p_slot(int(a.get("ams_id")), int(a.get("tray_id")), str(a.get("material") or ""),
+                               str(a.get("color") or ""), a.get("temp_min"), a.get("temp_max"))
+            else:
+                raise ControlRefused(f"unknown action {action!r}")
+        except (TypeError, ValueError) as e:
+            raise ControlRefused(str(e)) from None
+        reply = await self._send(p, wait=self.CONTROL_WAIT_S)
+        return "Done." if reply is not None else "Sent. The printer didn't answer; watch its status."
+
+    # ---- files on the printer
+    def _ftp(self):
+        return ftps.connect(self.config.host, "bblp", self.secret("access_code") or "",
+                            int(self.setting("ftps_port", self.ftps_port)))
+
+    def _list_files_blocking(self) -> list[dict]:
+        ftp = self._ftp()
+        try:
+            out = []
+            for folder in ("/", "/cache"):
+                for n in ftps.list_names(ftp, folder):
+                    if ctl.PRINTABLE.search(n):
+                        out.append({"path": (folder.rstrip("/") + "/" + n).lstrip("/"), "name": n,
+                                    "folder": "SD card" if folder == "/" else "Cache"})
+            return sorted(out, key=lambda f: (f["folder"] != "SD card", f["name"].lower()))
+        finally:
+            try:
+                ftp.quit()
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def printer_files(self) -> list[dict]:
+        if self.panel_blocked():
+            raise ControlRefused(self.panel_blocked())
+        async with _slots():
+            try:
+                return await asyncio.to_thread(self._list_files_blocking)
+            except Exception as e:  # noqa: BLE001 - FTPS refused / no SD card
+                raise ControlRefused(f"Couldn't read the printer's files ({e}). Is there an SD card in it?") from None
+
+    def _plates_blocking(self, path: str) -> list[dict]:
+        ftp = self._ftp()
+        try:
+            z = ftps.ZipOnFtp(ftp, "/" + path.lstrip("/"), allow_ranged=self.setting("ranged_ftp", True))
+            names = z.names()
+            si = z.read("Metadata/slice_info.config") if "Metadata/slice_info.config" in names else None
+            return ctl.read_plates(names, si)
+        finally:
+            try:
+                ftp.quit()
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def file_plates(self, path: str) -> list[dict]:
+        async with _slots():
+            try:
+                plates = await asyncio.to_thread(self._plates_blocking, path)
+            except Exception as e:  # noqa: BLE001
+                raise ControlRefused(f"Couldn't read that file on the printer ({e}).") from None
+        if not plates:
+            raise ControlRefused("That file isn't sliced (no plate G-code inside). Slice it and send or upload it again.")
+        return plates
+
+    async def start_file(self, path: str, plate: int, mapping: list[int], bed_leveling: bool = True) -> str:
+        if self.panel_blocked():
+            raise ControlRefused(self.panel_blocked())
+        if PQ_ACTIVE_STATES & {self.status.state}:
+            raise ControlRefused("The printer is busy with a print.")
+        reply = await self._send(ctl.p_start(path, plate, mapping, bed_leveling=bed_leveling), wait=10)
+        return "Started." if reply is not None else "Sent. Watch the printer: it should start in a moment."
+
+    async def upload_file(self, data: bytes, name: str) -> str:
+        """Send a sliced 3MF from the NAS to the printer's SD card (root). Returns the path on the printer."""
+        if self.panel_blocked():
+            raise ControlRefused(self.panel_blocked())
+        if not ctl.PRINTABLE.search(name):
+            raise ControlRefused("Only sliced .3mf files can be sent to a Bambu printer.")
+        safe = name.replace("/", "_").replace("\\", "_")
+        self._upload = {"name": safe, "sent": 0, "total": len(data)}
+
+        def run():
+            ftp = self._ftp()
+            try:
+                ftps.upload(ftp, "/" + safe, data, progress=lambda n: self._upload and self._upload.update(sent=n))
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    pass
+        try:
+            async with _slots():
+                await asyncio.to_thread(run)
+        except Exception as e:  # noqa: BLE001
+            raise ControlRefused(f"Couldn't copy it to the printer ({e}). Is there an SD card with free space?") from None
+        finally:
+            self._upload = None
+        return safe
 
     async def _publish_state(self) -> None:
         if not self._state.get("gcode_state") and not self._state.get("nozzle_temper"):
@@ -339,6 +536,7 @@ class BambuPrinter(PrinterBase):
                              has_chamber_fan=self.has_chamber_fan, model=self.error_model)
         st.connection, st.connection_detail = ConnState.ONLINE, None
         st.link = self._link
+        st.dev_mode = self._dev_mode
         seq = str(self._state.get("sequence_id") or "")
         st.report_seq = int(seq) if seq.isdigit() else None
         if self._thumb_url and self._thumb_key == self._job_key():
