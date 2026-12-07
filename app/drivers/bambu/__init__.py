@@ -1,8 +1,10 @@
 """Bambu Lab family: Bambu's MQTT protocol (TLS 8883) + FTPS (990) for thumbnails.
 
 Protocol details and real-hardware findings: docs/SPEC.md section 5.1.
-Read-only: the only messages ever published are `pushing.pushall` and `info.get_version`.
-Away from the LAN the same reports come through Bambu's cloud MQTT (connection setting auto / cloud).
+Status: the only messages published are `pushing.pushall` and `info.get_version`. Control (pause / resume / stop,
+from the dashboard's buttons only) publishes `print.pause` / `print.resume` / `print.stop`, on the LAN only: printers
+on Bambu's authorization firmware take these only in Developer Mode (LAN Only Mode + Developer Mode).
+Away from the LAN the same reports come through Bambu's cloud MQTT (connection setting auto / cloud) - no control there.
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ import time
 from typing import ClassVar, Optional
 
 from ... import config
-from ...errors import AuthFailed, DriverError, PrinterUnreachable
+from ...errors import AuthFailed, ControlRefused, DriverError, PrinterUnreachable
 from ...cloud import bambu as bambu_cloud
 from ...models import ConnState, JobState
 from ...transports.mqtt import MqttConnection
@@ -29,6 +31,9 @@ log = logging.getLogger(__name__)
 
 PUSHALL = json.dumps({"pushing": {"sequence_id": "1", "command": "pushall", "version": 1, "push_target": 1}})
 GET_VERSION = json.dumps({"info": {"sequence_id": "2", "command": "get_version"}})
+CONTROL_CMDS = {"pause", "resume", "stop"}  # dashboard action -> Bambu print.command (same words)
+DEV_MODE_HELP = ("Bambu printers take commands from other apps only in Developer Mode: on the printer, Settings -> "
+                 "Network, turn on LAN Only Mode, then Developer Mode.")
 _THUMB_LIMIT = 2                             # at most 2 printers downloading over FTPS at once
 _thumb_slots: dict[int, asyncio.Semaphore] = {}
 
@@ -81,6 +86,9 @@ class BambuPrinter(PrinterBase):
         self._via_cloud = False
         self._local_down_since: Optional[float] = None
         self._link: Optional[str] = None
+        self._conn: Optional[MqttConnection] = None   # the connection _pump is reading (for control commands)
+        self._replies: dict[str, asyncio.Future] = {}  # control sequence_id -> the printer's answer
+        self._ctl_seq = 0
 
     # ---------------------------------------------------------------- session
     # Connection (Details): "auto" (default) = the printer's own MQTT on the LAN; if that fails for
@@ -237,6 +245,16 @@ class BambuPrinter(PrinterBase):
         """Subscribe, ask for a full report, then process reports until the connection drops.
         With check_local (cloud path in auto mode): returns True once the printer answers on the LAN."""
         conn.subscribe(f"device/{self._serial}/report")
+        self._conn = conn
+        try:
+            return await self._pump_loop(conn, check_local)
+        finally:
+            self._conn = None
+            for f in self._replies.values():
+                if not f.done():
+                    f.set_result(None)
+
+    async def _pump_loop(self, conn: MqttConnection, check_local: bool) -> bool:
         conn.publish(f"device/{self._serial}/request", PUSHALL)
         conn.publish(f"device/{self._serial}/request", GET_VERSION)
         last_pushall = last_lan_check = time.monotonic()
@@ -245,6 +263,9 @@ class BambuPrinter(PrinterBase):
             try:
                 data = json.loads(payload)
             except (ValueError, UnicodeDecodeError):
+                continue
+            if isinstance(data.get("print"), dict) and data["print"].get("command") in CONTROL_CMDS:
+                self._control_reply(data["print"])       # an answer to a button, not a status report
                 continue
             if isinstance(data.get("print"), dict):
                 if parse.merge_report(self._state, data["print"]):
@@ -261,6 +282,54 @@ class BambuPrinter(PrinterBase):
                 if await asyncio.to_thread(self._lan_answers):
                     return True
         return False
+
+    # ---------------------------------------------------------------- control
+    can_control = True
+    CONTROL_WAIT_S: ClassVar[float] = 6.0
+
+    def control_blocked(self) -> Optional[str]:
+        if self.status.connection != ConnState.ONLINE or self._conn is None:
+            return "Not connected to the printer right now."
+        if self._link == "cloud":
+            return "Reached through the Bambu cloud right now. Controls only work on the home network. " + DEV_MODE_HELP
+        return None
+
+    def _control_reply(self, msg: dict) -> None:
+        seq = str(msg.get("sequence_id") or "")
+        fut = self._replies.get(seq)
+        if fut is None:                                  # some firmware may not echo our id: match by command
+            fut = next((f for k, f in self._replies.items() if k.endswith(":" + str(msg.get("command")))), None)
+        if fut is not None and not fut.done():
+            fut.set_result(msg)
+
+    async def _control(self, action: str) -> str:
+        conn = self._conn
+        if conn is None:
+            raise ControlRefused("Not connected to the printer right now.")
+        self._ctl_seq += 1
+        seq = str(20000 + self._ctl_seq)
+        fut = asyncio.get_running_loop().create_future()
+        key = f"{seq}:{action}"
+        self._replies[key] = fut
+        self._replies[seq] = fut
+        try:
+            conn.publish(f"device/{self._serial}/request",
+                         json.dumps({"print": {"sequence_id": seq, "command": action, "param": ""}}))
+            try:
+                reply = await asyncio.wait_for(asyncio.shield(fut), self.CONTROL_WAIT_S)
+            except asyncio.TimeoutError:
+                reply = None
+        finally:
+            self._replies.pop(key, None)
+            self._replies.pop(seq, None)
+        if reply is None:
+            return ("Sent, but the printer didn't answer. Watch its status; if nothing changes, check Developer "
+                    "Mode. " + DEV_MODE_HELP)
+        result = str(reply.get("result") or "").lower()
+        if result == "success":
+            return "Sent. The printer confirmed."
+        why = reply.get("reason") or reply.get("result") or "no reason given"
+        raise ControlRefused(f"The printer refused it ({why}). " + DEV_MODE_HELP)
 
     async def _publish_state(self) -> None:
         if not self._state.get("gcode_state") and not self._state.get("nozzle_temper"):

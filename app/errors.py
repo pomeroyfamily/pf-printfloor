@@ -19,3 +19,7 @@ class AuthFailed(DriverError):
 class PrinterBusy(DriverError):
     """Printer refused the connection because its client slots are full."""
     conn_state = ConnState.BUSY
+
+
+class ControlRefused(Exception):
+    """A pause / resume / stop that didn't happen. The message is shown to the person as is."""

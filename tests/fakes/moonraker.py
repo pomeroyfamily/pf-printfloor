@@ -16,6 +16,8 @@ class FakeMoonraker:
         self.thumbnails = thumbnails or {}
         self.require_key, self.u1 = require_key, u1
         self.paths: list[str] = []
+        self.posts: list[str] = []
+        self.post_error: Optional[str] = None          # Klipper's refusal message for control POSTs
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -31,6 +33,12 @@ class FakeMoonraker:
 
             def _json(self, obj, code=200):
                 self._send(code, json.dumps(obj).encode())
+
+            def do_POST(self):
+                outer.posts.append(self.path)
+                if outer.post_error:
+                    return self._json({"error": {"code": 400, "message": outer.post_error}}, 400)
+                return self._json({"result": "ok"})
 
             def do_GET(self):
                 outer.paths.append(self.path)
