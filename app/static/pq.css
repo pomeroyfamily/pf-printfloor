@@ -1,11 +1,12 @@
 /* Print Queue tab (feature/print-queue). Uses app.css variables. */
-body[data-pq="1"] #topTools { display: none; }
-#pqBtn { position: relative; }
-.pq-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+/* Queue / Cameras / PrintFloor switch; card-size buttons keep their place (hidden) outside PrintFloor */
+body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden; }
+.mode-seg #pqBtn { display: inline-flex; align-items: center; gap: 6px; }
+.pq-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--fail); color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
+.pq-bar .pq-new { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 
 .pq { display: grid; gap: 12px; }
-.pq-bar { display: flex; gap: 8px; flex-wrap: wrap; }
 .pq-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 16px; align-items: start; }
 .pq-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; overflow-x: auto;
   padding-bottom: 6px; align-items: start; }
@@ -135,4 +136,9 @@ body[data-pq="1"] #topTools { display: none; }
   .pq-printers { position: static; max-height: none; order: -1; grid-auto-flow: column; grid-auto-columns: minmax(240px, 85%);
     overflow-x: auto; align-items: start; }
   .pq-cols { grid-auto-columns: minmax(240px, 85%); }
+}
+@media (max-width: 560px) {
+  /* phone: the view switch gets its own full-width row; card size + settings below it */
+  .top-actions { flex-wrap: wrap !important; }
+  .top-actions .mode-seg { order: -1; flex: 1 1 100%; }
 }

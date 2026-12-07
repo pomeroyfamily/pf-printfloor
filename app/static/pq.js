@@ -48,18 +48,17 @@ function pqBadge() {
   $("#pqInboxBtn").textContent = n ? `Inbox (${n})` : "Inbox";
 }
 function pqShow(on) {
+  if (on && wall.on) setWall(false);
   pq.on = on;
-  if (on && typeof wall !== "undefined" && wall.on) setWall(false);
   document.body.dataset.pq = on ? "1" : "";
   $("#pq").hidden = !on;
-  $("#grid").hidden = on || (typeof wall !== "undefined" && wall.on);
-  $("#pqBtn").setAttribute("aria-pressed", String(on));
+  $("#pqBar").hidden = !on;
+  $("#topTools").hidden = on;
+  $("#grid").hidden = on || wall.on;
+  syncMode();
   if (on) pqLoad();
 }
-$("#pqBtn").addEventListener("click", () => pqShow(!pq.on));
-$("#wallBtn").addEventListener("click", () => { if (pq.on) { pqShow(false); if (!wall.on) setWall(true); } });
-document.querySelectorAll(".top-actions .seg [data-view], #dashBtn").forEach((b) =>
-  b.addEventListener("click", () => { if (pq.on) pqShow(false); }));
+window.pqShow = pqShow;
 
 // ---------------------------------------------------------------- board
 function pqCardFields(t) { return t.card_fields ?? pq.board.settings.card_defaults ?? []; }
@@ -115,6 +114,14 @@ function pqRender() {
   if (pq.drag) { pq.pendingRender = true; return; }
   const b = pq.board;
   if (!b) return;
+  const keep = [[$("#pqCols"), "scrollLeft"], [$("#pqPrinters"), "scrollTop"], [$("#pqPrinters"), "scrollLeft"]]
+    .map(([el, k]) => [el, k, el[k]]);
+  const lists = [...document.querySelectorAll("#pq .pq-list")].map((el) => [el.dataset.cid || el.dataset.pid, el.scrollTop]);
+  pqRenderBoard(b);
+  keep.forEach(([el, k, v]) => { el[k] = v; });
+  lists.forEach(([id, v]) => { const el = document.querySelector(`#pq .pq-list[data-cid="${CSS.escape(id || "")}"], #pq .pq-list[data-pid="${CSS.escape(id || "")}"]`); if (el) el.scrollTop = v; });
+}
+function pqRenderBoard(b) {
   $("#pqDoneBtn").textContent = b.done.length ? `Done (${b.done.length})` : "Done";
   $("#pqCols").innerHTML = b.categories.map((c) => {
     const shown = pqView(c);
