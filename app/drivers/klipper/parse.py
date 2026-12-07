@@ -32,6 +32,8 @@ def exception_reason(exc: Any) -> Optional[str]:
     if not isinstance(exc, dict) or not str(exc.get("message") or "").strip():
         return None
     msg = re.sub(r"^(detect(ed)?|found)\s+", "", str(exc["message"]).strip(), flags=re.I).rstrip("!. ")
+    if re.fullmatch(r"(verify[_ ])?noodles?( detected)?", msg, re.I):
+        return "possible spaghetti detected by the camera"   # the U1 camera AI's label for spaghetti is "noodle"
     idx = exc.get("index")
     # Only name a toolhead for toolhead problems: index is 0 on machine-wide ones too ("Corexy home is unstable")
     per_tool = re.search(r"filament|nozzle|extru|tool|hotend|feed|tangl|clog|runout|spool", msg, re.I)

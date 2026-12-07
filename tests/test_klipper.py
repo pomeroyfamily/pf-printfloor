@@ -296,6 +296,9 @@ def test_u1_pause_reason_from_exception():
     assert st.reason is None and not st.errors
     assert parse.exception_reason({"message": "", "code": 1}) is None
     assert parse.exception_reason({"message": "Nozzle clog", "index": None}) == "Nozzle clog"
+    for m in ("noodle", "Noodle", "noodle detected", "Detected noodle!", "verify_noodle"):
+        assert parse.exception_reason({"message": m, "index": 0}) == "possible spaghetti detected by the camera"
+    assert parse.exception_reason({"message": "noodle maker jammed", "index": None}) == "noodle maker jammed"
 
 
 def _u1_driver():
