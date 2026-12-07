@@ -260,3 +260,63 @@ def test_only_added_printers_count(env):
     # an item left from a printer later taken out of the queue stops showing
     env.delete(f"/api/pq/printers/{a['id']}")
     assert env.get("/api/pq/inbox").json() == [] and env.get("/api/pq/board").json()["inbox_count"] == 0
+
+
+def test_browse_like_windows_roots_models_and_icons(env, monkeypatch):
+    (env.models / "Grinch" / "c.obj").write_text("o x")
+    (env.models / "Grinch" / "d.STEP").write_text("x")
+    (env.models / "Grinch" / "notes.pdf").write_text("x")
+    monkeypatch.setenv("PQ_PATHS", f"Y:\\={env.models}")
+    roots = env.get("/api/pq/browse").json()
+    assert [(e["name"], e["kind"], e["shown"]) for e in roots["entries"]] == [("Y:\\", "location", "Y:\\")]
+    loc = roots["entries"][0]["loc"]
+    top = env.get("/api/pq/browse", params={"loc": loc}).json()
+    assert top["loc_name"] == "Y:\\" and top["shown"] == "Y:\\"
+    grinch = env.get("/api/pq/browse", params={"loc": loc, "path": "Grinch"}).json()
+    assert [(e["name"], e["kind"]) for e in grinch["entries"]] == [
+        ("a.3mf", "3mf"), ("b.stl", "stl"), ("c.obj", "obj"), ("d.STEP", "step")]      # models only, no PDF
+    a = grinch["entries"][0]
+    assert a["shown"] == "Y:\\Grinch\\a.3mf" and a["v"]
+    # Icons view: the 3MF's own picture, kept by the browser for that version
+    img = env.get("/api/pq/image", params={"loc": loc, "path": a["path"], "v": a["v"]})
+    assert img.status_code == 200 and img.content == PNG + b"1" and "immutable" in img.headers["cache-control"]
+    cache = config.THUMB_DIR / "pq-browse"
+    assert len(list(cache.glob("*.png"))) == 1
+    env.get("/api/pq/image", params={"loc": loc, "path": a["path"]})
+    assert len(list(cache.glob("*.png"))) == 1                                         # read from the cache
+    # saved again with a new picture -> new version, new picture
+    import os, time
+    make_3mf(env.models / "Grinch" / "a.3mf", [1, 2])
+    st = (env.models / "Grinch" / "a.3mf").stat()
+    os.utime(env.models / "Grinch" / "a.3mf", ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    a2 = env.get("/api/pq/browse", params={"loc": loc, "path": "Grinch"}).json()["entries"][0]
+    assert a2["v"] != a["v"]
+    assert env.get("/api/pq/image", params={"loc": loc, "path": a2["path"], "v": a2["v"]}).status_code == 200
+    assert len(list(cache.glob("*.png"))) == 2
+    assert env.get("/api/pq/image", params={"loc": loc, "path": "Grinch/b.stl"}).status_code == 404
+    del time
+
+
+def test_edit_changes_path_and_plate_like_new(env, monkeypatch):
+    monkeypatch.setenv("PQ_PATHS", f"Y:\\={env.models}")
+    t = env.post("/api/pq/tickets", json={"name": "Idea"}).json()[0]
+    assert t["file_kind"] == "none"
+    # give an idea a file + plate
+    e = env.patch(f"/api/pq/tickets/{t['id']}", json={"source": {"pasted": "Y:\\XL Grinch.3mf"}, "plate": 2}).json()
+    assert e["file_kind"] == "3mf" and e["plate"] == 2 and e["path_shown"] == "Y:\\XL Grinch.3mf" and e["has_image"]
+    assert env.get(f"/api/pq/tickets/{t['id']}/image").content == PNG + b"2"
+    key = e["match_key"]
+    # same path + plate again: nothing changes (keeps the link to its prints)
+    same = env.patch(f"/api/pq/tickets/{t['id']}", json={"source": {"pasted": "Y:\\XL Grinch.3mf"}, "plate": 2,
+                                                         "colors": 3}).json()
+    assert same["match_key"] == key and same["colors"] == 3
+    # another plate
+    p3 = env.patch(f"/api/pq/tickets/{t['id']}", json={"source": {"pasted": "Y:\\XL Grinch.3mf"}, "plate": 3}).json()
+    assert p3["plate"] == 3 and p3["match_key"] != key
+    # single-plate file: plate set by itself; a plate it doesn't have is ignored
+    one = env.patch(f"/api/pq/tickets/{t['id']}", json={"source": {"pasted": "Y:\\Grinch\\a.3mf"}, "plate": 7}).json()
+    assert one["plate"] == 1 and one["path_shown"] == "Y:\\Grinch\\a.3mf"
+    # cleared: back to an idea
+    idea = env.patch(f"/api/pq/tickets/{t['id']}", json={"source": {"pasted": ""}}).json()
+    assert idea["file_kind"] == "none" and idea["path_shown"] is None and not idea["has_image"]
+    assert idea["match_key"] == "name:" + norm_name("Idea")

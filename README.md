@@ -208,7 +208,7 @@ Environment variables:
 | `PRINTER_DASH_LOG` | `INFO` | Log level. |
 | `PRINTER_DASH_ALLOWED_HOSTS` | *(empty)* | Extra names the dashboard answers to, comma-separated, e.g. `printfloor.example.com` or `*.example.com`. **Needed when you reach it by a public domain name** (Cloudflare Tunnel, reverse proxy). IP addresses, `localhost`, single-word names (`truenas`) and `.local` / `.lan` / `.home.arpa` / `.internal` names always work. See [Remote access and security](#remote-access-and-security). |
 | `TZ` | `UTC` | Time zone; used for the automatic power cycle if none is set in the app. |
-| `PQ_PATHS` | *(empty)* | Print queue: how your computers show a model folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. A pasted path under one of these gets plate pictures; anything else is kept as typed. Mount the folder read-only (`- /path/to/models:/models:ro`). |
+| `PQ_PATHS` | *(empty)* | Print queue: how your computers show a model folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. A pasted path under one of these gets plate pictures, and **Browse** (in New and Edit) shows them as drives, e.g. `Y:\`, with List or Icons view; anything else is kept as typed. Mount the folder read-only (`- /path/to/models:/models:ro`). |
 
 Everything else is configured in the app (gear menu):
 

@@ -1,12 +1,14 @@
 """HTTP routes for the Print Queue tab (/api/pq/...). See printqueue.py."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Callable, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
-from .printqueue import PQError, PrintQueue, first_3mf, plate_image
+from . import config
+from .printqueue import PQError, PrintQueue, cached_plate_image, first_3mf, plate_image
 
 
 def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
@@ -158,14 +160,19 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
         return run(pq(request).file_info, body.get("loc"), body.get("path"), body.get("pasted"))
 
     @app.get("/api/pq/image")
-    async def pq_image(request: Request, loc: str, path: str = "", plate: Optional[int] = None):
+    async def pq_image(request: Request, loc: str, path: str = "", plate: Optional[int] = None,
+                       v: Optional[str] = None):
         p = run(pq(request).resolve, loc, path)
         if p.is_dir():
             p, plate = first_3mf(p), None
-        data = plate_image(p, plate) if p and p.suffix.lower() == ".3mf" else None
+        if not p or p.suffix.lower() != ".3mf":
+            raise HTTPException(404, "no picture")
+        data = await asyncio.to_thread(cached_plate_image, p, plate, config.THUMB_DIR / "pq-browse")
         if not data:
             raise HTTPException(404, "no picture")
-        return Response(data, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+        # Browse asks with the file's version (?v=): that exact picture never changes, so the browser keeps it.
+        cache = "private, max-age=604800, immutable" if v else "private, max-age=300"
+        return Response(data, media_type="image/png", headers={"Cache-Control": cache})
 
     # ---- inbox / done / archive
     @app.get("/api/pq/inbox")

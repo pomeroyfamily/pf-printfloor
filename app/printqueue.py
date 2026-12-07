@@ -14,6 +14,7 @@ suggests and never enforces anything. The only thing PQ reads from a file is its
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -105,6 +106,8 @@ NOT_COLOR_UNITS = {"external", "slicer"}
 OPTIONS_SHOWN = 8
 MAX_ENTRIES = 2000
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MODEL_EXTS = {".3mf": "3mf", ".stl": "stl", ".obj": "obj", ".step": "step", ".stp": "step"}   # shown in Browse
+THUMB_CACHE_MAX = 3000                       # cached Browse pictures kept on disk (oldest removed first)
 UNDO_KEEP = timedelta(days=1)
 _PLATE_RE = re.compile(r"^Metadata/plate_(\d+)\.png$")
 
@@ -165,6 +168,42 @@ def plate_image(path: Path, plate: Optional[int]) -> Optional[bytes]:
     except (zipfile.BadZipFile, OSError, KeyError):
         return None
     return None
+
+
+def file_version(path: Path) -> Optional[str]:
+    """Changes whenever the file is saved again: modified time + size."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return f"{st.st_mtime_ns:x}-{st.st_size:x}"
+
+
+def cached_plate_image(path: Path, plate: Optional[int], cache_dir: Path) -> Optional[bytes]:
+    """plate_image, kept on disk by path + modified time + size, so big folders in Browse's Icons view open fast
+    and a file saved again gets a new picture. A file without a picture is remembered too (empty file)."""
+    v = file_version(path)
+    if v is None:
+        return None
+    key = hashlib.sha1(f"{path}|{plate or ''}|{v}".encode()).hexdigest()
+    f = cache_dir / f"{key}.png"
+    try:
+        data = f.read_bytes()
+        return data or None
+    except OSError:
+        pass
+    data = plate_image(path, plate)
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data or b"")
+        files = list(cache_dir.glob("*.png"))
+        if len(files) > THUMB_CACHE_MAX:
+            files.sort(key=lambda x: x.stat().st_mtime)
+            for old in files[:len(files) - THUMB_CACHE_MAX]:
+                old.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return data
 
 
 def first_3mf(folder: Path) -> Optional[Path]:
@@ -334,8 +373,8 @@ class PrintQueue:
     def browse(self, loc_id: Optional[str], rel: str = "") -> dict[str, Any]:
         if not loc_id:
             return {"loc": None, "path": "", "shown": "",
-                    "entries": [{"name": l["name"], "loc": l["id"], "path": "", "kind": "location"}
-                                for l in self.settings()["locations"]]}
+                    "entries": [{"name": l.get("show_as") or l["name"], "loc": l["id"], "path": "", "kind": "location",
+                                 "shown": self.shown(l, "")} for l in self.settings()["locations"]]}
         loc = self._loc(loc_id)
         folder = self.resolve(loc_id, rel)
         if not folder.is_dir():
@@ -356,10 +395,16 @@ class PrintQueue:
                 continue
             if rp != root and root not in rp.parents:
                 continue                                   # links pointing outside the location
-            if k in ("folder", "3mf", "stl"):
-                entries.append({"name": p.name, "loc": loc_id, "path": rp.relative_to(root).as_posix(), "kind": k})
+            ek = "folder" if k == "folder" else MODEL_EXTS.get(p.suffix.lower())
+            if ek:
+                rel_p = rp.relative_to(root).as_posix()
+                e = {"name": p.name, "loc": loc_id, "path": rel_p, "kind": ek, "shown": self.shown(loc, rel_p)}
+                if ek == "3mf":
+                    e["v"] = file_version(p)
+                entries.append(e)
         rel_now = folder.relative_to(root).as_posix() if folder != root else ""
-        return {"loc": loc_id, "loc_name": loc["name"], "path": rel_now, "shown": self.shown(loc, rel_now),
+        return {"loc": loc_id, "loc_name": loc.get("show_as") or loc["name"], "path": rel_now,
+                "shown": self.shown(loc, rel_now),
                 "parent": (None if folder == root else (folder.parent.relative_to(root).as_posix()
                                                          if folder.parent != root else "")),
                 "entries": entries}
@@ -606,8 +651,11 @@ class PrintQueue:
                 sets[k] = _clean(body[k], n)
         if "notes" in body:
             sets["notes"] = (body["notes"] or "").strip()[:2000] or None
-        if "path_shown" in body and t["file_kind"] == "path":
+        if "path_shown" in body and t["file_kind"] == "path" and "source" not in body:
             sets["path_shown"] = (body["path_shown"] or "").strip()[:500] or None
+        if "source" in body:
+            sets.update(self._edit_source(t, (body.get("source") or {}).get("pasted"), body.get("plate", t["plate"]),
+                                          sets.get("name", t["name"])))
         if "card_fields" in body:
             cf = body["card_fields"]
             sets["card_fields"] = None if cf is None else json.dumps([f for f in cf if f in CARD_FIELDS])
@@ -620,6 +668,25 @@ class PrintQueue:
         if t["match_key"] and not t["match_key"].startswith("name:"):
             self._remember(t["match_key"], {"colors": t["colors"], "multi": t["multi"], "min_size": t["min_size"]})
         return t
+
+    def _edit_source(self, t: dict, pasted: Optional[str], plate: Any, name: str) -> dict[str, Any]:
+        """Edit changed the path or the plate. Unchanged = nothing (keeps the ticket's link to its prints)."""
+        text = (pasted or "").strip().strip('"')
+        plate = int(plate) if plate not in (None, "") else None
+        if not text:
+            if t["file_kind"] == "none":
+                return {}
+            return {"file_kind": "none", "path_shown": None, "loc_id": None, "rel_path": None, "plate": None,
+                    "picked": 0, "match_key": "name:" + norm_name(name)}
+        if text == (t["path_shown"] or "") and plate == t["plate"]:
+            return {}
+        info = self.file_info(None, None, text)
+        plates = info["plates"]
+        if plate not in plates:
+            plate = plates[0] if len(plates) == 1 else None
+        return {"file_kind": info["kind"], "path_shown": info["shown"], "loc_id": info["loc"], "rel_path": info["path"],
+                "plate": plate, "picked": int(len(plates) > 1 and plate is not None),
+                "match_key": f"{info['key']}#{plate or ''}"}
 
     def duplicate(self, tid: int) -> dict:
         t = self.ticket(tid)
