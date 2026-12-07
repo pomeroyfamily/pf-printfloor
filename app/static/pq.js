@@ -166,7 +166,7 @@ function pqRenderPrinter(p) {
     <div class="pq-list pq-lineup" data-drop="line" data-pid="${esc(p.printer_id)}">
       ${p.lineup.map((t, i) => pqTicketHtml(t, { line: true, n: i + 1 })).join("")
         || (idle ? `<button type="button" class="btn pq-options" data-pq-options="${esc(p.printer_id)}">Options</button>`
-                 : `<p class="pq-empty muted">Drop a ticket here to line it up</p>`)}
+                 : `<p class="pq-empty muted">Drag something here to line it up</p>`)}
     </div>`;
 }
 
@@ -268,7 +268,7 @@ function pqViewMenu(btn, cid) {
       <option value="none" ${f.multi === "none" ? "selected" : ""}>No preference</option></select></label>
     <div class="field"><span>Min size</span><div class="pq-checks">${PQ_SIZES.map((s) =>
       `<label><input type="checkbox" value="${s}" ${(f.sizes || []).includes(s) ? "checked" : ""}> ${s}</label>`).join("")}</div></div>
-    <p class="note">Tickets with that field blank still show.</p>
+    <p class="note">Items with that field blank still show.</p>
     <div class="pop-foot"><button type="button" class="btn ghost" data-a="clear">Clear</button>
       <button type="button" class="btn primary" data-a="apply">Apply</button></div></div>`, (e, el) => {
     const s = e.target.closest("[data-pqsort]");
@@ -398,142 +398,114 @@ function pqToast(msg, action, fn) {
   pq.undo = setTimeout(() => { el.hidden = true; }, action ? 8000 : 3500);
 }
 
-// ---------------------------------------------------------------- new ticket
+// ---------------------------------------------------------------- new
+// One simple box: name, optional path, then a row per plate (colors, min size, plate, copies, multi).
+// A pasted path inside a folder mapped in the compose file (PQ_PATHS) is read from the server for plates
+// and a picture; anything else is kept exactly as typed.
 function pqCatOptions(sel) {
   return pq.board.categories.map((c) => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
 }
+function pqBlankRow(m = {}) {
+  return { plate: "", colors: m.colors ?? "", multi: !!m.multi, min_size: m.min_size || "", copies: m.copies || 1 };
+}
 function pqOpenNew() {
-  pq.draft = { mode: "idea", info: null, picked: new Set(), rows: {}, name: "", nameTouched: false };
-  pq.browse = null;
+  pq.draft = { info: null, rows: [pqBlankRow()], nameTouched: false, seq: 0 };
   $("#pqNewCat").innerHTML = pqCatOptions(pq.board.categories[0]?.id);
-  ["pqNewName", "pqNewDue", "pqNewCustomer", "pqNewOrder", "pqNewNotes", "pqNewPaste"].forEach((id) => { $("#" + id).value = ""; });
+  ["pqNewName", "pqNewPath", "pqNewDue", "pqNewCustomer", "pqNewOrder", "pqNewNotes"].forEach((id) => { $("#" + id).value = ""; });
   $("#pqNewError").textContent = "";
   $("#pqNewMore").open = false;
   pqRenderNew();
   $("#pqNewDlg").showModal();
+  $("#pqNewName").focus();
 }
 $("#pqNewBtn").addEventListener("click", pqOpenNew);
 
-function pqRowDefaults(key) {
-  const m = pq.draft.info?.rows?.[key] || {};
-  return { colors: m.colors ?? "", multi: !!m.multi, min_size: m.min_size || "", copies: m.copies || 1 };
+function pqImgUrl(info, plate) {
+  return `/api/pq/image?loc=${encodeURIComponent(info.loc)}&path=${encodeURIComponent(info.path)}${plate ? `&plate=${plate}` : ""}`;
 }
 function pqRenderNew() {
-  const d = pq.draft;
-  document.querySelectorAll("#pqNewSrc [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === d.mode)));
-  $("#pqBrowse").hidden = d.mode !== "browse" || !!d.info;
-  $("#pqPasteRow").hidden = d.mode !== "paste" || !!d.info;
-  if (d.mode === "browse" && !d.info) pqRenderBrowse();
-  const info = d.info;
-  $("#pqPicked").hidden = !info;
-  if (info) {
-    const img = info.readable && (info.kind === "3mf" || info.kind === "folder");
-    $("#pqPicked").innerHTML = `<div class="pq-picked-path"><span>${esc(info.shown)}</span>
-      <button type="button" class="btn ghost" id="pqUnpick">Change</button></div>
-      ${!info.readable ? `<p class="note">This path isn't inside a file location, so there's no picture. It's kept as typed.</p>` : ""}
-      ${info.plates.length > 1 ? `<div class="field"><span>Plates (pick one or more; each makes its own ticket)</span>
-        <div class="pq-plates">${info.plates.map((n) => `<button type="button" class="pq-plate" data-plate="${n}" aria-pressed="${d.picked.has(n)}">
-          <img src="/api/pq/image?loc=${encodeURIComponent(info.loc)}&path=${encodeURIComponent(info.path)}&plate=${n}" alt="" draggable="false"><span>Plate ${n}</span></button>`).join("")}</div></div>`
-        : img ? `<img class="pq-preview" src="/api/pq/image?loc=${encodeURIComponent(info.loc)}&path=${encodeURIComponent(info.path)}" alt="">` : ""}`;
-    if (!d.nameTouched) $("#pqNewName").value = info.name;
-  }
-  // one row per picked plate (or a single row)
-  const keys = info?.plates.length > 1 ? [...d.picked].sort((a, b) => a - b).map(String) : [info?.plates.length === 1 ? String(info.plates[0]) : ""];
-  for (const k of keys) if (!d.rows[k]) d.rows[k] = pqRowDefaults(k);
-  $("#pqRows").innerHTML = (info?.plates.length > 1 && !d.picked.size)
-    ? `<p class="note">Pick a plate above, or leave none picked for one ticket for the whole file.</p>${pqRowHtml("", d.rows[""] || (d.rows[""] = pqRowDefaults("")))}`
-    : keys.map((k) => pqRowHtml(k, d.rows[k], info?.plates.length > 1)).join("");
-}
-function pqRowHtml(k, r, label) {
-  return `<div class="pq-row" data-row="${k}">
-    ${label ? `<b>Plate ${k}</b>` : ""}
+  const d = pq.draft, info = d.info;
+  const plates = info?.plates || [];
+  const pic = info?.readable && (info.kind === "3mf" || info.kind === "folder");
+  const firstPlate = Number(d.rows[0]?.plate) || (plates.length === 1 ? plates[0] : null);
+  $("#pqNewPic").innerHTML = pic ? `<img src="${pqImgUrl(info, firstPlate)}" alt="" draggable="false">` : "";
+  $("#pqNewPic").hidden = !pic;
+  $("#pqNewPathNote").textContent = !info ? ""
+    : info.readable ? (info.kind === "stl" ? "STL: no picture." : "")
+    : info.mapped ? "Not found on the server, kept as typed (no picture)."
+    : "Kept as typed (no picture: that folder isn't mapped on the server).";
+  const plateSel = (r) => plates.length > 1
+    ? `<select data-f="plate"><option value="">All</option>${plates.map((n) => `<option value="${n}" ${String(r.plate) === String(n) ? "selected" : ""}>${n}</option>`).join("")}</select>`
+    : `<select data-f="plate" disabled><option>${plates.length === 1 ? plates[0] : "–"}</option></select>`;
+  $("#pqRows").innerHTML = d.rows.map((r, i) => `<div class="pq-row" data-i="${i}">
     <label><span>Colors</span><input type="number" min="0" max="99" data-f="colors" value="${esc(r.colors)}" placeholder="–"></label>
     <label><span>Min size</span><select data-f="min_size"><option value="">Any</option>${PQ_SIZES.map((s) => `<option ${r.min_size === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+    <label><span>Plate</span>${plateSel(r)}</label>
     <label><span>Copies</span><input type="number" min="1" max="200" data-f="copies" value="${esc(r.copies)}"></label>
     <label class="pq-cb"><input type="checkbox" data-f="multi" ${r.multi ? "checked" : ""}> Multi-toolhead preferred</label>
-  </div>`;
+    ${i ? `<button type="button" class="icon-btn mini" data-rmrow aria-label="Remove this plate">✕</button>` : ""}
+  </div>`).join("") + (plates.length > 1 ? `<button type="button" class="btn ghost pq-addrow" id="pqAddRow">+ Another plate</button>` : "");
 }
 $("#pqRows").addEventListener("input", (e) => {
-  const row = e.target.closest("[data-row]"), f = e.target.dataset.f;
+  const row = e.target.closest("[data-i]"), f = e.target.dataset.f;
   if (!row || !f) return;
-  pq.draft.rows[row.dataset.row][f] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-});
-$("#pqNewName").addEventListener("input", () => { pq.draft.nameTouched = true; });
-$("#pqNewSrc").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-mode]");
-  if (!b) return;
-  pq.draft.mode = b.dataset.mode; pq.draft.info = null; pq.draft.picked.clear(); pq.draft.rows = {};
-  if (!pq.draft.nameTouched) $("#pqNewName").value = "";
-  pqRenderNew();
-});
-$("#pqPicked").addEventListener("click", (e) => {
-  if (e.target.closest("#pqUnpick")) { pq.draft.info = null; pq.draft.picked.clear(); pq.draft.rows = {}; pqRenderNew(); return; }
-  const p = e.target.closest("[data-plate]");
-  if (p) {
-    const n = Number(p.dataset.plate);
-    if (pq.draft.picked.has(n)) pq.draft.picked.delete(n); else pq.draft.picked.add(n);
+  const r = pq.draft.rows[row.dataset.i];
+  r[f] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  if (f === "plate") {                               // remembered settings for that plate
+    const m = pq.draft.info?.rows?.[r.plate] || {};
+    Object.assign(r, pqBlankRow(m), { plate: r.plate });
     pqRenderNew();
   }
 });
-async function pqPick(body) {
-  $("#pqNewError").textContent = "";
-  try { pq.draft.info = await api("POST", "/api/pq/fileinfo", body); pq.draft.rows = {}; pq.draft.picked.clear(); pqRenderNew(); }
-  catch (err) { $("#pqNewError").textContent = err.message; }
-}
-$("#pqPasteUse").addEventListener("click", () => pqPick({ pasted: $("#pqNewPaste").value }));
-$("#pqNewPaste").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#pqPasteUse").click(); } });
-
-async function pqRenderBrowse() {
-  const el = $("#pqBrowse");
-  if (!pq.browse) {
-    const locs = pq.board.settings.locations;
-    if (!locs.length) {
-      el.innerHTML = `<p class="note">No file locations yet. Add one in Print queue settings (the folder as PrintFloor sees it, and how your PCs show it, e.g. Y:\\3DPrint).</p>`;
-      return;
-    }
-    if (locs.length === 1) { pq.browse = { loc: locs[0].id, path: "" }; }
-    else {
-      el.innerHTML = `<ul class="pq-files">${locs.map((l) => `<li><button type="button" data-loc="${esc(l.id)}">📁 ${esc(l.name)}</button></li>`).join("")}</ul>`;
-      return;
-    }
+$("#pqRows").addEventListener("click", (e) => {
+  if (e.target.closest("#pqAddRow")) {
+    const used = new Set(pq.draft.rows.map((r) => String(r.plate)));
+    const next = pq.draft.info.plates.find((n) => !used.has(String(n)));
+    pq.draft.rows.push({ ...pqBlankRow(pq.draft.info.rows?.[next] || {}), plate: next ?? "" });
+    pqRenderNew();
   }
-  el.innerHTML = `<p class="note">Loading…</p>`;
-  try {
-    const r = await api("GET", `/api/pq/browse?loc=${encodeURIComponent(pq.browse.loc)}&path=${encodeURIComponent(pq.browse.path)}`);
-    const up = r.parent != null ? `<li><button type="button" data-dir="${esc(r.parent)}">⬑ Up</button></li>`
-      : pq.board.settings.locations.length > 1 ? `<li><button type="button" data-locs>⬑ All locations</button></li>` : "";
-    el.innerHTML = `<div class="pq-browse-head"><span title="${esc(r.shown)}">${esc(r.shown)}</span>
-        ${r.path ? `<button type="button" class="btn" data-usefolder="${esc(r.path)}">Use this folder</button>` : ""}</div>
-      <ul class="pq-files">${up}${r.entries.map((x) => x.kind === "folder"
-        ? `<li><button type="button" data-dir="${esc(x.path)}">📁 ${esc(x.name)}</button></li>`
-        : `<li><button type="button" data-file="${esc(x.path)}">${x.kind === "3mf" ? "🧊" : "△"} ${esc(x.name)}</button></li>`).join("")
-        || `<li class="muted">No 3MF or STL files here</li>`}</ul>`;
-  } catch (err) { el.innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
-}
-$("#pqBrowse").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.loc) { pq.browse = { loc: b.dataset.loc, path: "" }; pqRenderBrowse(); }
-  else if (b.dataset.locs !== undefined) { pq.browse = null; pqRenderBrowse(); }
-  else if (b.dataset.dir !== undefined) { pq.browse.path = b.dataset.dir; pqRenderBrowse(); }
-  else if (b.dataset.file) pqPick({ loc: pq.browse.loc, path: b.dataset.file });
-  else if (b.dataset.usefolder) pqPick({ loc: pq.browse.loc, path: b.dataset.usefolder });
+  const rm = e.target.closest("[data-rmrow]");
+  if (rm) { pq.draft.rows.splice(Number(rm.closest("[data-i]").dataset.i), 1); pqRenderNew(); }
 });
+$("#pqNewName").addEventListener("input", () => { pq.draft.nameTouched = !!$("#pqNewName").value; });
+
+let pqPathTimer = null;
+$("#pqNewPath").addEventListener("input", () => {
+  clearTimeout(pqPathTimer);
+  pqPathTimer = setTimeout(pqLookPath, 400);
+});
+async function pqLookPath() {
+  const d = pq.draft, text = $("#pqNewPath").value.trim().replace(/^"|"$/g, "");
+  const seq = ++d.seq;
+  $("#pqNewError").textContent = "";
+  if (!text) { d.info = null; d.rows = [pqBlankRow(d.rows[0])]; pqRenderNew(); return; }
+  let info;
+  try { info = await api("POST", "/api/pq/fileinfo", { pasted: text }); } catch (err) { info = null; }
+  if (seq !== d.seq) return;                         // typed again meanwhile
+  d.info = info;
+  if (info) {
+    if (!d.nameTouched) $("#pqNewName").value = info.name;
+    const k = info.plates.length === 1 ? String(info.plates[0]) : "";
+    d.rows = [pqBlankRow(info.rows?.[k] || {})];
+  }
+  pqRenderNew();
+}
 
 $("#pqNewForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const d = pq.draft, info = d.info;
-  const multiPlate = info?.plates.length > 1 && d.picked.size;
-  const keys = multiPlate ? [...d.picked].sort((a, b) => a - b).map(String) : [info?.plates.length === 1 ? String(info.plates[0]) : ""];
-  const rows = keys.map((k) => ({ ...d.rows[k], plate: multiPlate ? Number(k) : null }));
+  clearTimeout(pqPathTimer);
+  const d = pq.draft, path = $("#pqNewPath").value.trim();
+  if (path && (!d.info || d.info.shown !== path.replace(/^"|"$/g, ""))) await pqLookPath();
+  const multi = (d.info?.plates.length || 0) > 1;
+  const rows = d.rows.map((r) => ({ ...r, plate: multi && r.plate ? Number(r.plate) : null }));
   const body = { name: $("#pqNewName").value, category_id: $("#pqNewCat").value, rows,
                  due: $("#pqNewDue").value, customer: $("#pqNewCustomer").value, order_no: $("#pqNewOrder").value,
                  notes: $("#pqNewNotes").value };
-  if (info) body.source = info.loc ? { loc: info.loc, path: info.path } : { pasted: info.shown };
+  if (path) body.source = { pasted: path };
   try {
     const made = await api("POST", "/api/pq/tickets", body);
     $("#pqNewDlg").close();
-    pqToast(made.length === 1 ? "Ticket added" : `${made.length} tickets added`);
+    pqToast(made.length === 1 ? "Added" : `Added ${made.length}`);
     pqSoon(0);
   } catch (err) { $("#pqNewError").textContent = err.message; }
 });
@@ -541,7 +513,7 @@ $("#pqNewForm").addEventListener("submit", async (e) => {
 // ---------------------------------------------------------------- edit
 function pqOpenEdit(t) {
   pq.edit = t;
-  $("#pqEditTitle").textContent = t.status === "done" ? "Done ticket" : "Edit ticket";
+  $("#pqEditTitle").textContent = t.status === "done" ? "Done" : "Edit";
   const cf = pqCardFields(t);
   $("#pqEditBody").innerHTML = `
     <div class="pq-edit-top">${pqImg(t, "pq-preview small")}
@@ -600,7 +572,7 @@ async function pqRenderInbox() {
   const el = $("#pqInboxBody");
   let items;
   try { items = await api("GET", "/api/pq/inbox"); } catch (err) { el.innerHTML = `<p class="form-error">${esc(err.message)}</p>`; return; }
-  if (!items.length) { el.innerHTML = `<p class="note">Nothing to sort. Prints PrintFloor sees that aren't on a ticket show up here.</p>`; return; }
+  if (!items.length) { el.innerHTML = `<p class="note">Nothing to sort. Prints PrintFloor sees that aren't in the queue show up here.</p>`; return; }
   const b = pq.board;
   el.innerHTML = items.map((i) => {
     const line = b.printers.find((p) => p.printer_id === i.printer_id)?.lineup || [];
@@ -609,11 +581,11 @@ async function pqRenderInbox() {
     return `<div class="pq-inbox-item" data-iid="${i.id}">
       <div><b>${esc(i.print_name)}</b><div class="muted">${esc(i.printer_name || "")} · ${esc(new Date(i.ended_at).toLocaleString())}</div></div>
       <div class="pq-inbox-acts">
-        <select aria-label="Which ticket"><option value="">Which ticket?</option>
+        <select aria-label="Which one"><option value="">Which one?</option>
           ${line.length ? `<optgroup label="Lined up on this printer">${line.map(opt).join("")}</optgroup>` : ""}
           <optgroup label="Queue">${queued.map(opt).join("")}</optgroup></select>
         <button type="button" class="btn" data-act="link">Link</button>
-        <button type="button" class="btn ghost" data-act="new">New ticket</button>
+        <button type="button" class="btn ghost" data-act="new">New</button>
         <button type="button" class="btn ghost" data-act="dismiss">Not a job</button>
       </div></div>`;
   }).join("") + `<p class="note">Link it once: later prints of the same file count by themselves.</p>`;
@@ -625,7 +597,7 @@ $("#pqInboxBody").addEventListener("click", async (e) => {
   const body = { action: act };
   if (act === "link") {
     body.ticket_id = Number(item.querySelector("select").value);
-    if (!body.ticket_id) { pqToast("Pick the ticket first"); return; }
+    if (!body.ticket_id) { pqToast("Pick which one first"); return; }
   }
   await pqDo(() => api("POST", `/api/pq/inbox/${item.dataset.iid}`, body));
 });
@@ -669,7 +641,7 @@ function pqOpenSettings() {
   pq.settingsDraft = {
     dirty: false, enabled: s.enabled, done_days: s.done_days, card_defaults: [...s.card_defaults],
     cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, n: c.tickets.length })),
-    moves: {}, locations: s.locations.map((l) => ({ ...l })),
+    moves: {}, locations: s.saved_locations.map((l) => ({ ...l })),
   };
   pqRenderSettings();
   $("#pqSettingsDlg").showModal();
@@ -710,18 +682,20 @@ function pqRenderSettings() {
     ${b.not_added.length ? `<div class="pq-add-pr"><select id="pqsAddPr">${b.not_added.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.model)})</option>`).join("")}</select>
       <button type="button" class="btn" id="pqsAddPrBtn">Add to queue</button></div>` : ""}
 
-    <h3 class="pq-h3">File locations</h3>
-    <p class="note">Folder = where PrintFloor sees the files (in Docker, the mounted path, e.g. /models).
-      Shown as = how your PCs see the same folder (e.g. Y:\\3DPrint). Paths are saved and copied that way.</p>
+    <h3 class="pq-h3">File paths</h3>
+    <p class="note">Pasted paths that start with one of these get plate pictures. Easiest: in the compose file mount the
+      folder and set PQ_PATHS, e.g. <code>PQ_PATHS: 'Y:\\=/models'</code>.</p>
+    ${b.settings.env_locations.length ? `<ul class="pq-maplist">${b.settings.env_locations.map((l) =>
+      `<li><code>${esc(l.show_as)}</code> → <code>${esc(l.path)}</code> <span class="muted">(compose file)</span></li>`).join("")}</ul>` : ""}
     <div class="pq-set-list">${d.locations.map((l, i) => `<div class="pq-set-row pq-lrow" data-li="${i}">
-      <input data-k="name" maxlength="60" value="${esc(l.name)}" placeholder="Name" aria-label="Name">
-      <input data-k="path" value="${esc(l.path)}" placeholder="/models" aria-label="Folder">
-      <input data-k="show_as" value="${esc(l.show_as)}" placeholder="Y:\\3DPrint" aria-label="Shown as">
+      <input data-k="show_as" value="${esc(l.show_as)}" placeholder="Y:\\" aria-label="Path on your computers">
+      <span aria-hidden="true">→</span>
+      <input data-k="path" value="${esc(l.path)}" placeholder="/models" aria-label="Folder on the server">
       <button type="button" class="icon-btn mini" data-lrm aria-label="Remove">✕</button></div>`).join("")}</div>
-    <button type="button" class="btn" id="pqsAddLoc">Add file location</button>
+    <button type="button" class="btn" id="pqsAddLoc">Add path</button>
 
     <h3 class="pq-h3">Cards</h3>
-    <label class="field"><span>Keep done tickets on the board for (days)</span>
+    <label class="field"><span>Keep done items on the board for (days)</span>
       <input type="number" id="pqsDays" min="0" max="365" value="${d.done_days}" class="pq-num"></label>
     <div class="field"><span>Always show on cards (besides name and picture)</span><div class="pq-checks" id="pqsFields">
       ${Object.entries(PQ_FIELD_LABEL).map(([k, l]) => `<label><input type="checkbox" value="${k}" ${d.card_defaults.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>`;
@@ -784,7 +758,8 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
     }
     await api("PUT", "/api/pq/categories", { categories: cats, moves });
     await api("PUT", "/api/pq/settings", { enabled: d.enabled, done_days: Number(d.done_days) || 0,
-      card_defaults: d.card_defaults, locations: d.locations.filter((l) => l.name || l.path) });
+      card_defaults: d.card_defaults,
+      locations: d.locations.filter((l) => l.show_as || l.path).map((l) => ({ ...l, name: l.name || l.show_as || l.path })) });
     d.dirty = false;
     pq.settingsDraft = null;
     $("#pqSettingsDlg").close();

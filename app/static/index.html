@@ -49,7 +49,7 @@
       <span class="group-chips" id="filterChips"></span>
     </div>
     <div class="tools pq-bar" id="pqBar" hidden>
-      <button type="button" class="btn tool-btn pq-new" id="pqNewBtn">+ New ticket</button>
+      <button type="button" class="btn tool-btn pq-new" id="pqNewBtn">+ New</button>
       <button type="button" class="btn ghost tool-btn" id="pqInboxBtn">Inbox</button>
       <button type="button" class="btn ghost tool-btn" id="pqDoneBtn">Done</button>
       <button type="button" class="btn ghost tool-btn" id="pqSettingsBtn">Queue settings</button>
@@ -332,21 +332,17 @@
 <div class="pq-toast" id="pqToast" role="status" hidden></div>
 <dialog class="modal pq-modal" id="pqNewDlg" aria-labelledby="pqNewTitle">
   <form id="pqNewForm" method="dialog" novalidate>
-    <div class="modal-head"><h2 id="pqNewTitle">New ticket</h2>
+    <div class="modal-head"><h2 id="pqNewTitle">New</h2>
       <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
     <div class="modal-body">
-      <div class="seg pq-src" id="pqNewSrc" role="group" aria-label="What it's for">
-        <button type="button" data-mode="idea" aria-pressed="true">Just an idea</button>
-        <button type="button" data-mode="browse" aria-pressed="false">Browse files</button>
-        <button type="button" data-mode="paste" aria-pressed="false">Paste a path</button>
+      <div class="pq-new-top">
+        <div class="pq-new-fields">
+          <label class="field"><span>Name</span><input id="pqNewName" maxlength="120" placeholder="e.g. Christmas minis"></label>
+          <label class="field"><span>Path</span><input id="pqNewPath" maxlength="500" placeholder="Paste a file or folder path (optional)" autocomplete="off" spellcheck="false"></label>
+          <p class="note" id="pqNewPathNote"></p>
+        </div>
+        <div class="pq-new-pic" id="pqNewPic" hidden></div>
       </div>
-      <div class="pq-browse" id="pqBrowse" hidden></div>
-      <div class="pq-paste" id="pqPasteRow" hidden>
-        <input id="pqNewPaste" placeholder="Y:\3DPrint\Grinch\XL Grinch.3mf" aria-label="Path">
-        <button type="button" class="btn" id="pqPasteUse">Use</button>
-      </div>
-      <div class="pq-picked" id="pqPicked" hidden></div>
-      <label class="field"><span>Name</span><input id="pqNewName" maxlength="120" placeholder="e.g. Christmas minis"></label>
       <div id="pqRows"></div>
       <label class="field"><span>Category</span><select id="pqNewCat"></select></label>
       <details id="pqNewMore"><summary>Due date, customer, notes</summary>
@@ -367,7 +363,7 @@
 </dialog>
 <dialog class="modal pq-modal" id="pqEditDlg" aria-labelledby="pqEditTitle">
   <form id="pqEditForm" method="dialog" novalidate>
-    <div class="modal-head"><h2 id="pqEditTitle">Edit ticket</h2>
+    <div class="modal-head"><h2 id="pqEditTitle">Edit</h2>
       <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
     <div class="modal-body" id="pqEditBody"></div>
     <div class="modal-body"><p class="form-error" id="pqEditError" role="alert"></p></div>
