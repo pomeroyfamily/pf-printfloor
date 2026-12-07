@@ -1,0 +1,903 @@
+"""Print Queue (PQ): what needs printing, and which printer it could go on next.
+
+Simple on purpose. Every ticket is ONE print. The person sets everything on a ticket by hand; PQ only
+suggests and never enforces anything. The only thing PQ reads from a file is its plate pictures.
+
+- Categories (columns) are the person's own, each with a priority number (ties: board position).
+- Tickets wait in a category until they are put on a printer's line-up (dragged there, or "Assign"); then
+  they leave the queue. A finished, good print marks a ticket done.
+- PrintFloor sees every print. The first print of a file shows up in the inbox (the printer reports the
+  sliced file's name, the ticket has the raw file), the person links it once, and later prints of it are
+  matched by name. Prints that match nothing wait in the inbox; it never interrupts.
+- Printers come from PrintFloor; none are in PQ until added. Toolheads, color slots (live: AMS units move
+  between machines) and size class are filled in from PrintFloor and can be changed by hand.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import threading
+import uuid
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, Callable, Optional
+
+from .models import ConnState, JobState, PrinterStatus
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS pq_categories (
+    id        TEXT PRIMARY KEY,
+    name      TEXT NOT NULL,
+    priority  INTEGER NOT NULL DEFAULT 1,
+    position  INTEGER NOT NULL DEFAULT 0,
+    sort      TEXT NOT NULL DEFAULT 'manual',      -- manual | az | za   (view only, remembered)
+    filter    TEXT NOT NULL DEFAULT '{}'           -- {"max_colors": n, "multi": "any|multi|none", "sizes": [...]}
+);
+CREATE TABLE IF NOT EXISTS pq_printers (
+    printer_id    TEXT PRIMARY KEY,                 -- PrintFloor printer id
+    toolheads     INTEGER,                          -- set by hand (NULL = from PrintFloor)
+    slots         INTEGER,
+    size          TEXT,
+    det_toolheads INTEGER,                          -- last seen in PrintFloor
+    det_slots     INTEGER,
+    position      INTEGER NOT NULL DEFAULT 0,
+    added_at      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pq_tickets (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    category_id TEXT,
+    position    REAL NOT NULL DEFAULT 0,
+    status      TEXT NOT NULL DEFAULT 'queued',     -- queued | assigned | done
+    printer_id  TEXT,                               -- line-up it's on (assigned)
+    line_pos    REAL,
+    file_kind   TEXT NOT NULL DEFAULT 'none',       -- none | 3mf | stl | folder | path
+    path_shown  TEXT,                               -- the path as the person sees / copies it
+    loc_id      TEXT,                               -- file location (when PrintFloor can read the file)
+    rel_path    TEXT,
+    plate       INTEGER,
+    picked      INTEGER NOT NULL DEFAULT 0,         -- plate chosen in the picker (name gets ": plate N")
+    match_key   TEXT NOT NULL,                      -- what a linked print name points at
+    colors      INTEGER,
+    multi       INTEGER NOT NULL DEFAULT 0,
+    min_size    TEXT,
+    due         TEXT,
+    customer    TEXT,
+    order_no    TEXT,
+    notes       TEXT,
+    card_fields TEXT,                               -- JSON list, NULL = the defaults
+    created_at  TEXT NOT NULL,
+    done_at     TEXT,
+    done_printer TEXT,
+    done_job_id INTEGER,
+    deleted_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_pq_tickets_status ON pq_tickets(status, deleted_at);
+CREATE TABLE IF NOT EXISTS pq_memory (
+    key      TEXT PRIMARY KEY,                      -- file key (name) or file key + '#' + plate (settings)
+    value    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pq_links (
+    print_name TEXT PRIMARY KEY,                    -- normalized name the printer reports
+    match_key  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pq_inbox (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id       INTEGER,
+    printer_id   TEXT,
+    printer_name TEXT,
+    print_name   TEXT NOT NULL,
+    ended_at     TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'open'       -- open | resolved
+);
+"""
+SETTINGS_KEY = "print_queue"
+DEFAULT_CATEGORIES = [("Next", 1), ("Customer", 2), ("Resupply", 3), ("Filler", 4)]
+SIZES = ["Mini", "Standard", "Large", "XL"]
+CARD_FIELDS = ["due", "customer", "colors", "multi", "size", "notes", "path"]
+SORTS = ("manual", "az", "za")
+# color slots per filament unit when the printer lists fewer (some report only loaded slots)
+UNIT_SLOTS = {"AMS": 4, "AMS 2 Pro": 4, "AMS Lite": 4, "AMS HT": 1, "Canvas": 4}
+NOT_COLOR_UNITS = {"external", "slicer"}
+OPTIONS_SHOWN = 8
+MAX_ENTRIES = 2000
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+UNDO_KEEP = timedelta(days=1)
+_PLATE_RE = re.compile(r"^Metadata/plate_(\d+)\.png$")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(t: datetime) -> str:
+    return t.isoformat(timespec="seconds")
+
+
+def norm_name(name: Optional[str]) -> str:
+    """Print names as printers report them: case and spacing differ, and some add '.gcode.3mf' etc."""
+    n = " ".join((name or "").strip().split()).lower()
+    for ext in (".gcode.3mf", ".3mf", ".gcode", ".bgcode"):
+        if n.endswith(ext):
+            n = n[: -len(ext)]
+    return n
+
+
+def _clean(text: Any, limit: int) -> Optional[str]:
+    t = " ".join(str(text or "").split())[:limit]
+    return t or None
+
+
+class PQError(ValueError):
+    pass
+
+
+# --------------------------------------------------------------------------- files
+def plates_of(path: Path) -> list[int]:
+    """Plate numbers that have a picture in a 3MF (Bambu Studio / Orca save Metadata/plate_N.png)."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+    except (zipfile.BadZipFile, OSError):
+        return []
+    nums = sorted({int(m.group(1)) for n in names if (m := _PLATE_RE.match(n))})
+    if not nums and "Metadata/thumbnail.png" in names:
+        return [1]
+    return nums
+
+
+def plate_image(path: Path, plate: Optional[int]) -> Optional[bytes]:
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            want = [f"Metadata/plate_{plate or 1}.png"]
+            if not plate or plate == 1:
+                want.append("Metadata/thumbnail.png")
+            for n in want:
+                if n in names:
+                    info = z.getinfo(n)
+                    if info.file_size > MAX_IMAGE_BYTES:
+                        return None
+                    return z.read(n)
+    except (zipfile.BadZipFile, OSError, KeyError):
+        return None
+    return None
+
+
+def first_3mf(folder: Path) -> Optional[Path]:
+    try:
+        for p in sorted(folder.iterdir(), key=lambda x: x.name.lower()):
+            if p.is_file() and p.suffix.lower() == ".3mf" and not p.name.startswith("."):
+                return p
+    except OSError:
+        return None
+    return None
+
+
+def kind_of(path: Path) -> str:
+    if path.is_dir():
+        return "folder"
+    return {".3mf": "3mf", ".stl": "stl"}.get(path.suffix.lower(), "path")
+
+
+# --------------------------------------------------------------------------- printers
+def detect_toolheads(st: Optional[PrinterStatus]) -> Optional[int]:
+    if not st or st.connection != ConnState.ONLINE:
+        return None
+    tools = [t for t in st.temps if re.fullmatch(r"tool\d+", t.key)]
+    return len(tools) if len(tools) > 1 else 1
+
+
+def detect_slots(st: Optional[PrinterStatus]) -> Optional[int]:
+    """Color slots right now: every AMS / Canvas / toolhead slot, loaded or empty. The external spool counts
+    only when nothing else is attached (a print can't use an AMS and the external spool together)."""
+    if not st or st.connection != ConnState.ONLINE:
+        return None
+    n = 0
+    for u in st.filament:
+        if u.id in NOT_COLOR_UNITS or u.kind in ("External spool", "From slicer"):
+            continue
+        n += max(len(u.slots), UNIT_SLOTS.get(u.kind, 0))
+    return n or 1
+
+
+def default_size(model: Optional[str]) -> str:
+    return "Mini" if model and "mini" in model.lower() else "Standard"
+
+
+def warnings_for(t: dict, prn: dict) -> list[str]:
+    out = []
+    if t.get("colors") and prn.get("slots") and t["colors"] > prn["slots"]:
+        out.append(f"Needs {t['colors']} colors, has {prn['slots']}")
+    if t.get("multi") and prn.get("toolheads") == 1:
+        out.append("Multi-toolhead preferred")
+    if t.get("min_size") in SIZES and prn.get("size") in SIZES and SIZES.index(t["min_size"]) > SIZES.index(prn["size"]):
+        out.append(f"Needs {t['min_size']}")
+    return out
+
+
+# --------------------------------------------------------------------------- the queue
+class PrintQueue:
+    def __init__(self, db: sqlite3.Connection, lock: threading.Lock, get_setting: Callable, set_setting: Callable):
+        self.db, self.lock = db, lock
+        self._get_setting, self._set_setting = get_setting, set_setting
+        with self.lock:
+            self.db.executescript(SCHEMA)
+            if not self.db.execute("SELECT 1 FROM pq_categories LIMIT 1").fetchone():
+                for i, (name, prio) in enumerate(DEFAULT_CATEGORIES):
+                    self.db.execute("INSERT INTO pq_categories (id, name, priority, position) VALUES (?, ?, ?, ?)",
+                                    (uuid.uuid4().hex[:10], name, prio, i))
+            self.db.commit()
+
+    # ------------------------------------------------------------------ settings
+    def settings(self) -> dict[str, Any]:
+        v = self._get_setting(SETTINGS_KEY) or {}
+        return {"enabled": v.get("enabled", True) is not False,
+                "locations": v.get("locations") or [],
+                "done_days": int(v.get("done_days") or 3),
+                "card_defaults": [f for f in (v.get("card_defaults") or []) if f in CARD_FIELDS]}
+
+    def set_settings(self, enabled: Optional[bool] = None, locations: Optional[list[dict]] = None,
+                     done_days: Optional[int] = None, card_defaults: Optional[list[str]] = None) -> dict[str, Any]:
+        cur = self.settings()
+        if enabled is not None:
+            cur["enabled"] = bool(enabled)
+        if done_days is not None:
+            cur["done_days"] = max(0, min(int(done_days), 365))
+        if card_defaults is not None:
+            cur["card_defaults"] = [f for f in card_defaults if f in CARD_FIELDS]
+        if locations is not None:
+            out, seen = [], set()
+            for loc in locations:
+                name = _clean(loc.get("name"), 60)
+                path = (loc.get("path") or "").strip()
+                if not name or not path:
+                    raise PQError("Each file location needs a name and a folder.")
+                if not Path(path).is_absolute():
+                    raise PQError(f"{name}: the folder must be a full path on the server, e.g. /models")
+                lid = loc.get("id") or uuid.uuid4().hex[:8]
+                if lid in seen:
+                    continue
+                seen.add(lid)
+                out.append({"id": lid, "name": name, "path": path,
+                            "show_as": (loc.get("show_as") or "").strip()[:200]})
+            cur["locations"] = out
+        self._set_setting(SETTINGS_KEY, cur)
+        return cur
+
+    def _loc(self, loc_id: Optional[str]) -> dict:
+        loc = next((x for x in self.settings()["locations"] if x["id"] == loc_id), None)
+        if not loc:
+            raise PQError("unknown file location")
+        return loc
+
+    # ------------------------------------------------------------------ paths
+    def resolve(self, loc_id: str, rel: str) -> Path:
+        """A path inside a file location, refusing anything that steps outside it."""
+        root = Path(self._loc(loc_id)["path"]).resolve()
+        rel = (rel or "").replace("\\", "/").strip("/")
+        target = (root / rel).resolve() if rel else root
+        if target != root and root not in target.parents:
+            raise PQError("that path is outside the file location")
+        return target
+
+    @staticmethod
+    def shown(loc: dict, rel: str) -> str:
+        """How the person sees the path: the location's "show as" prefix + the rest, in that prefix's style."""
+        prefix = loc.get("show_as") or loc["path"]
+        rel = (rel or "").replace("\\", "/").strip("/")
+        if not rel:
+            return prefix
+        win = "\\" in prefix or re.match(r"^[A-Za-z]:", prefix)
+        sep = "\\" if win else "/"
+        return prefix.rstrip("\\/") + sep + rel.replace("/", sep)
+
+    def from_pasted(self, text: str) -> tuple[Optional[str], Optional[str]]:
+        """A pasted path that falls inside a location ('Y:\\3DPrint\\x.3mf' with Y:\\3DPrint shown as the
+        location) -> (location id, relative path); else (None, None)."""
+        t = text.strip().strip('"').replace("\\", "/")
+        for loc in self.settings()["locations"]:
+            for prefix in filter(None, (loc.get("show_as"), loc["path"])):
+                p = prefix.replace("\\", "/").rstrip("/")
+                if t.lower() == p.lower() or t.lower().startswith(p.lower() + "/"):
+                    return loc["id"], t[len(p):].strip("/")
+        return None, None
+
+    def browse(self, loc_id: Optional[str], rel: str = "") -> dict[str, Any]:
+        if not loc_id:
+            return {"loc": None, "path": "", "shown": "",
+                    "entries": [{"name": l["name"], "loc": l["id"], "path": "", "kind": "location"}
+                                for l in self.settings()["locations"]]}
+        loc = self._loc(loc_id)
+        folder = self.resolve(loc_id, rel)
+        if not folder.is_dir():
+            raise PQError("folder not found (is it mounted into the container?)")
+        root = Path(loc["path"]).resolve()
+        entries = []
+        try:
+            items = sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except OSError as e:
+            raise PQError(f"can't read that folder: {e.strerror or e}") from e
+        for p in items:
+            if p.name.startswith(".") or len(entries) >= MAX_ENTRIES:
+                continue
+            try:
+                k = kind_of(p)
+                rp = p.resolve()
+            except OSError:
+                continue
+            if rp != root and root not in rp.parents:
+                continue                                   # links pointing outside the location
+            if k in ("folder", "3mf", "stl"):
+                entries.append({"name": p.name, "loc": loc_id, "path": rp.relative_to(root).as_posix(), "kind": k})
+        rel_now = folder.relative_to(root).as_posix() if folder != root else ""
+        return {"loc": loc_id, "loc_name": loc["name"], "path": rel_now, "shown": self.shown(loc, rel_now),
+                "parent": (None if folder == root else (folder.parent.relative_to(root).as_posix()
+                                                         if folder.parent != root else "")),
+                "entries": entries}
+
+    def file_info(self, loc_id: Optional[str], rel: Optional[str], pasted: Optional[str]) -> dict[str, Any]:
+        """What the new-ticket box needs for a picked or pasted file: kind, plates, shown path, remembered values."""
+        if pasted and not loc_id:
+            loc_id, rel = self.from_pasted(pasted)
+        if loc_id:
+            loc = self._loc(loc_id)
+            p = self.resolve(loc_id, rel or "")
+            if not p.exists():
+                raise PQError("file not found")
+            kind = kind_of(p)
+            plates = plates_of(p) if kind == "3mf" else []
+            key = self.file_key(loc_id, rel or "", None)
+            name = p.stem if kind != "folder" else p.name
+            info = {"loc": loc_id, "path": p.relative_to(Path(loc["path"]).resolve()).as_posix(),
+                    "shown": self.shown(loc, rel or ""), "kind": kind, "plates": plates, "readable": True}
+        else:
+            text = (pasted or "").strip().strip('"')
+            if not text:
+                raise PQError("pick a file or paste a path")
+            name = (PureWindowsPath(text) if "\\" in text else PurePosixPath(text)).stem
+            suffix = (PureWindowsPath(text) if "\\" in text else PurePosixPath(text)).suffix.lower()
+            kind = {".3mf": "3mf", ".stl": "stl"}.get(suffix, "path")
+            key = self.file_key(None, None, text)
+            info = {"loc": None, "path": None, "shown": text[:500], "kind": kind, "plates": [], "readable": False}
+        mem = self._mem(key) or {}
+        info["key"] = key
+        info["name"] = mem.get("name") or name
+        info["remembered"] = bool(mem.get("name"))
+        info["rows"] = {str(pl): self._mem(f"{key}#{pl}") or {} for pl in (info["plates"] or [""])}
+        return info
+
+    @staticmethod
+    def file_key(loc_id: Optional[str], rel: Optional[str], pasted: Optional[str]) -> str:
+        if loc_id:
+            return f"loc:{loc_id}:{(rel or '').strip('/')}"
+        return "path:" + (pasted or "").strip().strip('"').replace("\\", "/").lower()
+
+    def _mem(self, key: str) -> Optional[dict]:
+        with self.lock:
+            r = self.db.execute("SELECT value FROM pq_memory WHERE key = ?", (key,)).fetchone()
+        return json.loads(r[0]) if r else None
+
+    def _remember(self, key: str, value: dict) -> None:
+        with self.lock:
+            self.db.execute("INSERT INTO pq_memory (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET "
+                            "value = excluded.value", (key, json.dumps(value)))
+            self.db.commit()
+
+    def image_path(self, t: dict) -> Optional[tuple[Path, Optional[int]]]:
+        if not t.get("loc_id"):
+            return None
+        try:
+            p = self.resolve(t["loc_id"], t.get("rel_path") or "")
+        except PQError:
+            return None
+        if t["file_kind"] == "folder":
+            f = first_3mf(p)
+            return (f, None) if f else None
+        if t["file_kind"] == "3mf":
+            return p, t.get("plate")
+        return None
+
+    # ------------------------------------------------------------------ categories
+    def categories(self) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute("SELECT id, name, priority, position, sort, filter FROM pq_categories "
+                                   "ORDER BY position").fetchall()
+        return [{"id": r[0], "name": r[1], "priority": r[2], "position": r[3], "sort": r[4],
+                 "filter": json.loads(r[5] or "{}")} for r in rows]
+
+    def set_categories(self, items: list[dict], moves: Optional[dict[str, str]] = None) -> list[dict]:
+        """Whole list in board order. Removed categories' tickets go where `moves` says (else the first)."""
+        if not items:
+            raise PQError("keep at least one category")
+        old = {c["id"] for c in self.categories()}
+        keep, new_rows = set(), []
+        for i, it in enumerate(items):
+            name = _clean(it.get("name"), 40)
+            if not name:
+                raise PQError("each category needs a name")
+            cid = it.get("id") if it.get("id") in old else uuid.uuid4().hex[:10]
+            keep.add(cid)
+            new_rows.append((cid, name, max(1, min(int(it.get("priority") or 1), 999)), i, it.get("ref")))
+        gone = old - keep
+        moves = moves or {}
+        ref_ids = {r[4]: r[0] for r in new_rows if r[4]}
+        with self.lock:
+            for cid, name, prio, pos, _ref in new_rows:
+                self.db.execute("INSERT INTO pq_categories (id, name, priority, position) VALUES (?, ?, ?, ?) "
+                                "ON CONFLICT(id) DO UPDATE SET name = excluded.name, priority = excluded.priority, "
+                                "position = excluded.position", (cid, name, prio, pos))
+            for cid in gone:
+                to = moves.get(cid)
+                to = ref_ids.get(to, to)
+                if to not in keep:
+                    to = new_rows[0][0]
+                self.db.execute("UPDATE pq_tickets SET category_id = ?, position = position + 100000 "
+                                "WHERE category_id = ?", (to, cid))
+                self.db.execute("DELETE FROM pq_categories WHERE id = ?", (cid,))
+            self.db.commit()
+        return self.categories()
+
+    def set_view(self, cat_id: str, sort: str, flt: dict) -> None:
+        if sort not in SORTS:
+            raise PQError("unknown sort")
+        f: dict[str, Any] = {}
+        if flt.get("max_colors"):
+            f["max_colors"] = max(1, min(int(flt["max_colors"]), 99))
+        if flt.get("multi") in ("multi", "none"):
+            f["multi"] = flt["multi"]
+        sizes = [s for s in flt.get("sizes") or [] if s in SIZES]
+        if sizes:
+            f["sizes"] = sizes
+        with self.lock:
+            cur = self.db.execute("UPDATE pq_categories SET sort = ?, filter = ? WHERE id = ?",
+                                  (sort, json.dumps(f), cat_id))
+            self.db.commit()
+        if not cur.rowcount:
+            raise KeyError(cat_id)
+
+    def _cat_rank(self) -> dict[str, tuple]:
+        return {c["id"]: (c["priority"], c["position"]) for c in self.categories()}
+
+    # ------------------------------------------------------------------ tickets
+    COLS = ("id, name, category_id, position, status, printer_id, line_pos, file_kind, path_shown, loc_id, rel_path, "
+            "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, "
+            "created_at, done_at, done_printer, done_job_id, deleted_at")
+
+    def _rows(self, where: str, args: tuple = ()) -> list[dict]:
+        names = [c.strip() for c in self.COLS.split(",")]
+        with self.lock:
+            rows = self.db.execute(f"SELECT {self.COLS} FROM pq_tickets WHERE {where}", args).fetchall()
+        out = []
+        for r in rows:
+            d = dict(zip(names, r))
+            d["multi"] = bool(d["multi"])
+            d["picked"] = bool(d["picked"])
+            d["card_fields"] = json.loads(d["card_fields"]) if d["card_fields"] else None
+            d["has_image"] = bool(d["loc_id"] and d["file_kind"] in ("3mf", "folder"))
+            out.append(d)
+        return out
+
+    def ticket(self, tid: int) -> dict:
+        rows = self._rows("id = ?", (tid,))
+        if not rows:
+            raise KeyError(tid)
+        return rows[0]
+
+    def _next_pos(self, cat_id: str) -> float:
+        with self.lock:
+            r = self.db.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM pq_tickets WHERE category_id = ? "
+                                "AND status = 'queued' AND deleted_at IS NULL", (cat_id,)).fetchone()
+        return float(r[0])
+
+    def create(self, body: dict) -> list[dict]:
+        """One ticket per copy of each plate row. body: name, category_id, source {loc, path, pasted}, rows
+        [{plate, colors, multi, min_size, copies}], due, customer, order_no, notes."""
+        cats = {c["id"] for c in self.categories()}
+        cat = body.get("category_id") if body.get("category_id") in cats else self.categories()[0]["id"]
+        src = body.get("source") or {}
+        base = _clean(body.get("name"), 120)
+        loc_id = rel = None
+        kind, shown, key, plates = "none", None, None, []
+        if src.get("loc") or src.get("pasted"):
+            info = self.file_info(src.get("loc"), src.get("path"), src.get("pasted"))
+            loc_id, rel, kind, shown, key, plates = (info["loc"], info["path"], info["kind"], info["shown"],
+                                                     info["key"], info["plates"])
+            base = base or info["name"]
+            self._remember(key, {"name": base})
+        if not base:
+            raise PQError("give the ticket a name")
+        rows = body.get("rows") or [{}]
+        picker = len(plates) > 1
+        made = []
+        now = _iso(_now())
+        pos = self._next_pos(cat)
+        with self.lock:
+            for row in rows[:50]:
+                plate = row.get("plate")
+                plate = int(plate) if plate not in (None, "") else (plates[0] if len(plates) == 1 else None)
+                picked = bool(picker and plate)
+                name = f"{base} : plate {plate}" if picked else base
+                vals = {"colors": int(row["colors"]) if row.get("colors") not in (None, "") else None,
+                        "multi": bool(row.get("multi")),
+                        "min_size": row.get("min_size") if row.get("min_size") in SIZES else None}
+                if vals["colors"] is not None and not 0 <= vals["colors"] <= 99:
+                    raise PQError("colors must be 0-99")
+                mk = f"{key}#{plate or ''}" if key else "name:" + norm_name(name)
+                copies = max(1, min(int(row.get("copies") or 1), 200))
+                for _ in range(copies):
+                    cur = self.db.execute(
+                        "INSERT INTO pq_tickets (name, category_id, position, status, file_kind, path_shown, loc_id, "
+                        "rel_path, plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, "
+                        "created_at) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (name, cat, pos, kind, shown, loc_id, rel, plate, int(picked), mk, vals["colors"],
+                         int(vals["multi"]), vals["min_size"], _clean(body.get("due"), 20),
+                         _clean(body.get("customer"), 80), _clean(body.get("order_no"), 40),
+                         (body.get("notes") or "").strip()[:2000] or None, now))
+                    made.append(cur.lastrowid)
+                    pos += 1
+            self.db.commit()
+        if key:
+            for row in rows[:50]:
+                plate = row.get("plate")
+                plate = int(plate) if plate not in (None, "") else (plates[0] if len(plates) == 1 else "")
+                self._remember(f"{key}#{plate}", {k: row.get(k) for k in ("colors", "multi", "min_size", "copies")})
+        return [self.ticket(i) for i in made]
+
+    def edit(self, tid: int, body: dict) -> dict:
+        t = self.ticket(tid)
+        sets: dict[str, Any] = {}
+        if "name" in body:
+            name = _clean(body["name"], 120)
+            if not name:
+                raise PQError("give the ticket a name")
+            sets["name"] = name
+            if t["match_key"].startswith("name:"):
+                sets["match_key"] = "name:" + norm_name(name)
+        if "category_id" in body:
+            if body["category_id"] not in {c["id"] for c in self.categories()}:
+                raise PQError("unknown category")
+            sets["category_id"] = body["category_id"]
+        if "colors" in body:
+            c = body["colors"]
+            sets["colors"] = None if c in (None, "") else max(0, min(int(c), 99))
+        if "multi" in body:
+            sets["multi"] = int(bool(body["multi"]))
+        if "min_size" in body:
+            sets["min_size"] = body["min_size"] if body["min_size"] in SIZES else None
+        for k, n in (("due", 20), ("customer", 80), ("order_no", 40)):
+            if k in body:
+                sets[k] = _clean(body[k], n)
+        if "notes" in body:
+            sets["notes"] = (body["notes"] or "").strip()[:2000] or None
+        if "path_shown" in body and t["file_kind"] == "path":
+            sets["path_shown"] = (body["path_shown"] or "").strip()[:500] or None
+        if "card_fields" in body:
+            cf = body["card_fields"]
+            sets["card_fields"] = None if cf is None else json.dumps([f for f in cf if f in CARD_FIELDS])
+        if sets:
+            with self.lock:
+                self.db.execute(f"UPDATE pq_tickets SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?",
+                                (*sets.values(), tid))
+                self.db.commit()
+        t = self.ticket(tid)
+        if t["match_key"] and not t["match_key"].startswith("name:"):
+            self._remember(t["match_key"], {"colors": t["colors"], "multi": t["multi"], "min_size": t["min_size"]})
+        return t
+
+    def duplicate(self, tid: int) -> dict:
+        t = self.ticket(tid)
+        with self.lock:
+            if t["status"] == "assigned":
+                self.db.execute("UPDATE pq_tickets SET line_pos = line_pos + 1 WHERE printer_id = ? AND status = "
+                                "'assigned' AND line_pos > ?", (t["printer_id"], t["line_pos"]))
+            else:
+                self.db.execute("UPDATE pq_tickets SET position = position + 1 WHERE category_id = ? AND status = "
+                                "'queued' AND position > ?", (t["category_id"], t["position"]))
+            cur = self.db.execute(
+                "INSERT INTO pq_tickets (name, category_id, position, status, printer_id, line_pos, file_kind, "
+                "path_shown, loc_id, rel_path, plate, picked, match_key, colors, multi, min_size, due, customer, "
+                "order_no, notes, card_fields, created_at) SELECT name, category_id, position + 1, "
+                "CASE status WHEN 'done' THEN 'queued' ELSE status END, "
+                "CASE status WHEN 'done' THEN NULL ELSE printer_id END, "
+                "CASE status WHEN 'done' THEN NULL ELSE line_pos + 1 END, file_kind, path_shown, loc_id, rel_path, "
+                "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, ? "
+                "FROM pq_tickets WHERE id = ?", (_iso(_now()), tid))
+            new_id = cur.lastrowid
+            if t["status"] == "done":
+                pos = self.db.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM pq_tickets WHERE category_id = ? "
+                                      "AND status = 'queued'", (t["category_id"],)).fetchone()[0]
+                self.db.execute("UPDATE pq_tickets SET position = ? WHERE id = ?", (pos, new_id))
+            self.db.commit()
+        return self.ticket(new_id)
+
+    def delete(self, tid: int) -> None:
+        self.ticket(tid)
+        with self.lock:
+            self.db.execute("UPDATE pq_tickets SET deleted_at = ? WHERE id = ?", (_iso(_now()), tid))
+            self.db.commit()
+
+    def undelete(self, tid: int) -> dict:
+        with self.lock:
+            cur = self.db.execute("UPDATE pq_tickets SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
+                                  (tid,))
+            self.db.commit()
+        if not cur.rowcount:
+            raise KeyError(tid)
+        return self.ticket(tid)
+
+    def requeue(self, tid: int) -> dict:
+        """A done ticket back in the queue (marked done by mistake)."""
+        t = self.ticket(tid)
+        pos = self._next_pos(t["category_id"])
+        with self.lock:
+            self.db.execute("UPDATE pq_tickets SET status = 'queued', printer_id = NULL, line_pos = NULL, "
+                            "done_at = NULL, done_printer = NULL, done_job_id = NULL, position = ? WHERE id = ?",
+                            (pos, tid))
+            self.db.commit()
+        return self.ticket(tid)
+
+    def mark_done(self, tid: int, printer_id: Optional[str] = None, job_id: Optional[int] = None) -> dict:
+        self.ticket(tid)
+        with self.lock:
+            self.db.execute("UPDATE pq_tickets SET status = 'done', done_at = ?, done_printer = ?, done_job_id = ?, "
+                            "line_pos = NULL WHERE id = ?", (_iso(_now()), printer_id, job_id, tid))
+            self.db.commit()
+        return self.ticket(tid)
+
+    def order_category(self, cat_id: str, ids: list[int]) -> None:
+        """A category's queue in the order given (also how a ticket moves in from another category or back
+        from a printer's line-up)."""
+        if cat_id not in {c["id"] for c in self.categories()}:
+            raise KeyError(cat_id)
+        with self.lock:
+            for i, tid in enumerate(ids):
+                self.db.execute("UPDATE pq_tickets SET category_id = ?, position = ?, status = 'queued', "
+                                "printer_id = NULL, line_pos = NULL WHERE id = ? AND status != 'done' "
+                                "AND deleted_at IS NULL", (cat_id, i, int(tid)))
+            self.db.commit()
+
+    def order_lineup(self, printer_id: str, ids: list[int]) -> None:
+        """A printer's line-up in the order given; tickets new to it leave the queue."""
+        if not self._printer_row(printer_id):
+            raise KeyError(printer_id)
+        with self.lock:
+            for i, tid in enumerate(ids):
+                self.db.execute("UPDATE pq_tickets SET status = 'assigned', printer_id = ?, line_pos = ? "
+                                "WHERE id = ? AND status != 'done' AND deleted_at IS NULL", (printer_id, i, int(tid)))
+            self.db.commit()
+
+    def assign(self, tid: int, printer_id: Optional[str]) -> dict:
+        t = self.ticket(tid)
+        if t["status"] == "done":
+            raise PQError("that ticket is done")
+        if printer_id is None:
+            pos = self._next_pos(t["category_id"])
+            with self.lock:
+                self.db.execute("UPDATE pq_tickets SET status = 'queued', printer_id = NULL, line_pos = NULL, "
+                                "position = ? WHERE id = ?", (pos, tid))
+                self.db.commit()
+            return self.ticket(tid)
+        if not self._printer_row(printer_id):
+            raise PQError("add that printer to the queue first")
+        with self.lock:
+            nxt = self.db.execute("SELECT COALESCE(MAX(line_pos), -1) + 1 FROM pq_tickets WHERE printer_id = ? "
+                                  "AND status = 'assigned' AND deleted_at IS NULL", (printer_id,)).fetchone()[0]
+            self.db.execute("UPDATE pq_tickets SET status = 'assigned', printer_id = ?, line_pos = ? WHERE id = ?",
+                            (printer_id, nxt, tid))
+            self.db.commit()
+        return self.ticket(tid)
+
+    def queued_in_order(self) -> list[dict]:
+        rank = self._cat_rank()
+        rows = self._rows("status = 'queued' AND deleted_at IS NULL")
+        return sorted(rows, key=lambda t: (rank.get(t["category_id"], (999, 999)), t["position"], t["id"]))
+
+    def lineup(self, printer_id: str) -> list[dict]:
+        rows = self._rows("status = 'assigned' AND printer_id = ? AND deleted_at IS NULL", (printer_id,))
+        return sorted(rows, key=lambda t: (t["line_pos"] or 0, t["id"]))
+
+    def done(self, days: Optional[int] = None, archive: bool = False, limit: int = 200,
+             before: Optional[str] = None) -> list[dict]:
+        days = self.settings()["done_days"] if days is None else days
+        cut = _iso(_now() - timedelta(days=days))
+        if archive:
+            rows = self._rows("status = 'done' AND deleted_at IS NULL AND done_at < ?" +
+                              (" AND done_at < ?" if before else ""), (cut, before) if before else (cut,))
+        else:
+            rows = self._rows("status = 'done' AND deleted_at IS NULL AND done_at >= ?", (cut,))
+        rows.sort(key=lambda t: (t["done_at"] or "", t["id"]), reverse=True)
+        return rows[:limit]
+
+    def purge(self) -> None:
+        with self.lock:
+            self.db.execute("DELETE FROM pq_tickets WHERE deleted_at IS NOT NULL AND deleted_at < ?",
+                            (_iso(_now() - UNDO_KEEP),))
+            self.db.commit()
+
+    # ------------------------------------------------------------------ printers
+    def _printer_row(self, pid: str) -> Optional[tuple]:
+        with self.lock:
+            return self.db.execute("SELECT printer_id, toolheads, slots, size, det_toolheads, det_slots, position "
+                                   "FROM pq_printers WHERE printer_id = ?", (pid,)).fetchone()
+
+    def added_printers(self) -> list[str]:
+        with self.lock:
+            return [r[0] for r in self.db.execute("SELECT printer_id FROM pq_printers ORDER BY position, added_at")]
+
+    def add_printer(self, pid: str) -> None:
+        with self.lock:
+            nxt = self.db.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM pq_printers").fetchone()[0]
+            self.db.execute("INSERT OR IGNORE INTO pq_printers (printer_id, position, added_at) VALUES (?, ?, ?)",
+                            (pid, nxt, _iso(_now())))
+            self.db.commit()
+
+    def remove_printer(self, pid: str) -> None:
+        """Out of the queue; its line-up goes back to the queue."""
+        for t in self.lineup(pid):
+            self.assign(t["id"], None)
+        with self.lock:
+            self.db.execute("DELETE FROM pq_printers WHERE printer_id = ?", (pid,))
+            self.db.commit()
+
+    def set_printer(self, pid: str, toolheads: Any = "keep", slots: Any = "keep", size: Any = "keep") -> None:
+        if not self._printer_row(pid):
+            raise KeyError(pid)
+        sets: dict[str, Any] = {}
+        if toolheads != "keep":
+            sets["toolheads"] = None if toolheads in (None, "") else max(1, min(int(toolheads), 16))
+        if slots != "keep":
+            sets["slots"] = None if slots in (None, "") else max(1, min(int(slots), 64))
+        if size != "keep":
+            sets["size"] = size if size in SIZES else None
+        if sets:
+            with self.lock:
+                self.db.execute(f"UPDATE pq_printers SET {', '.join(k + ' = ?' for k in sets)} WHERE printer_id = ?",
+                                (*sets.values(), pid))
+                self.db.commit()
+
+    def observe(self, st: PrinterStatus) -> bool:
+        """Remember what PrintFloor last saw (offline printers keep it). True when it changed."""
+        th, sl = detect_toolheads(st), detect_slots(st)
+        if th is None:
+            return False
+        row = self._printer_row(st.printer_id)
+        if not row or (row[4], row[5]) == (th, sl):
+            return False
+        with self.lock:
+            self.db.execute("UPDATE pq_printers SET det_toolheads = ?, det_slots = ? WHERE printer_id = ?",
+                            (th, sl, st.printer_id))
+            self.db.commit()
+        return True
+
+    def forget_printer(self, pid: str) -> None:
+        """Printer removed from PrintFloor."""
+        if self._printer_row(pid):
+            self.remove_printer(pid)
+
+    def profile(self, pid: str, model: Optional[str]) -> dict:
+        row = self._printer_row(pid)
+        if not row:
+            return {}
+        det_size = default_size(model)
+        return {"toolheads": row[1] or row[4], "slots": row[2] or row[5], "size": row[3] or det_size,
+                "detected": {"toolheads": row[4], "slots": row[5], "size": det_size},
+                "set": {"toolheads": row[1], "slots": row[2], "size": row[3]}}
+
+    # ------------------------------------------------------------------ prints seen by PrintFloor
+    def on_job_ended(self, ev: dict) -> Optional[str]:
+        """A print ended. Finished = mark the matching ticket done, or put it in the inbox. Returns what
+        happened ('done' / 'inbox') or None (failed / cancelled / not tracked)."""
+        if ev.get("type") != "job_ended" or ev.get("result") != "finished":
+            return None
+        name = ev.get("file_name") or ev.get("job") or ""
+        key = norm_name(name)
+        if not key:
+            return None
+        with self.lock:
+            link = self.db.execute("SELECT match_key FROM pq_links WHERE print_name = ?", (key,)).fetchone()
+        if link:
+            t = self._match(link[0], ev.get("printer_id"))
+            if t:
+                self.mark_done(t["id"], ev.get("printer_id"), ev.get("job_id"))
+                return "done"
+        with self.lock:
+            self.db.execute("INSERT INTO pq_inbox (job_id, printer_id, printer_name, print_name, ended_at) "
+                            "VALUES (?, ?, ?, ?, ?)", (ev.get("job_id"), ev.get("printer_id"), ev.get("printer"),
+                                                       (ev.get("job") or name)[:200], _iso(_now())))
+            self.db.commit()
+        return "inbox"
+
+    def _match(self, match_key: str, printer_id: Optional[str]) -> Optional[dict]:
+        """The ticket a print completes: lined up on that printer first, else the first in the queue."""
+        if printer_id:
+            for t in self.lineup(printer_id):
+                if t["match_key"] == match_key:
+                    return t
+        return next((t for t in self.queued_in_order() if t["match_key"] == match_key), None)
+
+    def inbox(self) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute("SELECT id, job_id, printer_id, printer_name, print_name, ended_at FROM pq_inbox "
+                                   "WHERE status = 'open' ORDER BY id DESC LIMIT 500").fetchall()
+        return [{"id": r[0], "job_id": r[1], "printer_id": r[2], "printer_name": r[3], "print_name": r[4],
+                 "ended_at": r[5]} for r in rows]
+
+    def inbox_count(self) -> int:
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM pq_inbox WHERE status = 'open'").fetchone()[0]
+
+    def _inbox_item(self, iid: int) -> dict:
+        item = next((i for i in self.inbox() if i["id"] == iid), None)
+        if not item:
+            raise KeyError(iid)
+        return item
+
+    def _resolve_inbox(self, iid: int) -> None:
+        with self.lock:
+            self.db.execute("UPDATE pq_inbox SET status = 'resolved' WHERE id = ?", (iid,))
+            self.db.commit()
+
+    def inbox_link(self, iid: int, tid: int) -> dict:
+        """'This print was that ticket': done, and later prints with this name match it by themselves."""
+        item = self._inbox_item(iid)
+        t = self.ticket(tid)
+        if t["status"] == "done" or t["deleted_at"]:
+            raise PQError("pick a ticket that is still waiting")
+        with self.lock:
+            self.db.execute("INSERT INTO pq_links (print_name, match_key) VALUES (?, ?) ON CONFLICT(print_name) "
+                            "DO UPDATE SET match_key = excluded.match_key", (norm_name(item["print_name"]),
+                                                                            t["match_key"]))
+            self.db.commit()
+        self._resolve_inbox(iid)
+        return self.mark_done(tid, item["printer_id"], item["job_id"])
+
+    def inbox_new(self, iid: int, category_id: Optional[str] = None) -> dict:
+        """A new ticket for this print, already done."""
+        item = self._inbox_item(iid)
+        t = self.create({"name": item["print_name"], "category_id": category_id})[0]
+        self._resolve_inbox(iid)
+        return self.mark_done(t["id"], item["printer_id"], item["job_id"])
+
+    def inbox_dismiss(self, iid: int) -> None:
+        self._inbox_item(iid)
+        self._resolve_inbox(iid)
+
+    # ------------------------------------------------------------------ board
+    def board(self, printers: list[dict]) -> dict[str, Any]:
+        """Everything the Queue tab shows. `printers` = PrintFloor's printer views (name, model, status)."""
+        self.purge()
+        s = self.settings()
+        by_id = {p["id"]: p for p in printers}
+        added = [pid for pid in self.added_printers() if pid in by_id]
+        queued = self.queued_in_order()
+        cats = self.categories()
+        for c in cats:
+            c["tickets"] = sorted((t for t in queued if t["category_id"] == c["id"]),
+                                  key=lambda t: (t["position"], t["id"]))
+        prs = []
+        for pid in added:
+            p = by_id[pid]
+            prof = self.profile(pid, p.get("model"))
+            st = p.get("status") or {}
+            line = self.lineup(pid)
+            for t in line:
+                t["warnings"] = warnings_for(t, prof)
+            opts = []
+            for t in line + queued:
+                opts.append({"ticket_id": t["id"], "name": t["name"], "lined_up": t["status"] == "assigned",
+                             "warnings": warnings_for(t, prof)})
+                if len(opts) >= OPTIONS_SHOWN:
+                    break
+            prs.append({"printer_id": pid, "name": p.get("name"), "model": p.get("model"),
+                        "connection": st.get("connection"), "state": st.get("state"),
+                        "job": (st.get("job") or {}).get("name"), "progress": (st.get("job") or {}).get("progress_pct"),
+                        **prof, "lineup": line, "options": opts})
+        return {"enabled": s["enabled"], "settings": {k: v for k, v in s.items()},
+                "sizes": SIZES, "card_fields": CARD_FIELDS, "categories": cats, "printers": prs,
+                "not_added": [{"id": p["id"], "name": p.get("name"), "model": p.get("model")}
+                              for p in printers if p["id"] not in added],
+                "done": self.done(), "inbox_count": self.inbox_count()}

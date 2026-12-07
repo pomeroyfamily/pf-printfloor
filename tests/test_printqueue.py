@@ -1,0 +1,223 @@
+import io
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config
+from app.cloud import bambu as bc
+from app.manager import Manager
+from app.models import ConnState, FilamentSlot, FilamentUnit, PrinterStatus, Temperature
+from app.printqueue import detect_slots, detect_toolheads, norm_name, warnings_for
+from app.web import create_app
+
+BAMBU = {"driver": "bambu.p1p", "name": "P1-1", "host": "10.0.0.189", "serial": "01S099000000014",
+         "secrets": {"access_code": "aaaa1111"}}
+PNG = b"\x89PNG\r\n\x1a\nfake"
+
+
+def make_3mf(path, plates):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("3D/3dmodel.model", "<model/>")
+        for n in plates:
+            z.writestr(f"Metadata/plate_{n}.png", PNG + str(n).encode())
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "THUMB_DIR", tmp_path / "thumbs")
+    monkeypatch.setattr(Manager, "_start", lambda self, cfg: None)
+    bc.set_account(None)
+    models = tmp_path / "models"
+    (models / "Grinch").mkdir(parents=True)
+    make_3mf(models / "XL Grinch.3mf", [1, 2, 3])
+    make_3mf(models / "Grinch" / "a.3mf", [1])
+    (models / "Grinch" / "b.stl").write_bytes(b"solid x")
+    (models / ".hidden").mkdir()
+    (tmp_path / "secret.3mf").write_bytes(b"x")
+    with TestClient(create_app(tmp_path / "db.sqlite", start_drivers=False, ssdp_ports=())) as c:
+        c.models = models
+        yield c
+    bc.set_account(None)
+
+
+def setup_loc(c):
+    r = c.put("/api/pq/settings", json={"locations": [{"id": "nas", "name": "NAS", "path": str(c.models),
+                                                       "show_as": "Y:\\3DPrint"}]})
+    assert r.status_code == 200, r.text
+
+
+def cats(c):
+    return {x["name"]: x for x in c.get("/api/pq/board").json()["categories"]}
+
+
+def test_default_board(env):
+    b = env.get("/api/pq/board").json()
+    assert b["enabled"] and [x["name"] for x in b["categories"]] == ["Next", "Customer", "Resupply", "Filler"]
+    assert b["printers"] == [] and b["inbox_count"] == 0 and b["settings"]["done_days"] == 3
+
+
+def test_idea_ticket_copies_and_menu(env):
+    nxt = cats(env)["Next"]["id"]
+    made = env.post("/api/pq/tickets", json={"name": "Christmas minis", "category_id": nxt,
+                                             "rows": [{"copies": 3, "colors": 2}]}).json()
+    assert len(made) == 3 and all(t["name"] == "Christmas minis" and t["file_kind"] == "none" for t in made)
+    dup = env.post(f"/api/pq/tickets/{made[0]['id']}/duplicate").json()
+    order = [t["id"] for t in cats(env)["Next"]["tickets"]]
+    assert order == [made[0]["id"], dup["id"], made[1]["id"], made[2]["id"]]     # right after the original
+    assert env.delete(f"/api/pq/tickets/{dup['id']}").status_code == 204
+    assert len(cats(env)["Next"]["tickets"]) == 3
+    env.post(f"/api/pq/tickets/{dup['id']}/undo")
+    assert len(cats(env)["Next"]["tickets"]) == 4
+    assert env.post("/api/pq/tickets", json={"name": ""}).status_code == 400
+
+
+def test_browse_stays_inside_location(env):
+    setup_loc(env)
+    root = env.get("/api/pq/browse", params={"loc": "nas"}).json()
+    assert [(e["name"], e["kind"]) for e in root["entries"]] == [("Grinch", "folder"), ("XL Grinch.3mf", "3mf")]
+    assert root["shown"] == "Y:\\3DPrint"
+    sub = env.get("/api/pq/browse", params={"loc": "nas", "path": "Grinch"}).json()
+    assert [e["name"] for e in sub["entries"]] == ["a.3mf", "b.stl"] and sub["parent"] == ""
+    assert env.get("/api/pq/browse", params={"loc": "nas", "path": "../"}).status_code == 400
+    assert env.get("/api/pq/image", params={"loc": "nas", "path": "../secret.3mf"}).status_code == 400
+
+
+def test_file_ticket_plates_names_memory_and_images(env):
+    setup_loc(env)
+    info = env.post("/api/pq/fileinfo", json={"loc": "nas", "path": "XL Grinch.3mf"}).json()
+    assert info["plates"] == [1, 2, 3] and info["name"] == "XL Grinch" and not info["remembered"]
+    assert info["shown"] == "Y:\\3DPrint\\XL Grinch.3mf"
+    made = env.post("/api/pq/tickets", json={
+        "name": "Grinch XL", "source": {"loc": "nas", "path": "XL Grinch.3mf"},
+        "rows": [{"plate": 2, "colors": 4, "multi": True, "min_size": "Standard", "copies": 2},
+                 {"plate": 3}]}).json()
+    assert [t["name"] for t in made] == ["Grinch XL : plate 2"] * 2 + ["Grinch XL : plate 3"]
+    assert made[0]["path_shown"] == "Y:\\3DPrint\\XL Grinch.3mf" and made[0]["has_image"]
+    img = env.get(f"/api/pq/tickets/{made[0]['id']}/image")
+    assert img.status_code == 200 and img.content == PNG + b"2"
+    again = env.post("/api/pq/fileinfo", json={"pasted": "Y:\\3DPrint\\XL Grinch.3mf"}).json()
+    assert again["loc"] == "nas" and again["name"] == "Grinch XL" and again["remembered"]
+    assert again["rows"]["2"]["colors"] == 4 and again["rows"]["2"]["multi"] is True
+
+    # single-plate file: no picker, no ": plate N", picture still shows
+    one = env.post("/api/pq/tickets", json={"source": {"loc": "nas", "path": "Grinch/a.3mf"}}).json()[0]
+    assert one["name"] == "a" and one["plate"] == 1
+    assert env.get(f"/api/pq/tickets/{one['id']}/image").content == PNG + b"1"
+    # folder: first plate of the first 3MF
+    fold = env.post("/api/pq/tickets", json={"source": {"loc": "nas", "path": "Grinch"}}).json()[0]
+    assert fold["file_kind"] == "folder" and env.get(f"/api/pq/tickets/{fold['id']}/image").status_code == 200
+    # path from a PC only: kept as typed, no picture
+    pc = env.post("/api/pq/tickets", json={"source": {"pasted": "C:\\Users\\danny\\Downloads\\owl.stl"}}).json()[0]
+    assert pc["name"] == "owl" and pc["file_kind"] == "stl" and not pc["has_image"]
+    assert pc["path_shown"] == "C:\\Users\\danny\\Downloads\\owl.stl"
+
+
+def online(pid, units=(), tools=0):
+    temps = [Temperature(key="nozzle", label="Nozzle")] + [Temperature(key=f"tool{i}", label="T") for i in range(tools)]
+    return PrinterStatus(printer_id=pid, connection=ConnState.ONLINE, temps=temps, filament=list(units))
+
+
+def unit(uid, kind, n, src="ams"):
+    return FilamentUnit(id=uid, kind=kind, slots=[FilamentSlot(index=i, source=src) for i in range(n)])
+
+
+def test_detection():
+    assert detect_slots(online("a", [unit("external", "External spool", 1, "external")])) == 1
+    assert detect_slots(online("a", [unit("ams0", "AMS", 4), unit("external", "External spool", 1, "external")])) == 4
+    assert detect_slots(online("a", [unit("ams0", "AMS", 2)])) == 4            # empty slots still count
+    assert detect_slots(online("a", [unit("ams0", "AMS", 4), unit("ams1", "AMS", 4)])) == 8
+    assert detect_slots(online("a", [unit("toolheads", "Toolheads", 4, "toolhead"),
+                                     unit("slicer", "From slicer", 7, "slicer")])) == 4
+    assert detect_toolheads(online("a", tools=4)) == 4 and detect_toolheads(online("a")) == 1
+    assert detect_slots(PrinterStatus(printer_id="a")) is None                   # offline: keep last known
+    t = {"colors": 5, "multi": True, "min_size": "Large"}
+    assert warnings_for(t, {"slots": 4, "toolheads": 1, "size": "Standard"}) == [
+        "Needs 5 colors, has 4", "Multi-toolhead preferred", "Needs Large"]
+    assert warnings_for({}, {"slots": 1, "toolheads": 1, "size": "Mini"}) == []
+    assert norm_name("  XL  Grinch_plate_2.gcode.3mf") == "xl grinch_plate_2"
+
+
+def test_printers_lineup_suggestions_and_counting(env):
+    p = env.post("/api/printers", json=BAMBU).json()
+    mgr = env.app.state.mgr
+    assert env.get("/api/pq/board").json()["not_added"][0]["id"] == p["id"]
+    assert env.post("/api/pq/printers", json={"printer_id": p["id"]}).json()["ok"]
+    mgr.status[p["id"]] = online(p["id"], [unit("external", "External spool", 1, "external")])
+    mgr.pq.observe(mgr.status[p["id"]])
+    c = cats(env)
+    a = env.post("/api/pq/tickets", json={"name": "Owl", "category_id": c["Filler"]["id"],
+                                          "rows": [{"colors": 3}]}).json()[0]
+    b = env.post("/api/pq/tickets", json={"name": "Order 12", "category_id": c["Customer"]["id"]}).json()[0]
+    pr = env.get("/api/pq/board").json()["printers"][0]
+    assert pr["slots"] == 1 and pr["toolheads"] == 1 and pr["size"] == "Standard"
+    assert [o["name"] for o in pr["options"]] == ["Order 12", "Owl"]               # priority order
+    assert pr["options"][1]["warnings"] == ["Needs 3 colors, has 1"]
+
+    env.post(f"/api/pq/tickets/{a['id']}/assign", json={"printer_id": p["id"]})
+    board = env.get("/api/pq/board").json()
+    assert [t["id"] for t in board["printers"][0]["lineup"]] == [a["id"]]
+    assert all(t["id"] != a["id"] for cat in board["categories"] for t in cat["tickets"])   # left the queue
+    assert board["printers"][0]["lineup"][0]["warnings"] == ["Needs 3 colors, has 1"]  # warns, stays
+    env.patch(f"/api/pq/printers/{p['id']}", json={"slots": 4})
+    assert env.get("/api/pq/board").json()["printers"][0]["lineup"][0]["warnings"] == []
+
+    # first print of it: the printer reports the sliced name -> inbox; link once; next one counts itself
+    mgr.on_job_event({"type": "job_ended", "printer_id": p["id"], "printer": "P1-1", "result": "finished",
+                      "job": "Owl_PLA_1h", "file_name": "Owl_PLA_1h.gcode.3mf", "job_id": 7})
+    inbox = env.get("/api/pq/inbox").json()
+    assert len(inbox) == 1 and env.get("/api/pq/board").json()["inbox_count"] == 1
+    env.post(f"/api/pq/inbox/{inbox[0]['id']}", json={"action": "link", "ticket_id": a["id"]})
+    board = env.get("/api/pq/board").json()
+    assert board["inbox_count"] == 0 and board["done"][0]["id"] == a["id"] and board["printers"][0]["lineup"] == []
+
+    a2 = env.post(f"/api/pq/tickets/{a['id']}/duplicate").json()
+    assert a2["status"] == "queued"
+    mgr.on_job_event({"type": "job_ended", "printer_id": p["id"], "result": "failed", "job": "Owl_PLA_1h"})
+    assert env.get("/api/pq/board").json()["inbox_count"] == 0                     # failures don't count
+    mgr.on_job_event({"type": "job_ended", "printer_id": p["id"], "result": "finished", "job": "Owl_PLA_1h",
+                      "file_name": "owl_pla_1h.3mf", "job_id": 8})
+    assert env.get("/api/pq/board").json()["done"][0]["id"] == a2["id"]
+
+    # print nobody planned: new ticket (done) / not a job
+    mgr.on_job_event({"type": "job_ended", "printer_id": p["id"], "result": "finished", "job": "Calibration"})
+    mgr.on_job_event({"type": "job_ended", "printer_id": p["id"], "result": "finished", "job": "Test cube"})
+    i1, i2 = env.get("/api/pq/inbox").json()
+    env.post(f"/api/pq/inbox/{i1['id']}", json={"action": "new"})
+    env.post(f"/api/pq/inbox/{i2['id']}", json={"action": "dismiss"})
+    assert env.get("/api/pq/board").json()["inbox_count"] == 0
+
+    # printer leaves PQ: its line-up goes back to the queue
+    env.post(f"/api/pq/tickets/{b['id']}/assign", json={"printer_id": p["id"]})
+    assert env.delete(f"/api/pq/printers/{p['id']}").status_code == 204
+    assert any(t["id"] == b["id"] for t in cats(env)["Customer"]["tickets"])
+
+
+def test_categories_views_and_drag(env):
+    c = cats(env)
+    ids = [t["id"] for t in env.post("/api/pq/tickets", json={"name": "Zed", "category_id": c["Filler"]["id"],
+                                                               "rows": [{"copies": 2}]}).json()]
+    nxt = env.post("/api/pq/tickets", json={"name": "Apple", "category_id": c["Next"]["id"]}).json()[0]["id"]
+    # drag Apple into Filler at the top
+    env.put(f"/api/pq/categories/{c['Filler']['id']}/order", json={"ids": [nxt] + ids})
+    assert [t["name"] for t in cats(env)["Filler"]["tickets"]] == ["Apple", "Zed", "Zed"]
+    assert env.put(f"/api/pq/categories/{c['Filler']['id']}/view",
+                   json={"sort": "za", "filter": {"max_colors": 4, "sizes": ["Mini", "bogus"]}}).status_code == 200
+    f = cats(env)["Filler"]
+    assert f["sort"] == "za" and f["filter"] == {"max_colors": 4, "sizes": ["Mini"]}
+    # rename / reprioritize / remove (tickets move where asked)
+    items = [{"id": x["id"], "name": x["name"], "priority": x["priority"]} for x in env.get("/api/pq/board").json()
+             ["categories"] if x["name"] != "Filler"]
+    items[0]["name"] = "Up next"
+    items.append({"name": "Markets", "priority": 2, "ref": "new1"})
+    out = env.put("/api/pq/categories", json={"categories": items, "moves": {f["id"]: "new1"}}).json()
+    assert [x["name"] for x in out] == ["Up next", "Customer", "Resupply", "Markets"]
+    assert len(cats(env)["Markets"]["tickets"]) == 3
+    assert env.put("/api/pq/categories", json={"categories": []}).status_code == 400
+
+
+def test_settings_validation_and_page(env):
+    assert env.put("/api/pq/settings", json={"locations": [{"name": "x", "path": "relative"}]}).status_code == 400
+    assert env.put("/api/pq/settings", json={"enabled": False, "done_days": 5}).json()["enabled"] is False
+    page = env.get("/").text
+    assert 'src="/static/pq.js?v=' in page and 'href="/static/pq.css?v=' in page

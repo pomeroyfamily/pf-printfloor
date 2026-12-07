@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, config
+from . import __version__, config, pq_web
 from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
@@ -198,13 +198,16 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     def mgr(request: Request) -> Manager:
         return request.app.state.mgr
 
+    pq_web.register(app, mgr)
+
     # ------------------------------------------------------------------ page
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js"))).hexdigest()[:10]
+    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js"))).hexdigest()[:10]
     _page = (STATIC / "index.html").read_text().replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
-        .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"')
+        .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
+        .replace('href="/static/pq.css"', f'href="/static/pq.css?v={_ver}"').replace('src="/static/pq.js"', f'src="/static/pq.js?v={_ver}"')
     app.add_middleware(Guard, page_csp=csp(script_hashes(_page)), extra_hosts=allowed_hosts_from_env())
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
