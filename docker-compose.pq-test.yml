@@ -1,0 +1,24 @@
+# PF PrintFloor + Print Queue (branch feature/print-queue) - TEST build. See PQ-TESTING.md.
+# Builds straight from the GitHub branch (no files to copy), and uses a COPY of your data,
+# so your normal install is untouched. Run it INSTEAD of the normal one (stop that first):
+# two copies at once would both connect to every printer.
+services:
+  pf-printfloor-pq:
+    build: https://github.com/pomeroyfamily/pf-printfloor.git#feature/print-queue
+    image: pf-printfloor:pq-test
+    container_name: pf-printfloor-pq
+    network_mode: host
+    environment:
+      PRINTER_DASH_PORT: "8765"
+      TZ: America/Los_Angeles
+    volumes:
+      - pq-data:/data
+      # Model files PQ can browse and show plate pictures from. Left side: the folder on this machine.
+      # Right side: the path you enter as the file location's "Folder" in Queue settings.
+      - /path/to/3DPrint:/models:ro
+    restart: unless-stopped
+
+volumes:
+  pq-data:
+    external: true
+    name: pf-printfloor-pq-data      # made by the copy step in PQ-TESTING.md

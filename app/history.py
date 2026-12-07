@@ -303,7 +303,7 @@ class History:
             self.db.commit()
         self.open.pop(cfg.id, None)
         return {"type": "job_ended", "printer_id": cfg.id, "printer": cfg.name, "result": result,
-                "job": row[0] or row[1], "print_seconds": secs}
+                "job": row[0] or row[1], "print_seconds": secs, "job_id": cur.row_id, "file_name": row[1]}
 
     MATCH_WINDOW_S = 900     # an imported job starting within 15 min of a tracked one is the same print
 

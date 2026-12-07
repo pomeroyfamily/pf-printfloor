@@ -2744,6 +2744,7 @@ function connect() {
     if (!liveOk) setLive(true); else if (first) renderLiveRead();
     const ev = JSON.parse(m.data);
     if (ev.type === "ping") return;
+    try { window.pqOnEvent?.(ev); } catch (_) { /* the queue must never break live status */ }
     if (ev.type === "printers") applyPrinters(ev.printers, ev.layout);
     else if (ev.type === "status") {
       const p = state.printers.find((x) => x.id === ev.id);

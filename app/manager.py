@@ -17,6 +17,7 @@ from .cloud import bambu as bambu_cloud
 from .discovery.bambu_ssdp import Announcement, BambuSSDP
 from .cameras import Cameras, builtin_kind, safe_url
 from .history import History, usage_key
+from .printqueue import PrintQueue
 from .plugs import Plugs
 from .autocycle import AutoCycle, settings_of as autocycle_settings
 from .notify import Notifier
@@ -65,6 +66,7 @@ class Manager:
     def __init__(self, store: PrinterStore, ssdp: Optional[BambuSSDP] = None):
         self.store = store
         self.history = History(store._db, store._lock)
+        self.pq = PrintQueue(store._db, store._lock, store.get_app_setting, store.set_app_setting)
         self.ssdp = ssdp or BambuSSDP()
         self.ssdp.listeners.append(self._on_bambu_announcement)
         self.drivers: dict[str, PrinterBase] = {}
@@ -368,6 +370,11 @@ class Manager:
                 log.warning("could not save last-seen for %s", st.printer_id)
         self.status[st.printer_id] = st
         try:
+            if self.pq.observe(st):
+                self._broadcast({"type": "pq"})
+        except Exception:  # noqa: BLE001 - the queue must never break live status
+            log.exception("print queue: observe failed")
+        try:
             self.autocycle.observe(st)
         except Exception:  # noqa: BLE001
             log.exception("auto power cycle: observe failed")
@@ -422,6 +429,11 @@ class Manager:
             self.notifier.on_job_event(ev)
         except Exception:  # noqa: BLE001
             log.exception("notifications: job event failed")
+        try:
+            if self.pq.on_job_ended(ev):
+                self._broadcast({"type": "pq"})
+        except Exception:  # noqa: BLE001
+            log.exception("print queue: job event failed")
         self._broadcast({"type": "job", **ev})
 
     def broadcast_printers(self) -> None:
@@ -562,6 +574,10 @@ class Manager:
         self.status.pop(printer_id, None)
         self.cameras.forget(printer_id)
         self.notifier.forget_printer(printer_id)
+        try:
+            self.pq.forget_printer(printer_id)
+        except Exception:  # noqa: BLE001
+            log.exception("print queue: forget printer failed")
         ok = self.store.remove(printer_id)
         self.history.close_orphans({c.id for c in self.store.list()})   # its history is kept
         (config.THUMB_DIR / f"{printer_id}.png").unlink(missing_ok=True)

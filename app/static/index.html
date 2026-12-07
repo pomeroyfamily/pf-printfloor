@@ -17,6 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/pq.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%231D6FD1' stroke-width='5' stroke-dasharray='55 100' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -49,6 +50,7 @@
     </div>
   </div>
   <div class="top-actions" id="topActions">
+    <button type="button" class="wall-btn" id="pqBtn" aria-pressed="false" title="Print queue" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="10" rx="1.5"/></svg><span>Queue</span><b class="pq-badge" id="pqBadge" hidden></b></button>
     <button type="button" class="wall-btn" id="wallBtn" aria-pressed="false" title="Camera wall"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg><span>Cameras</span></button>
     <div class="seg" role="group" aria-label="Card size">
       <button type="button" data-view="full" aria-pressed="true">Full</button>
@@ -71,6 +73,7 @@
         <button type="button" role="menuitem" id="connectorBtn">AI connector (MCP)</button>
         <button type="button" role="menuitem" id="layoutBtn">Dashboard &amp; locations</button>
         <button type="button" role="menuitem" id="tagsBtn">Manage tags</button>
+        <button type="button" role="menuitem" id="pqSettingsMenu">Print queue</button>
         <button type="button" role="menuitem" id="reloadBtn" hidden>Reload</button>
         <button type="button" role="menuitem" id="aboutBtn">About</button>
         <div class="menu-row" role="group" aria-label="Appearance">
@@ -90,6 +93,18 @@
 
 <main>
   <section class="grid" id="grid" aria-label="Printers"></section>
+  <section class="pq" id="pq" aria-label="Print queue" hidden>
+    <div class="pq-bar">
+      <button type="button" class="btn primary" id="pqNewBtn">+ New ticket</button>
+      <button type="button" class="btn" id="pqInboxBtn">Inbox</button>
+      <button type="button" class="btn ghost" id="pqDoneBtn">Done</button>
+      <button type="button" class="btn ghost" id="pqSettingsBtn">Queue settings</button>
+    </div>
+    <div class="pq-board">
+      <div class="pq-cols" id="pqCols"></div>
+      <aside class="pq-printers" id="pqPrinters" aria-label="Printers"></aside>
+    </div>
+  </section>
   <section class="wall" id="wall" aria-label="Camera wall" hidden>
     <div class="wall-tools">
       <button type="button" class="btn" id="fitBtn" title="Selected cameras fill the whole screen, for showing at events">Fit to screen</button>
@@ -298,6 +313,82 @@
   <div class="modal-body" id="accountBody"></div>
 </dialog>
 
+<!-- Print queue -->
+<div class="pq-toast" id="pqToast" role="status" hidden></div>
+<dialog class="modal pq-modal" id="pqNewDlg" aria-labelledby="pqNewTitle">
+  <form id="pqNewForm" method="dialog" novalidate>
+    <div class="modal-head"><h2 id="pqNewTitle">New ticket</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <div class="seg pq-src" id="pqNewSrc" role="group" aria-label="What it's for">
+        <button type="button" data-mode="idea" aria-pressed="true">Just an idea</button>
+        <button type="button" data-mode="browse" aria-pressed="false">Browse files</button>
+        <button type="button" data-mode="paste" aria-pressed="false">Paste a path</button>
+      </div>
+      <div class="pq-browse" id="pqBrowse" hidden></div>
+      <div class="pq-paste" id="pqPasteRow" hidden>
+        <input id="pqNewPaste" placeholder="Y:\3DPrint\Grinch\XL Grinch.3mf" aria-label="Path">
+        <button type="button" class="btn" id="pqPasteUse">Use</button>
+      </div>
+      <div class="pq-picked" id="pqPicked" hidden></div>
+      <label class="field"><span>Name</span><input id="pqNewName" maxlength="120" placeholder="e.g. Christmas minis"></label>
+      <div id="pqRows"></div>
+      <label class="field"><span>Category</span><select id="pqNewCat"></select></label>
+      <details id="pqNewMore"><summary>Due date, customer, notes</summary>
+        <div class="pq-row">
+          <label><span>Due</span><input type="date" id="pqNewDue"></label>
+          <label><span>Customer</span><input id="pqNewCustomer" maxlength="80"></label>
+          <label><span>Order #</span><input id="pqNewOrder" maxlength="40"></label>
+        </div>
+        <label class="field"><span>Notes</span><textarea id="pqNewNotes" rows="3" maxlength="2000"></textarea></label>
+      </details>
+      <p class="form-error" id="pqNewError" role="alert"></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Add</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="modal pq-modal" id="pqEditDlg" aria-labelledby="pqEditTitle">
+  <form id="pqEditForm" method="dialog" novalidate>
+    <div class="modal-head"><h2 id="pqEditTitle">Edit ticket</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body" id="pqEditBody"></div>
+    <div class="modal-body"><p class="form-error" id="pqEditError" role="alert"></p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" id="pqEditRequeue" hidden>Back to queue</button>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="modal pq-modal" id="pqInboxDlg" aria-labelledby="pqInboxTitle">
+  <div class="modal-head"><h2 id="pqInboxTitle">Inbox</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body" id="pqInboxBody"></div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Close</button></div>
+</dialog>
+<dialog class="modal pq-modal" id="pqDoneDlg" aria-labelledby="pqDoneTitle">
+  <div class="modal-head"><h2 id="pqDoneTitle">Done</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body" id="pqDoneBody"></div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Close</button></div>
+</dialog>
+<dialog class="modal pq-modal" id="pqSettingsDlg" aria-labelledby="pqSettingsTitle">
+  <form id="pqSettingsForm" method="dialog" novalidate>
+    <div class="modal-head"><h2 id="pqSettingsTitle">Print queue</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body" id="pqSettingsBody"></div>
+    <div class="modal-body"><p class="form-error" id="pqSettingsError" role="alert"></p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="/static/app.js"></script>
+<script src="/static/pq.js"></script>
 </body>
 </html>
