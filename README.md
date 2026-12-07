@@ -501,7 +501,7 @@ python -m venv .venv
 .venv/bin/python -m app                            # http://localhost:8765
 ```
 
-Releasing: set the version in `pyproject.toml`, then push a tag `vX.Y.Z`. GitHub runs the tests, starts the
+Releasing: set the version in `pyproject.toml`, then publish a GitHub release with a new tag `vX.Y.Z`. GitHub runs the tests, starts the
 built container once as a check, and only then publishes the image (`X.Y.Z`, `X.Y` and `latest`). If the release
 changes the database, first add an upgrade fixture with `tools/make_upgrade_fixture.py`, so
 `tests/test_upgrade.py` proves older data still opens.
