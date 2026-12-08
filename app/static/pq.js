@@ -67,7 +67,7 @@ window.pqShow = pqShow;
 function pqCardFields() { return pq.board.settings.card_defaults ?? []; }   // one choice for every card (Queue settings)
 function pqImg(t, cls = "pq-img") {
   // ?k= changes with the file and plate, so a ticket edited to another plate doesn't show the old cached picture
-  return t.has_image ? `<img class="${cls}" data-pq-pic="${t.id}" title="Show bigger" src="/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}" alt="" loading="lazy" draggable="false">`
+  return t.has_image ? `<img class="${cls}" data-pq-pic="${t.id}" title="Show bigger" src="/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}&v=${encodeURIComponent(t.img_v || "")}" alt="" loading="lazy" draggable="false">`
                      : `<div class="${cls} ph" aria-hidden="true">${t.file_kind === "none" ? "💡" : t.file_kind === "stl" ? "STL" : "📄"}</div>`;
 }
 function pqFieldsHtml(t) {
@@ -787,7 +787,7 @@ function pqEditPic() {
     if (info.readable && (info.kind === "3mf" || info.kind === "folder")) {
       src = pqImgUrl(info, plate || (info.plates.length === 1 ? info.plates[0] : null));
     }
-  } else if (!pq.editPathChanged && t.has_image) src = `/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}`;
+  } else if (!pq.editPathChanged && t.has_image) src = `/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}&v=${encodeURIComponent(t.img_v || "")}`;
   $("#pqePic").innerHTML = src ? `<img src="${src}" alt="" draggable="false">` : "";
   $("#pqePic").hidden = !src;
 }
@@ -1089,7 +1089,7 @@ function pqOpenSettings() {
   if (!pq.board) return;
   const s = pq.board.settings;
   pq.settingsDraft = {
-    dirty: false, enabled: s.enabled, done_days: s.done_days, card_defaults: [...s.card_defaults],
+    dirty: false, enabled: s.enabled, done_days: s.done_days, image_check_min: s.image_check_min, card_defaults: [...s.card_defaults],
     cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, color: c.color || "", n: c.tickets.length })),
     moves: {}, locations: s.saved_locations.map((l) => ({ ...l })),
   };
@@ -1148,6 +1148,8 @@ function pqRenderSettings() {
     <h3 class="pq-h3">Cards</h3>
     <label class="field"><span>Keep done items on the board for (days)</span>
       <input type="number" id="pqsDays" min="0" max="365" value="${d.done_days}" class="pq-num"></label>
+    <label class="field"><span>Check pictures for changed files every (minutes, 0 = never)</span>
+      <input type="number" id="pqsImg" min="0" max="1440" value="${d.image_check_min}" class="pq-num"></label>
     <div class="field"><span>Always show on cards (besides name and picture)</span><div class="pq-checks" id="pqsFields">
       ${Object.entries(PQ_FIELD_LABEL).map(([k, l]) => `<label><input type="checkbox" value="${k}" ${d.card_defaults.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>`;
 }
@@ -1164,6 +1166,7 @@ $("#pqSettingsBody").addEventListener("input", (e) => {
   if (e.target.dataset.move) d.moves[e.target.dataset.move] = e.target.value;
   if (e.target.id === "pqsEnabled") d.enabled = e.target.checked;
   if (e.target.id === "pqsDays") d.done_days = e.target.value;
+  if (e.target.id === "pqsImg") d.image_check_min = e.target.value;
   if (e.target.closest("#pqsFields")) d.card_defaults = [...document.querySelectorAll("#pqsFields input:checked")].map((x) => x.value);
 });
 $("#pqSettingsBody").addEventListener("change", (e) => {
@@ -1213,6 +1216,7 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
     }
     await api("PUT", "/api/pq/categories", { categories: cats, moves });
     await api("PUT", "/api/pq/settings", { enabled: d.enabled, done_days: Number(d.done_days) || 0,
+      image_check_min: Math.max(0, Number(d.image_check_min) || 0),
       card_defaults: d.card_defaults,
       locations: d.locations.filter((l) => l.show_as || l.path).map((l) => ({ ...l, name: l.name || l.show_as || l.path })) });
     d.dirty = false;

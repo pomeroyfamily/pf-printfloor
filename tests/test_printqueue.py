@@ -456,3 +456,28 @@ def test_customers_across_time(env):
     assert src == {"source": "FB Marketplace", "customers": 2, "repeat": 1, "orders": 3, "prints_done": 1}
     assert env.patch(f"/api/pq/customers/{kid}", json={"name": "bob"}).status_code == 400   # clash
     assert env.post("/api/pq/customers", json={"name": "Sue", "source": "Etsy"}).json()["source"] == "Etsy"
+
+
+def test_pictures_follow_their_files(env):
+    import os
+    setup_loc(env)
+    mgr = env.app.state.mgr
+    c = cats(env)
+    t = env.post("/api/pq/tickets", json={"name": "G", "category_id": c["Next"]["id"],
+                                          "source": {"pasted": "Y:\\3DPrint\\XL Grinch.3mf"}, "rows": [{"plate": 2}]}).json()[0]
+    late = env.post("/api/pq/tickets", json={"name": "L", "category_id": c["Next"]["id"],
+                                             "source": {"pasted": "Y:\\3DPrint\\Later.3mf"}}).json()[0]
+    assert late["has_image"] is False                                    # not on the NAS yet
+    assert mgr.pq.refresh_images() == 1                                  # first pass records G's file version
+    v1 = mgr.pq.ticket(t["id"])["img_v"]
+    assert v1 and mgr.pq.refresh_images() == 0                           # nothing changed
+    make_3mf(env.models / "XL Grinch.3mf", [1, 2, 3, 4])                 # saved again
+    os.utime(env.models / "XL Grinch.3mf", ns=(1, 10**18))
+    make_3mf(env.models / "Later.3mf", [1])                              # the missing file shows up
+    assert mgr.pq.refresh_images() == 2
+    g, l2 = mgr.pq.ticket(t["id"]), mgr.pq.ticket(late["id"])
+    assert g["img_v"] != v1 and g["match_key"] == t["match_key"]          # same link to its prints
+    assert l2["has_image"] and l2["img_v"] and l2["match_key"] == late["match_key"]
+    r = env.get(f"/api/pq/tickets/{t['id']}/image?v={g['img_v']}")
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
+    assert env.put("/api/pq/settings", json={"image_check_min": 0}).json()["image_check_min"] == 0
