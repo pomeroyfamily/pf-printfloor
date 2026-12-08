@@ -51,6 +51,8 @@
     <div class="tools pq-bar" id="pqBar" hidden>
       <button type="button" class="btn tool-btn pq-new" id="pqNewBtn">+ New</button>
       <button type="button" class="btn ghost tool-btn" id="pqInboxBtn">Inbox</button>
+      <button type="button" class="btn ghost tool-btn pq-tagbtn" id="pqTagBtn" aria-haspopup="true" hidden>Tags</button>
+      <datalist id="pqTagList"></datalist>
       <button type="button" class="btn ghost tool-btn" id="pqMenuBtn" aria-haspopup="menu" aria-label="More: done list and queue settings" title="Done list, queue settings">⋯</button>
       <label class="pq-bsize pq-tsize" title="Picture size on the cards"><span aria-hidden="true">▫</span>
         <input type="range" id="pqTicketSize" min="40" max="200" step="8" value="96" aria-label="Picture size on the cards">
@@ -366,6 +368,8 @@
       </div>
       <div id="pqRows"></div>
       <label class="field"><span>Category</span><select id="pqNewCat"></select></label>
+      <label class="field"><span>Tags</span><input id="pqNewTags" maxlength="400" list="pqTagList" autocomplete="off"
+        placeholder="Comma between tags, e.g. Holiday, Etsy"></label>
       <details id="pqNewMore"><summary>Due date, customer, notes</summary>
         <div class="pq-row">
           <label><span>Due</span><input type="date" id="pqNewDue"></label>
