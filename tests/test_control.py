@@ -353,7 +353,7 @@ def test_bambu_dev_mode_off_hides_panel_and_blocks(tmp_path):
             await d.stop()
             return out
     mode, panel_why, (note, err) = asyncio.run(go())
-    assert mode == "off" and "Developer Mode is off" in panel_why and "Developer Mode is off" in err
+    assert mode == "off" and "reports Developer Mode off" in panel_why and "reports Developer Mode off" in err
 
 
 def test_bambu_unknown_dev_mode_check(tmp_path):
@@ -447,3 +447,23 @@ def test_api_send_from_mapped_drive(tmp_path, monkeypatch):
         assert c.get(f"/api/printers/{pid}/panel").json()["dev_mode"] == "on"
         pb = c.get("/api/pq/browse", params={"loc": loc, "kinds": "print"}).json()
         assert [e["name"] for e in pb["entries"]] == ["Box.gcode.3mf", "Raw.3mf"]
+
+
+def test_bambu_report_says_off_but_check_proves_on(tmp_path):
+    """The report's flag can be wrong (firmware differences): a command that goes through wins."""
+    async def go():
+        async with FakeBambu(tmp_path, x1c(dev_on=False), serial="00M099000000008", ftps=False) as srv:
+            d = bambu(srv)
+            await online(d)
+            for _ in range(40):
+                if d.status.dev_mode:
+                    break
+                await asyncio.sleep(0.05)
+            before = d.panel_blocked()
+            msg = await d.check_dev_mode()
+            await asyncio.sleep(0.6)                  # more reports with the "off" flag arrive meanwhile
+            out = (before, msg, d.status.dev_mode, d.panel_blocked())
+            await d.stop()
+            return out
+    before, msg, mode, after = asyncio.run(go())
+    assert "reports Developer Mode off" in before and "Developer Mode is on" in msg and mode == "on" and after is None

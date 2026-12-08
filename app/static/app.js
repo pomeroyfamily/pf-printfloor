@@ -332,7 +332,7 @@ function ctlBlocked(p) {
   const st = p.status;
   if (!st || st.connection !== "online") return "Not connected to the printer right now.";
   if (p.family === "bambu" && st.link === "cloud") return "Reached through the Bambu cloud right now: controls only work on the home network.";
-  if (p.family === "bambu" && st.dev_mode === "off") return "Developer Mode is off on this printer. " + DEV_MODE;
+  if (p.family === "bambu" && st.dev_mode === "off") return "The printer reports Developer Mode off. " + DEV_MODE;
   return p.control?.blocked || "";
 }
 function ctlHTML(p, where) {
@@ -345,17 +345,19 @@ function ctlHTML(p, where) {
   if (s === "paused") btns.push(`<button type="button" class="btn" data-ctl="resume"${dis}>Resume</button>`);
   if (ACTIVE.has(s)) btns.push(`<button type="button" class="btn danger" data-ctl="stop"${dis}>Stop</button>`);
   const n = ctlNote[p.id];
-  const note = blocked && btns.length ? blocked : n ? n.text : "";
+  // Why there are no controls (e.g. Developer Mode off) shows even when nothing is printing.
+  const why = blocked || (where === "details" && !p.control?.panel ? p.control?.panel_blocked : "") || "";
+  const note = n ? n.text : why;
   const more = p.control?.panel ? `<button type="button" class="btn ghost" data-panel="${esc(p.id)}">More controls…</button>` : "";
   // Bambu: the panel needs Developer Mode reported on. Not reported yet (A1 / P1 often don't): offer a check.
   const check = where === "details" && p.family === "bambu" && !p.control?.panel && p.status?.connection === "online"
-    && p.status?.link !== "cloud" && p.status?.dev_mode !== "off"
+    && p.status?.link !== "cloud"
     ? `<button type="button" class="btn ghost" data-devcheck="${esc(p.id)}" title="Sends the external spool's own settings back unchanged: only Developer Mode accepts it">Check Developer Mode</button>` : "";
   if (!btns.length && where === "cam") return `${more}${n ? `<span class="ctl-msg${n.err ? " err" : ""}">${esc(n.text)}</span>` : ""}`;
   return `<div class="ctl" data-ctl-for="${esc(p.id)}">
     ${btns.length ? `<span class="ctl-btns">${btns.join("")}</span>` : `<span class="muted">Pause, Resume and Stop show here while a print runs.</span>`}
     ${more}${check}
-    ${note ? `<span class="ctl-msg${n?.err && !blocked ? " err" : ""}" role="status">${esc(note)}</span>` : ""}
+    ${note ? `<span class="ctl-msg${n?.err ? " err" : ""}" role="status">${esc(note)}</span>` : ""}
   </div>`;
 }
 function renderCtl(id) {
