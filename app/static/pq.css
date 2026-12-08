@@ -149,7 +149,7 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
   .pq-board { grid-template-columns: 1fr; }
   .pq-cols { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
   .pq-printers { grid-template-columns: 1fr; }
-  body:not([data-pqpane="printers"]) .pq-printers { display: none; }
+  body:not([data-pqpane="printers"]) .pq-prwrap { display: none; }
   body[data-pqpane="printers"] .pq-cols { display: none; }
 }
 @media (max-width: 560px) {
@@ -226,7 +226,8 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-col.has-cat .pq-col-head { background: color-mix(in srgb, var(--cat) 18%, transparent); margin: -10px -10px 8px; padding: 8px 10px;
   border-radius: calc(var(--radius) - 4px) calc(var(--radius) - 4px) 0 0; }
 .pq-col.has-cat .pq-col-head h3 { color: color-mix(in srgb, var(--cat) 65%, var(--ink)); }
-.pq-col-head h3 { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.2; }
+.pq-col-head { flex-wrap: wrap; row-gap: 4px; }
+.pq-col-head h3 { white-space: nowrap; overflow: visible; text-overflow: clip; line-height: 1.2; flex: 1 0 auto; }
 
 /* printer kind at a glance: toolheads + size (+ color slots) */
 .pq-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 8px; }
@@ -240,3 +241,12 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-tag.colors { border-color: var(--line); color: var(--muted); }
 /* a lined-up ticket that doesn't fit its printer (e.g. multi-toolhead preferred on a single head) */
 .pq-ticket.line:has(.pq-warn) { outline: 2px solid color-mix(in srgb, var(--paused) 55%, transparent); outline-offset: -2px; }
+
+/* printer panel: filter + group (its own choices, remembered per browser) */
+.pq-prwrap { min-width: 0; display: grid; gap: 8px; align-content: start; }
+.pq-prbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pq-prbar .lbl { font-size: 13px; color: var(--muted); font-weight: 600; }
+.pq-prbar select { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: inherit; }
+.pq-prgroup { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: var(--muted); margin: 4px 0 -4px; display: flex; gap: 6px; align-items: center; }
+.pq-prgroup .n { font-weight: 500; }
+.pq-prfilter .pq-checks { margin-bottom: 4px; }

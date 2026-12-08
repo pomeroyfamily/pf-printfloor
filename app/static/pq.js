@@ -29,7 +29,10 @@ window.pqOnEvent = (ev) => {
     if (!pr) return;
     const st = ev.status || {}, was = `${pr.connection}|${pr.state}|${pr.job}|${pr.progress}`;
     pr.connection = st.connection; pr.state = st.state; pr.job = st.job?.name; pr.progress = st.job?.progress_pct;
-    if (pq.on && was !== `${pr.connection}|${pr.state}|${pr.job}|${pr.progress}`) pqRenderPrinter(pr);
+    if (pq.on && was !== `${pr.connection}|${pr.state}|${pr.job}|${pr.progress}`) {
+      const v = pqPrPrefs();                           // grouped / filtered by status: a change can move it
+      if (v.group === "status" || v.filter?.status?.length) pqRender(); else pqRenderPrinter(pr);
+    }
   }
 };
 
@@ -145,12 +148,18 @@ function pqRenderBoard(b) {
     </section>`;
   }).join("");
   const prs = $("#pqPrinters");
+  pqRenderPrBar();
   if (!b.printers.length) {
     prs.innerHTML = `<div class="pq-noprinters"><p class="muted">No printers in the queue yet.</p>
       <button type="button" class="btn" data-pq-settings>Add printers</button></div>`;
   } else {
-    prs.innerHTML = b.printers.map((p) => `<section class="pq-printer" data-pid="${esc(p.printer_id)}"></section>`).join("");
-    b.printers.forEach(pqRenderPrinter);
+    const shown = b.printers.filter(pqPrMatch);
+    const groups = pqPrGroups(shown);
+    prs.innerHTML = groups.map(([label, list]) =>
+      (label != null ? `<div class="pq-prgroup">${esc(label)} <span class="n">${list.length}</span></div>` : "")
+      + list.map((p) => `<section class="pq-printer" data-pid="${esc(p.printer_id)}"></section>`).join("")).join("")
+      || `<p class="muted pq-prgroup">No printers match the filter.</p>`;
+    shown.forEach(pqRenderPrinter);
   }
 }
 function pqStateText(p) {
@@ -182,6 +191,82 @@ function pqRenderPrinter(p) {
     </div>`;
 }
 
+// ---------------------------------------------------------------- printer panel: filter + group
+// Its own choices (not the PrintFloor tab's), remembered per browser. Location, tags and maker come from PrintFloor.
+const PQ_PR_GROUPS = { none: "None", heads: "Toolheads", size: "Size", status: "Status", location: "Location",
+                       maker: "Maker", model: "Model" };
+function pqPrPrefs() {
+  try { return JSON.parse(localStorage.getItem("pqPrinterView") || "{}"); } catch (_) { return {}; }
+}
+function pqPrSave(v) { try { localStorage.setItem("pqPrinterView", JSON.stringify(v)); } catch (_) { /* private mode */ } }
+function pqPrFacts(p) {
+  const pf = (typeof state !== "undefined" ? state.printers : []).find((x) => x.id === p.printer_id) || {};
+  const th = Number(p.toolheads) || 0;
+  return { heads: th > 1 ? "Multi-toolhead" : th === 1 ? "Single toolhead" : "Unknown",
+           size: p.size || "Unknown", status: pqStateText(p)[1] === "Finished" ? "Idle" : pqStateText(p)[1],
+           location: (typeof locName === "function" && pf.id ? locName(locOf(pf)) : "") || "No location",
+           maker: pf.maker || "Unknown", model: pf.model || p.model || "Unknown", tags: pf.tags || [] };
+}
+function pqPrMatch(p) {
+  const f = pqPrPrefs().filter || {}, x = pqPrFacts(p);
+  for (const k of ["heads", "size", "status", "location", "maker", "model"]) {
+    if (f[k]?.length && !f[k].includes(x[k])) return false;
+  }
+  if (f.tags?.length && !f.tags.some((t) => x.tags.includes(t))) return false;
+  return true;
+}
+function pqPrGroups(list) {
+  const g = pqPrPrefs().group || "none";
+  if (g === "none") return [[null, list]];
+  const order = { heads: ["Multi-toolhead", "Single toolhead", "Unknown"], size: [...PQ_SIZES, "Unknown"],
+                  status: ["Idle", "Printing", "Preparing", "Paused", "Failed", "Cancelled", "Error", "Offline"] }[g];
+  const m = new Map();
+  for (const p of list) { const k = pqPrFacts(p)[g]; if (!m.has(k)) m.set(k, []); m.get(k).push(p); }
+  return [...m.entries()].sort(([a], [b]) => order ? ((order.indexOf(a) + 99) % 99) - ((order.indexOf(b) + 99) % 99)
+                                                   : String(a).localeCompare(String(b)));
+}
+function pqRenderPrBar() {
+  const b = pq.board, v = pqPrPrefs(), f = v.filter || {};
+  if (!b.printers.length) { $("#pqPrBar").innerHTML = ""; return; }
+  const n = Object.values(f).reduce((a, x) => a + (x?.length || 0), 0);
+  const shown = b.printers.filter(pqPrMatch).length;
+  $("#pqPrBar").innerHTML = `<span class="lbl">Printers</span>
+    <button type="button" class="chip" data-pq-prfilter aria-pressed="${n > 0}">Filter${n ? ` (${n})` : ""}</button>
+    <label class="lbl">Group <select id="pqPrGroup">${Object.entries(PQ_PR_GROUPS).map(([k, l]) =>
+      `<option value="${k}" ${(v.group || "none") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    ${n ? `<span class="muted" style="font-size:13px">${shown} of ${b.printers.length}</span>
+      <button type="button" class="btn ghost chip-clear" data-pq-prclear>Clear</button>` : ""}`;
+}
+function pqPrFilterMenu(btn) {
+  const all = pq.board.printers.map(pqPrFacts), f = pqPrPrefs().filter || {};
+  const uniq = (k) => [...new Set(all.flatMap((x) => (k === "tags" ? x.tags : [x[k]])))].sort();
+  const sec = (k, label) => {
+    const vals = uniq(k);
+    if (vals.length < 2 && k !== "tags") return "";
+    if (!vals.length) return "";
+    return `<div class="pq-pop-sec">${label}</div><div class="pq-checks" data-k="${k}">${vals.map((x) =>
+      `<label><input type="checkbox" value="${esc(x)}" ${(f[k] || []).includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("")}</div>`;
+  };
+  const pop = pqPop(btn, `<div class="pq-viewpop pq-prfilter">
+    ${sec("heads", "Toolheads")}${sec("size", "Size")}${sec("status", "Status")}${sec("location", "Location")}
+    ${sec("tags", "Tags")}${sec("maker", "Maker")}${sec("model", "Model")}
+    <p class="note">Ticks in one section: any of them. Different sections: all must match.</p>
+    <div class="pop-foot"><button type="button" class="btn ghost" data-a="clear">Clear</button>
+      <button type="button" class="btn primary" data-a="apply">Apply</button></div></div>`, (e, el) => {
+    const a = e.target.closest("[data-a]")?.dataset.a;
+    if (!a) return;
+    const v = pqPrPrefs();
+    v.filter = a === "clear" ? {} : Object.fromEntries([...el.querySelectorAll(".pq-checks[data-k]")].map((g) =>
+      [g.dataset.k, [...g.querySelectorAll("input:checked")].map((x) => x.value)]));
+    pqPrSave(v); pqPopClose(); pqRender();
+  });
+  pop.classList.add("wide");
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "pqPrGroup") return;
+  const v = pqPrPrefs(); v.group = e.target.value; pqPrSave(v); pqRender();
+});
+
 // ---------------------------------------------------------------- floating menus
 function pqPop(anchor, html, onClick) {
   pqPopClose();
@@ -198,7 +283,7 @@ function pqPop(anchor, html, onClick) {
 }
 function pqPopClose() { $("#pqPop")?.remove(); }
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options]")) pqPopClose();
+  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter]")) pqPopClose();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") pqPopClose(); });
 
@@ -350,6 +435,9 @@ pqApplyTSize();
 $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
+  const pf = e.target.closest("[data-pq-prfilter]");
+  if (pf) return pqPrFilterMenu(pf);
+  if (e.target.closest("[data-pq-prclear]")) { const v = pqPrPrefs(); v.filter = {}; pqPrSave(v); return pqRender(); }
   const nw = e.target.closest("[data-pq-new]");
   if (nw) return pqOpenNew(nw.dataset.pqNew);
   const v = e.target.closest("[data-pq-view]");
