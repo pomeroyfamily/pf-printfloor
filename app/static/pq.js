@@ -64,7 +64,7 @@ window.pqShow = pqShow;
 function pqCardFields() { return pq.board.settings.card_defaults ?? []; }   // one choice for every card (Queue settings)
 function pqImg(t, cls = "pq-img") {
   // ?k= changes with the file and plate, so a ticket edited to another plate doesn't show the old cached picture
-  return t.has_image ? `<img class="${cls}" src="/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}" alt="" loading="lazy" draggable="false">`
+  return t.has_image ? `<img class="${cls}" data-pq-pic="${t.id}" title="Show bigger" src="/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}" alt="" loading="lazy" draggable="false">`
                      : `<div class="${cls} ph" aria-hidden="true">${t.file_kind === "none" ? "💡" : t.file_kind === "stl" ? "STL" : "📄"}</div>`;
 }
 function pqFieldsHtml(t) {
@@ -132,6 +132,7 @@ function pqRenderBoard(b) {
       <header class="pq-col-head">
         <h3>${esc(c.name)}</h3><span class="pq-prio" title="Priority">P${c.priority}</span>
         <span class="pq-count">${c.tickets.length}</span>
+        <button type="button" class="icon-btn mini pq-addcat" data-pq-new="${c.id}" aria-label="New in ${esc(c.name)}" title="New in ${esc(c.name)}">+</button>
         <button type="button" class="icon-btn mini pq-viewbtn" data-pq-view="${c.id}" aria-label="Sort and filter ${esc(c.name)}" title="Sort and filter">⇅</button>
       </header>
       ${pqViewChip(c, shown.length)}
@@ -307,9 +308,42 @@ function pqOptionsMenu(btn, pid) {
   });
 }
 
+// Click a picture: show it big (the printer card's preview window)
+function pqShowPic(src, title, sub) {
+  if (!src) return;
+  $("#thumbTitle").textContent = title || "";
+  $("#thumbSub").textContent = sub || "";
+  $("#thumbImg").src = src;
+  $("#thumbImg").alt = title ? `Picture of ${title}` : "";
+  $("#thumbDlg").showModal();
+}
+document.addEventListener("click", (e) => {
+  const pic = e.target.closest("[data-pq-pic], #pqNewPic img, #pqePic img");
+  if (!pic) return;
+  e.stopPropagation();
+  const t = pic.dataset.pqPic ? pqFind(Number(pic.dataset.pqPic)) : null;
+  const name = t?.name || $("#pqeName")?.value || $("#pqNewName")?.value || "";
+  pqShowPic(pic.getAttribute("src"), name, t?.path_shown || "");
+}, true);
+
+// Picture size on the cards (remembered per browser)
+function pqTSize() { try { return Number(localStorage.getItem("pqTicketSize")) || 96; } catch (_) { return 96; } }
+function pqApplyTSize() {
+  const n = Math.min(200, Math.max(40, pqTSize()));
+  document.body.style.setProperty("--tsize", `${n}px`);
+  $("#pqTicketSize").value = String(n);
+}
+$("#pqTicketSize").addEventListener("input", (e) => {
+  try { localStorage.setItem("pqTicketSize", e.target.value); } catch (_) { /* private mode */ }
+  pqApplyTSize();
+});
+pqApplyTSize();
+
 $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
+  const nw = e.target.closest("[data-pq-new]");
+  if (nw) return pqOpenNew(nw.dataset.pqNew);
   const v = e.target.closest("[data-pq-view]");
   if (v) return pqViewMenu(v, v.dataset.pqView);
   const c = e.target.closest("[data-pq-clear]");
@@ -411,9 +445,9 @@ function pqCatOptions(sel) {
 function pqBlankRow(m = {}) {
   return { plate: "", colors: m.colors ?? "", multi: !!m.multi, min_size: m.min_size || "", copies: m.copies || 1 };
 }
-function pqOpenNew() {
+function pqOpenNew(catId) {
   pq.draft = { info: null, rows: [pqBlankRow()], nameTouched: false, seq: 0 };
-  $("#pqNewCat").innerHTML = pqCatOptions(pq.board.categories[0]?.id);
+  $("#pqNewCat").innerHTML = pqCatOptions(typeof catId === "string" ? catId : pq.board.categories[0]?.id);
   ["pqNewName", "pqNewPath", "pqNewDue", "pqNewCustomer", "pqNewOrder", "pqNewNotes"].forEach((id) => { $("#" + id).value = ""; });
   $("#pqNewError").textContent = "";
   $("#pqNewMore").open = false;
@@ -664,8 +698,20 @@ async function pqBrowseGo(loc, path) {
   pqB.loc = data.loc; pqB.path = data.path || ""; pqB.data = data;
   pqBRender();
 }
+function pqBSize() { try { return Number(localStorage.getItem("pqBrowseSize")) || 160; } catch (_) { return 160; } }
+function pqBApplySize() {
+  const n = Math.min(320, Math.max(80, pqBSize()));
+  $("#pqBrowseBody").style.setProperty("--bsize", `${n}px`);
+  $("#pqBrowseSize").value = String(n);
+}
+$("#pqBrowseSize").addEventListener("input", (e) => {
+  try { localStorage.setItem("pqBrowseSize", e.target.value); } catch (_) { /* private mode */ }
+  pqBApplySize();
+});
 function pqBRenderView() {
   const v = pqBView();
+  $("#pqBrowseSizeWrap").hidden = v !== "icons";             // size only matters for Icons
+  pqBApplySize();
   document.querySelectorAll("#pqBrowseView [data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
   $("#pqBrowseBody").dataset.view = v;
 }

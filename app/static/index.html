@@ -53,6 +53,9 @@
       <button type="button" class="btn ghost tool-btn" id="pqInboxBtn">Inbox</button>
       <button type="button" class="btn ghost tool-btn" id="pqDoneBtn">Done</button>
       <button type="button" class="btn ghost tool-btn" id="pqSettingsBtn">Queue settings</button>
+      <label class="pq-bsize pq-tsize" title="Picture size on the cards"><span aria-hidden="true">▫</span>
+        <input type="range" id="pqTicketSize" min="40" max="200" step="8" value="96" aria-label="Picture size on the cards">
+        <span aria-hidden="true">◻</span></label>
     </div>
   </div>
   <div class="top-actions" id="topActions">
@@ -392,6 +395,9 @@
 </dialog>
 <dialog class="modal pq-modal pq-browse-dlg" id="pqBrowseDlg" aria-labelledby="pqBrowseTitle">
   <div class="modal-head"><h2 id="pqBrowseTitle">Browse</h2>
+    <label class="pq-bsize" id="pqBrowseSizeWrap" title="Icon size"><span aria-hidden="true">▫</span>
+      <input type="range" id="pqBrowseSize" min="80" max="320" step="10" value="160" aria-label="Icon size">
+      <span aria-hidden="true">◻</span></label>
     <div class="seg mini" id="pqBrowseView" role="group" aria-label="View">
       <button type="button" data-v="list" aria-pressed="false">List</button>
       <button type="button" data-v="icons" aria-pressed="true">Icons</button></div>
