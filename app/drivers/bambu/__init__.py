@@ -93,7 +93,8 @@ class BambuPrinter(PrinterBase):
         self._conn: Optional[MqttConnection] = None   # the connection _pump is reading (for control commands)
         self._replies: dict[str, asyncio.Future] = {}  # control sequence_id -> the printer's answer
         self._ctl_seq = 0
-        self._dev_mode: Optional[str] = None           # "on" / "off" / None: Developer Mode, from the report
+        self._dev_report: Optional[str] = None         # Developer Mode as the report says: "on" / "off" / None
+        self._dev_learned: Optional[str] = None        # ... as a command showed (wins: the report's flag can be wrong)
         self._upload: Optional[dict] = None            # file being sent to the printer: {name, sent, total}
 
     # ---------------------------------------------------------------- session
@@ -209,6 +210,7 @@ class BambuPrinter(PrinterBase):
             log.info("printer %s: access code updated from the Bambu account", self.config.id)
         self._local_down_since = None
         self._link = "local"
+        self._dev_learned = None                         # may have been switched on the printer since: ask again
         try:
             await self._pump(conn)
         finally:
@@ -276,7 +278,7 @@ class BambuPrinter(PrinterBase):
                 self._control_reply(reply)                # an answer to a button, not a status report
                 continue
             if isinstance(data.get("print"), dict):
-                self._dev_mode = ctl.dev_mode_from_report(data["print"], self._dev_mode)
+                self._dev_report = ctl.dev_mode_from_report(data["print"], self._dev_report)
             if isinstance(data.get("print"), dict):
                 if parse.merge_report(self._state, data["print"]):
                     self._thumb_url = None
@@ -300,13 +302,18 @@ class BambuPrinter(PrinterBase):
     can_panel = True
     CONTROL_WAIT_S: ClassVar[float] = 6.0
 
+    @property
+    def _dev_mode(self) -> Optional[str]:
+        return self._dev_learned or self._dev_report
+
     def control_blocked(self) -> Optional[str]:
         if self.status.connection != ConnState.ONLINE or self._conn is None:
             return "Not connected to the printer right now."
         if self._link == "cloud":
             return "Reached through the Bambu cloud right now. Controls only work on the home network. " + DEV_MODE_HELP
         if self._dev_mode == "off":
-            return "Developer Mode is off on this printer. " + DEV_MODE_HELP
+            return ("The printer reports Developer Mode off. " + DEV_MODE_HELP +
+                    " If it's already on, use Check Developer Mode.")
         return None
 
     def panel_blocked(self) -> Optional[str]:
@@ -356,11 +363,11 @@ class BambuPrinter(PrinterBase):
             return None
         result = str(reply.get("result") or "").lower()
         if result in ("", "success", "ok"):
-            self._dev_mode = "on"                        # it took a command from us: Developer Mode is on
+            self._dev_learned = "on"                     # it took a command from us: Developer Mode is on
             return reply
         why = str(reply.get("reason") or reply.get("result") or "no reason given")
         if "verify" in why.lower() or "sign" in why.lower():
-            self._dev_mode = "off"
+            self._dev_learned = "off"
         await self._publish_state()
         raise ControlRefused(f"The printer refused it ({why}). " + DEV_MODE_HELP)
 

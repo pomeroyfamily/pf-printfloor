@@ -391,9 +391,9 @@ These are deliberate rules or printer quirks that can look odd.
   Printers reached through the Bambu cloud show the buttons greyed out.
 - The AI connector stays read-only: it can't pause or stop anything.
 - **Developer Mode is detected** from the printer's own report (`print.fun`, or `flag3` on firmware that leaves it
-  empty). Off: the buttons say so. Not reported (some A1 / P1 firmware): **Check Developer Mode** in Details sends
-  the external spool's own settings back unchanged, which only Developer Mode accepts; the first command that goes
-  through also counts.
+  empty). Off: the Control section in Details says so. Not reported, or reported off while the printer's screen says
+  on: **Check Developer Mode** in Details sends the external spool's own settings back unchanged, which only
+  Developer Mode accepts. A command that goes through wins over the report until the printer reconnects.
 - **Control panel** (shown only when the printer takes commands):
   - **Start a print**: a file already on the printer (Bambu: SD card and its cache folder; Klipper: its G-code
     files), or one from a mapped drive (Browse; needs `PQ_PATHS`), which is copied to the printer first. Bambu needs a
