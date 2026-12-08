@@ -37,6 +37,8 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 .pq-ticket > .pq-img { flex: none; max-width: 100%; height: auto; aspect-ratio: 1; }
 .pq-ticket > .pq-tbody { flex: 1 1 110px; }
 .pq-ticket > .pq-more { position: absolute; top: 4px; right: 4px; }
+/* Ticket has a file path: folder button under the ⋯, click copies the path */
+.pq-ticket > .pq-pathbtn { position: absolute; top: 36px; right: 4px; width: 30px; height: 30px; display: grid; place-items: center; color: var(--printing); }
 .pq-ticket.dragging { opacity: .4; }
 .pq-ticket:hover { border-color: var(--muted); }
 .pq-n { font-weight: 700; color: var(--muted); font-size: 13px; padding-top: 2px; min-width: 14px; text-align: right; }
