@@ -373,6 +373,8 @@ class PrintQueue:
                 self.db.execute("ALTER TABLE pq_tickets ADD COLUMN tags TEXT")
             if "img_v" not in tcols:                               # 0.7.11: version of the file its picture is from
                 self.db.execute("ALTER TABLE pq_tickets ADD COLUMN img_v TEXT")
+            if "project_id" not in tcols:                          # 0.7.12: tickets for the plates of one project
+                self.db.execute("ALTER TABLE pq_tickets ADD COLUMN project_id TEXT")
             # 0.7.10: every customer name already on a ticket gets a customer record
             self.db.execute("INSERT OR IGNORE INTO pq_customers (name, created_at) SELECT customer, MIN(created_at) "
                             "FROM pq_tickets WHERE customer IS NOT NULL AND customer != '' GROUP BY customer COLLATE NOCASE")
@@ -678,7 +680,8 @@ class PrintQueue:
     # ------------------------------------------------------------------ tickets
     COLS = ("id, name, category_id, position, status, printer_id, line_pos, file_kind, path_shown, loc_id, rel_path, "
             "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, "
-            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result, tags, img_v")
+            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result, tags, img_v, "
+            "project_id")
 
     def _rows(self, where: str, args: tuple = ()) -> list[dict]:
         names = [c.strip() for c in self.COLS.split(",")]
@@ -856,6 +859,12 @@ class PrintQueue:
                     made.append(cur.lastrowid)
                     pos += 1
             self.db.commit()
+        made_plates = {r.get("plate") for r in rows[:50] if r.get("plate") not in (None, "")}
+        if len(made_plates) > 1:                       # several plates of one file in one go = one project
+            with self.lock:
+                self.db.execute(f"UPDATE pq_tickets SET project_id = ? WHERE id IN ({','.join('?' * len(made))})",
+                                (f"p{made[0]}", *made))
+                self.db.commit()
         if key:
             for row in rows[:50]:
                 plate = row.get("plate")
@@ -942,11 +951,11 @@ class PrintQueue:
             cur = self.db.execute(
                 "INSERT INTO pq_tickets (name, category_id, position, status, printer_id, line_pos, file_kind, "
                 "path_shown, loc_id, rel_path, plate, picked, match_key, colors, multi, min_size, due, customer, "
-                "order_no, notes, card_fields, tags, created_at) SELECT name, category_id, position + 1, "
+                "order_no, notes, card_fields, tags, project_id, created_at) SELECT name, category_id, position + 1, "
                 "CASE status WHEN 'done' THEN 'queued' ELSE status END, "
                 "CASE status WHEN 'done' THEN NULL ELSE printer_id END, "
                 "CASE status WHEN 'done' THEN NULL ELSE line_pos + 1 END, file_kind, path_shown, loc_id, rel_path, "
-                "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, tags, ? "
+                "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, tags, project_id, ? "
                 "FROM pq_tickets WHERE id = ?", (_iso(_now()), tid))
             new_id = cur.lastrowid
             if t["status"] == "done":
@@ -955,6 +964,48 @@ class PrintQueue:
                 self.db.execute("UPDATE pq_tickets SET position = ? WHERE id = ?", (pos, new_id))
             self.db.commit()
         return self.ticket(new_id)
+
+    def duplicate_plates(self, tid: int) -> list[dict]:
+        """One ticket per plate of the ticket's 3MF: the ticket keeps (or, for the whole file, takes the first) plate
+        and the other plates get a copy each, right after it, everything else the same. Plates the project already
+        has aren't made again. All of them share a project. One plate = nothing made."""
+        t = self.ticket(tid)
+        src = self.image_path(t) if t["file_kind"] == "3mf" else None
+        plates = plates_of(src[0]) if src else []
+        if len(plates) <= 1:
+            return []
+        proj = t["project_id"] or f"p{tid}"
+        base = re.sub(r"\s*:\s*plate\s*\d+\s*$", "", t["name"], flags=re.I) or t["name"]
+        key = (t["match_key"] or "").rsplit("#", 1)[0]
+        have = {r["plate"] for r in self._rows("deleted_at IS NULL AND project_id = ?", (proj,))} if t["project_id"] else set()
+        sets = {"project_id": proj}
+        if t["plate"] is None:                         # the whole file -> it becomes the first plate
+            sets.update(plate=plates[0], picked=1, name=f"{base} : plate {plates[0]}", match_key=f"{key}#{plates[0]}")
+        mine = sets.get("plate", t["plate"])
+        have.add(mine)
+        with self.lock:
+            self.db.execute(f"UPDATE pq_tickets SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), tid))
+            self.db.commit()
+        made, last = [], tid
+        for n in plates:
+            if n in have:
+                continue
+            new = self.duplicate(last)
+            mem = self._mem(f"{key}#{n}") or {}
+            upd = {"plate": n, "picked": 1, "name": f"{base} : plate {n}", "match_key": f"{key}#{n}"}
+            if str(mem.get("colors") or "").isdigit():
+                upd["colors"] = int(mem["colors"])
+            if mem.get("min_size") in SIZES:
+                upd["min_size"] = mem["min_size"]
+            if "multi" in mem:
+                upd["multi"] = int(bool(mem["multi"]))
+            with self.lock:
+                self.db.execute(f"UPDATE pq_tickets SET {', '.join(k + ' = ?' for k in upd)}, fail_at = NULL, "
+                                "fail_printer = NULL, fail_result = NULL WHERE id = ?", (*upd.values(), new["id"]))
+                self.db.commit()
+            made.append(new["id"])
+            last = new["id"]
+        return [self.ticket(i) for i in made]
 
     def delete(self, tid: int) -> None:
         self.ticket(tid)

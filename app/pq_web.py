@@ -106,6 +106,12 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
         changed(request)
         return out
 
+    @app.post("/api/pq/tickets/{tid}/duplicate-plates")
+    async def pq_dup_plates(request: Request, tid: int):
+        out = run(pq(request).duplicate_plates, tid)
+        changed(request)
+        return out
+
     @app.post("/api/pq/tickets/{tid}/duplicate", status_code=201)
     async def pq_dup(request: Request, tid: int):
         out = run(pq(request).duplicate, tid)
