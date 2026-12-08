@@ -760,7 +760,8 @@ function pqOpenEdit(t) {
       <label><span>Plate</span><span id="pqePlateWrap">${pqPlateSelect(t.plate ? [t.plate] : [], t.plate, "pqePlate")}</span></label>
       <label class="pq-cb"><input type="checkbox" id="pqeMulti" ${t.multi ? "checked" : ""}> Multi-toolhead preferred</label>
     </div>
-    ${t.status === "queued" ? `<label class="field"><span>Category</span><select id="pqeCat">${pqCatOptions(t.category_id)}</select></label>` : ""}
+    <label class="field"><span>Category${t.status === "queued" ? "" : ` <span class="muted">(its color bar; back to the queue goes here)</span>`}</span>
+      <select id="pqeCat">${pqCatOptions(t.category_id)}</select></label>
     <label class="field"><span>Tags</span><input id="pqeTags" maxlength="400" list="pqTagList" autocomplete="off"
       value="${esc((t.tags || []).join(", "))}" placeholder="Comma between tags, e.g. Holiday, Etsy"></label>
     <details id="pqeMore" ${more ? "open" : ""}><summary>Due date, customer, notes</summary>
@@ -827,9 +828,11 @@ $("#pqEditForm").addEventListener("submit", async (e) => {
                  source: { pasted: $("#pqePath").value.trim() },
                  plate: sel.disabled ? (pq.editPathChanged ? null : t.plate) : (sel.value || null) };
   try {
-    if ($("#pqeCat") && $("#pqeCat").value !== t.category_id) {
-      const c = pq.board.categories.find((x) => x.id === $("#pqeCat").value);
-      await api("PUT", `/api/pq/categories/${c.id}/order`, { ids: [...c.tickets.map((x) => x.id), t.id] });
+    if ($("#pqeCat").value !== t.category_id) {
+      if (t.status === "queued") {     // in the queue: moves to the end of that category
+        const c = pq.board.categories.find((x) => x.id === $("#pqeCat").value);
+        await api("PUT", `/api/pq/categories/${c.id}/order`, { ids: [...c.tickets.map((x) => x.id), t.id] });
+      } else body.category_id = $("#pqeCat").value;   // lined up / done: stays put, just changes category
     }
     await api("PATCH", `/api/pq/tickets/${t.id}`, body);
     $("#pqEditDlg").close();
