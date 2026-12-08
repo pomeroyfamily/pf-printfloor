@@ -2,6 +2,21 @@
 /* PF PrintFloor - read-only status. No build step, no external scripts. */
 
 const $ = (s, el = document) => el.querySelector(s);
+
+/* A modal opening or closing must never leave the page scrolled sideways (seen in the installed Edge app:
+   Details shifted the board left and it stayed there). Whatever moved it, put the page back where it was. */
+{
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    const x = scrollX;
+    show.call(this);
+    if (scrollX !== x) scrollTo(x, scrollY);
+    this.addEventListener("close", () => {
+      if (scrollX !== x) scrollTo(x, scrollY);
+      requestAnimationFrame(() => { if (scrollX !== x) scrollTo(x, scrollY); });
+    }, { once: true });
+  };
+}
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const state = { printers: [], catalog: [], account: null, detailsId: null, view: "full", overlayId: null,
