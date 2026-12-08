@@ -307,3 +307,7 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-src { display: grid; gap: 4px; }
 #pqCustBack { justify-self: start; width: auto; }
 #pqCustBody { display: grid; gap: 8px; align-content: start; }
+/* Project (plates of one 3MF) */
+.pq-badge.proj { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--printing) 14%, transparent);
+  color: var(--ink); border: 1px solid color-mix(in srgb, var(--printing) 50%, transparent); }
+.pq-ticket.pq-hi { outline: 2px solid var(--printing); outline-offset: 1px; }

@@ -96,8 +96,26 @@ function pqDueState(due) {
 function pqPrinterName(pid) {
   return pq.board.printers.find((p) => p.printer_id === pid)?.name || pq.board.not_added.find((p) => p.id === pid)?.name || "";
 }
+// Tickets made for the plates of one 3MF share a project: "Plate 2 of 5", click to light up the rest of it
+function pqProject(pid) {
+  const b = pq.board, all = [...b.categories.flatMap((c) => c.tickets), ...b.printers.flatMap((p) => p.lineup), ...b.done];
+  const mine = all.filter((t) => t.project_id === pid);
+  return { plates: new Set(mine.map((t) => t.plate)).size, done: mine.filter((t) => t.status === "done").length, all: mine.length };
+}
+async function pqDupPlates(tid) {
+  try {
+    const made = await api("POST", `/api/pq/tickets/${tid}/duplicate-plates`);
+    pqToast(made.length ? `Made ${made.length} more (one per plate)` : "Nothing to add: one plate, or every plate is already there");
+    pqSoon(0);
+  } catch (e) { pqToast(e.message); }
+}
 function pqBadges(t) {
   const out = [], due = pqDueState(t.due);
+  if (t.project_id) {
+    const p = pqProject(t.project_id);
+    out.push(`<button type="button" class="pq-badge proj" data-pq-proj="${esc(t.project_id)}" title="Part of a project: ${p.done} of ${p.all} done. Click to show its tickets">${
+      t.plate ? `Plate ${t.plate} of ${p.plates}` : "Project"}</button>`);
+  }
   // multi-toolhead preferred: always shown, same purple as the "N heads" tag on printers
   for (const g of t.tags || []) out.push(`<span class="pq-badge tag">${esc(g)}</span>`);
   if (t.multi) out.push(`<span class="pq-badge multi" title="Multi-toolhead preferred">Multi-head</span>`);
@@ -117,7 +135,7 @@ function pqTicketHtml(t, opts = {}) {
   // On a printer: a bar in the color of the category it came from (e.g. Customer), set in Queue settings
   const cat = opts.line ? pq.board.categories.find((c) => c.id === t.category_id) : null;
   const bar = cat?.color ? ` style="--cat:${esc(cat.color)}" title="From ${esc(cat.name)}"` : "";
-  return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}${opts.line && !pqTagOk(t) ? " pq-dim" : ""}"${bar} draggable="true" data-tid="${t.id}">
+  return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}${opts.line && !pqTagOk(t) ? " pq-dim" : ""}${pq.hiProj && t.project_id === pq.hiProj ? " pq-hi" : ""}"${bar} draggable="true" data-tid="${t.id}">
     ${opts.n != null ? `<span class="pq-n">${opts.n}</span>` : ""}
     ${pqImg(t)}
     <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqBadges(t)}${pqFieldsHtml(t)}${warn}</div>
@@ -393,6 +411,7 @@ function pqMoreMenu(btn, tid) {
   pqPop(btn, `
     <button type="button" role="menuitem" data-a="edit">Edit</button>
     <button type="button" role="menuitem" data-a="dup">Duplicate</button>
+    ${t.file_kind === "3mf" && t.has_image ? `<button type="button" role="menuitem" data-a="dupplates">Duplicate per plate</button>` : ""}
     ${t.path_shown ? `<button type="button" role="menuitem" data-a="copydir">Copy folder path</button>
     <button type="button" role="menuitem" data-a="copy">Copy file path</button>` : ""}
     ${lined && idx > 0 ? `<button type="button" role="menuitem" data-a="up">Move up</button>` : ""}
@@ -411,6 +430,7 @@ function pqMoreMenu(btn, tid) {
     const a = b.dataset.a;
     if (a === "edit") pqOpenEdit(t);
     else if (a === "dup") pqDo(() => api("POST", `/api/pq/tickets/${tid}/duplicate`));
+    else if (a === "dupplates") pqDupPlates(tid);
     else if (a === "copy") pqCopy(t.path_shown);
     else if (a === "copydir") pqCopy(pqFolderOf(t.path_shown));
     else if (a === "assign") pqDo(() => api("POST", `/api/pq/tickets/${tid}/assign`, { printer_id: b.dataset.pid }));
@@ -518,6 +538,8 @@ pqApplyTSize();
 $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
+  const pj = e.target.closest("[data-pq-proj]");
+  if (pj) { pq.hiProj = pq.hiProj === pj.dataset.pqProj ? null : pj.dataset.pqProj; pqRender(); return; }
   const cp = e.target.closest("[data-pq-copy]");
   if (cp) { const x = pqFind(Number(cp.dataset.pqCopy)); if (x?.path_shown) pqCopy(pqFolderOf(x.path_shown)); return; }
   const pf = e.target.closest("[data-pq-prfilter]");
@@ -774,6 +796,7 @@ function pqOpenEdit(t) {
       <label class="field"><span>Notes</span><textarea id="pqeNotes" rows="3" maxlength="2000">${esc(t.notes || "")}</textarea></label>
     </details>`;
   $("#pqEditError").textContent = "";
+  $("#pqEditDupPlates").hidden = !(t.file_kind === "3mf" && t.has_image);
   $("#pqEditRequeue").hidden = t.status === "queued";       // lined up or done: one click back to its category
   pqEditPic();
   $("#pqEditDlg").showModal();
@@ -846,6 +869,10 @@ $("#pqEditRequeue").addEventListener("click", async () => {
   await pqDo(() => t.status === "done" ? api("POST", `/api/pq/tickets/${t.id}/requeue`)
                                        : api("POST", `/api/pq/tickets/${t.id}/assign`, { printer_id: null }));
   $("#pqEditDlg").close();
+});
+$("#pqEditDupPlates").addEventListener("click", async () => {
+  $("#pqEditDlg").close();
+  await pqDupPlates(pq.edit.id);
 });
 $("#pqEditDup").addEventListener("click", async () => {
   await pqDo(() => api("POST", `/api/pq/tickets/${pq.edit.id}/duplicate`));
