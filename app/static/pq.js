@@ -131,7 +131,6 @@ function pqRender() {
 function pqRenderBoard(b) {
   pqSyncPane();
   $("#pq").style.setProperty("--ncat", String(Math.max(1, b.categories.length)));
-  $("#pqDoneBtn").textContent = b.done.length ? `Done (${b.done.length})` : "Done";
   $("#pqCols").innerHTML = b.categories.map((c) => {
     const shown = pqView(c);
     return `<section class="pq-col${c.color ? " has-cat" : ""}" data-cid="${c.id}"${c.color ? ` style="--cat:${esc(c.color)}"` : ""}>
@@ -283,7 +282,7 @@ function pqPop(anchor, html, onClick) {
 }
 function pqPopClose() { $("#pqPop")?.remove(); }
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter]")) pqPopClose();
+  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter], #pqMenuBtn")) pqPopClose();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") pqPopClose(); });
 
@@ -923,7 +922,17 @@ $("#pqInboxBody").addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------- done + archive
-$("#pqDoneBtn").addEventListener("click", () => { pq.archive = null; pqRenderDone(); $("#pqDoneDlg").showModal(); });
+function pqOpenDone() { pq.archive = null; pqRenderDone(); $("#pqDoneDlg").showModal(); }
+$("#pqMenuBtn").addEventListener("click", (e) => {
+  pqPop(e.currentTarget, `
+    <button type="button" role="menuitem" data-a="done">Done &amp; archive</button>
+    <button type="button" role="menuitem" data-a="settings">Queue settings</button>`, (ev) => {
+    const b = ev.target.closest("[data-a]");
+    if (!b) return;
+    pqPopClose();
+    if (b.dataset.a === "done") pqOpenDone(); else pqOpenSettings();
+  });
+});
 function pqDoneRow(t) {
   const prn = pq.board.printers.find((p) => p.printer_id === t.done_printer)?.name
     || pq.board.not_added.find((p) => p.id === t.done_printer)?.name || "";
@@ -967,7 +976,6 @@ function pqOpenSettings() {
   $("#pqSettingsDlg").showModal();
 }
 $("#pqSettingsMenu").addEventListener("click", async () => { if (!pq.board) await pqLoad(); pqOpenSettings(); });
-$("#pqSettingsBtn").addEventListener("click", pqOpenSettings);
 
 function pqRenderSettings() {
   const d = pq.settingsDraft, b = pq.board;
