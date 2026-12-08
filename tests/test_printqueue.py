@@ -433,3 +433,26 @@ def test_unsliced_project_lists_every_plate(tmp_path):
         z.writestr("Auxiliaries/Model Pictures/cover.png", b"COVER")
     assert plates_of(p) == [1, 2, 3]                   # Bambu Studio saves a picture for plate 1 only
     assert plate_image(p, 1) == b"P1" and plate_image(p, 2) == b"COVER" and plate_image(p, None) == b"COVER"
+
+
+def test_customers_across_time(env):
+    c = cats(env)
+    mk = lambda **kw: env.post("/api/pq/tickets", json={"category_id": c["Customer"]["id"], **kw}).json()[0]
+    a = mk(name="Ribbit", customer="Kate", order_no="1")
+    mk(name="Sonic", customer="kate", order_no="2")
+    mk(name="Owl", customer="Bob")
+    env.post(f"/api/pq/tickets/{a['id']}/done")
+    out = env.get("/api/pq/customers").json()
+    names = {x["name"]: x for x in out["customers"]}
+    assert set(names) == {"Kate", "Bob"}                                   # same name, any case = one customer
+    assert names["Kate"]["orders"] == 2 and names["Kate"]["prints_done"] == 1 and names["Kate"]["open"] == 1
+    assert env.get("/api/pq/board").json()["customer_names"] == ["Bob", "Kate"]
+    kid = names["Kate"]["id"]
+    k = env.patch(f"/api/pq/customers/{kid}", json={"source": "FB Marketplace", "email": "k@example.com",
+                                                    "notes": "Lightboxes", "name": "Kate M"}).json()
+    assert k["source"] == "FB Marketplace" and len(k["tickets"]) == 2 and all(t["customer"] == "Kate M" for t in k["tickets"])
+    env.patch(f"/api/pq/customers/{names['Bob']['id']}", json={"source": "FB Marketplace"})
+    src = env.get("/api/pq/customers").json()["sources"][0]
+    assert src == {"source": "FB Marketplace", "customers": 2, "repeat": 1, "orders": 3, "prints_done": 1}
+    assert env.patch(f"/api/pq/customers/{kid}", json={"name": "bob"}).status_code == 400   # clash
+    assert env.post("/api/pq/customers", json={"name": "Sue", "source": "Etsy"}).json()["source"] == "Etsy"

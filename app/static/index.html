@@ -52,7 +52,7 @@
       <button type="button" class="btn tool-btn pq-new" id="pqNewBtn">+ New</button>
       <button type="button" class="btn ghost tool-btn" id="pqInboxBtn">Inbox</button>
       <button type="button" class="btn ghost tool-btn pq-tagbtn" id="pqTagBtn" aria-haspopup="true" hidden>Tags</button>
-      <datalist id="pqTagList"></datalist>
+      <datalist id="pqTagList"></datalist><datalist id="pqCustList"></datalist><datalist id="pqSrcList"></datalist>
       <button type="button" class="btn ghost tool-btn" id="pqMenuBtn" aria-haspopup="menu" aria-label="More: done list and queue settings" title="Done list, queue settings">⋯</button>
       <label class="pq-bsize pq-tsize" title="Picture size on the cards"><span aria-hidden="true">▫</span>
         <input type="range" id="pqTicketSize" min="40" max="200" step="8" value="96" aria-label="Picture size on the cards">
@@ -375,7 +375,7 @@
       <details id="pqNewMore"><summary>Due date, customer, notes</summary>
         <div class="pq-row">
           <label><span>Due</span><input type="date" id="pqNewDue"></label>
-          <label><span>Customer</span><input id="pqNewCustomer" maxlength="80"></label>
+          <label><span>Customer</span><input id="pqNewCustomer" maxlength="80" list="pqCustList" autocomplete="off"></label>
           <label><span>Order #</span><input id="pqNewOrder" maxlength="40"></label>
         </div>
         <label class="field"><span>Notes</span><textarea id="pqNewNotes" rows="3" maxlength="2000"></textarea></label>
@@ -395,7 +395,9 @@
     <div class="modal-body" id="pqEditBody"></div>
     <div class="modal-body"><p class="form-error" id="pqEditError" role="alert"></p></div>
     <div class="modal-foot">
-      <button type="button" class="btn ghost" id="pqEditRequeue" hidden>Back to queue</button>
+      <button type="button" class="btn ghost" id="pqEditDup">Duplicate</button>
+      <button type="button" class="btn ghost" id="pqEditRequeue" hidden>Back to the queue</button>
+      <span class="pq-foot-gap"></span>
       <button type="button" class="btn ghost" data-close>Cancel</button>
       <button type="submit" class="btn primary">Save</button>
     </div>
@@ -416,6 +418,11 @@
     <button type="button" class="btn ghost" data-close>Cancel</button>
     <button type="button" class="btn" id="pqBrowseDir">Use this folder</button>
   </div>
+</dialog>
+<dialog class="modal pq-modal pq-cust-dlg" id="pqCustDlg" aria-labelledby="pqCustTitle">
+  <div class="modal-head"><h2 id="pqCustTitle">Customers</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body" id="pqCustBody"></div>
 </dialog>
 <dialog class="modal pq-modal" id="pqInboxDlg" aria-labelledby="pqInboxTitle">
   <div class="modal-head"><h2 id="pqInboxTitle">Inbox</h2>
