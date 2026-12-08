@@ -215,3 +215,15 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-bsize[hidden] { display: none; }
 .pq-bsize input { width: 120px; accent-color: var(--ink); }
 @media (max-width: 560px) { .pq-tsize { display: none; } }
+
+/* lined-up ticket from a colored category (e.g. Customer): bar on the left */
+.pq-ticket.has-cat { border-left: 6px solid var(--cat); padding-left: 8px; }
+.pq-catcolor { font-size: 13px; }
+.pq-catcolor input[type=color] { width: 34px; height: 28px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); }
+.pq-catcolor input[type=color]:disabled { opacity: .35; }
+/* a colored category: its header in that color (same color as the bar on its cards on printers) */
+.pq-col.has-cat { border-top: 4px solid var(--cat); }
+.pq-col.has-cat .pq-col-head { background: color-mix(in srgb, var(--cat) 18%, transparent); margin: -10px -10px 8px; padding: 8px 10px;
+  border-radius: calc(var(--radius) - 4px) calc(var(--radius) - 4px) 0 0; }
+.pq-col.has-cat .pq-col-head h3 { color: color-mix(in srgb, var(--cat) 65%, var(--ink)); }
+.pq-col-head h3 { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.2; }

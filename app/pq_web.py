@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
 from . import config
-from .printqueue import PQError, PrintQueue, cached_plate_image, first_3mf, plate_image
+from .printqueue import PQError, PrintQueue, cached_plate_image, first_3mf, image_type, plate_image
 
 
 def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
@@ -148,7 +148,7 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
         data = plate_image(*src) if src else None
         if not data:
             raise HTTPException(404, "no picture")
-        return Response(data, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+        return Response(data, media_type=image_type(data), headers={"Cache-Control": "private, max-age=300"})
 
     # ---- files
     @app.get("/api/pq/browse")
@@ -172,7 +172,7 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
             raise HTTPException(404, "no picture")
         # Browse asks with the file's version (?v=): that exact picture never changes, so the browser keeps it.
         cache = "private, max-age=604800, immutable" if v else "private, max-age=300"
-        return Response(data, media_type="image/png", headers={"Cache-Control": cache})
+        return Response(data, media_type=image_type(data), headers={"Cache-Control": cache})
 
     # ---- inbox / done / archive
     @app.get("/api/pq/inbox")

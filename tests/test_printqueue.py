@@ -320,3 +320,48 @@ def test_edit_changes_path_and_plate_like_new(env, monkeypatch):
     idea = env.patch(f"/api/pq/tickets/{t['id']}", json={"source": {"pasted": ""}}).json()
     assert idea["file_kind"] == "none" and idea["path_shown"] is None and not idea["has_image"]
     assert idea["match_key"] == "name:" + norm_name("Idea")
+
+
+def test_project_picture_like_windows(env, monkeypatch, tmp_path):
+    """No plate (Browse icons, 'All' plates, folders): the project's own picture - the package thumbnail in
+    _rels/.rels (what Windows shows; on MakerWorld downloads the project photo), else Bambu's cover thumbnail,
+    else the first Model Picture, else plate 1."""
+    from app.printqueue import image_type, plate_image
+    JPG = b"\xff\xd8\xff\xe0fakejpeg"
+    rels = ('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Target="/3D/3dmodel.model" Id="r1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
+            '<Relationship Target="/Auxiliaries/.thumbnails/thumbnail_3mf.png" Id="r2" '
+            'Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"/>'
+            '<Relationship Target="/Auxiliaries/.thumbnails/thumbnail_middle.png" Id="r4" '
+            'Type="http://schemas.bambulab.com/package/2021/cover-thumbnail-middle"/></Relationships>')
+    a = tmp_path / "mw.3mf"
+    with zipfile.ZipFile(a, "w") as z:
+        z.writestr("_rels/.rels", rels)
+        z.writestr("Auxiliaries/.thumbnails/thumbnail_3mf.png", PNG + b"photo")
+        z.writestr("Auxiliaries/.thumbnails/thumbnail_middle.png", PNG + b"middle")
+        z.writestr("Metadata/plate_1.png", PNG + b"1")
+        z.writestr("Metadata/plate_2.png", PNG + b"2")
+    assert plate_image(a, None) == PNG + b"photo" and plate_image(a, 2) == PNG + b"2"
+    b = tmp_path / "pics.3mf"
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("Auxiliaries/Model Pictures/b.jpg", JPG)
+        z.writestr("Metadata/plate_1.png", PNG + b"1")
+    assert plate_image(b, None) == JPG and image_type(JPG) == "image/jpeg"
+    # served with the right type, through Browse
+    import shutil
+    shutil.copy(b, env.models / "pics.3mf")
+    monkeypatch.setenv("PQ_PATHS", f"Y:\\={env.models}")
+    loc = env.get("/api/pq/browse").json()["entries"][0]["loc"]
+    r = env.get("/api/pq/image", params={"loc": loc, "path": "pics.3mf"})
+    assert r.content == JPG and r.headers["content-type"] == "image/jpeg"
+
+
+def test_category_colors(env):
+    c = cats(env)
+    assert c["Customer"]["color"] == "#22C55E" and c["Next"]["color"] is None
+    items = [{"id": x["id"], "name": x["name"], "priority": x["priority"], "color": "#ff0000" if x["name"] == "Next" else x["color"]}
+             for x in env.get("/api/pq/board").json()["categories"]]
+    items[2]["color"] = "nope"
+    assert env.put("/api/pq/categories", json={"categories": items}).status_code == 200
+    c = cats(env)
+    assert c["Next"]["color"] == "#FF0000" and c["Resupply"]["color"] is None and c["Customer"]["color"] == "#22C55E"

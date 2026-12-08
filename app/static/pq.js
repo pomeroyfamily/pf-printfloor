@@ -83,7 +83,10 @@ function pqFieldsHtml(t) {
 function pqTicketHtml(t, opts = {}) {
   const warn = (t.warnings || []).length
     ? `<div class="pq-warn" title="${esc(t.warnings.join(" · "))}">⚠ ${esc(t.warnings.join(" · "))}</div>` : "";
-  return `<article class="pq-ticket${opts.line ? " line" : ""}" draggable="true" data-tid="${t.id}">
+  // On a printer: a bar in the color of the category it came from (e.g. Customer), set in Queue settings
+  const cat = opts.line ? pq.board.categories.find((c) => c.id === t.category_id) : null;
+  const bar = cat?.color ? ` style="--cat:${esc(cat.color)}" title="From ${esc(cat.name)}"` : "";
+  return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}"${bar} draggable="true" data-tid="${t.id}">
     ${opts.n != null ? `<span class="pq-n">${opts.n}</span>` : ""}
     ${pqImg(t)}
     <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqFieldsHtml(t)}${warn}</div>
@@ -128,7 +131,7 @@ function pqRenderBoard(b) {
   $("#pqDoneBtn").textContent = b.done.length ? `Done (${b.done.length})` : "Done";
   $("#pqCols").innerHTML = b.categories.map((c) => {
     const shown = pqView(c);
-    return `<section class="pq-col" data-cid="${c.id}">
+    return `<section class="pq-col${c.color ? " has-cat" : ""}" data-cid="${c.id}"${c.color ? ` style="--cat:${esc(c.color)}"` : ""}>
       <header class="pq-col-head">
         <h3>${esc(c.name)}</h3><span class="pq-prio" title="Priority">P${c.priority}</span>
         <span class="pq-count">${c.tickets.length}</span>
@@ -864,7 +867,7 @@ function pqOpenSettings() {
   const s = pq.board.settings;
   pq.settingsDraft = {
     dirty: false, enabled: s.enabled, done_days: s.done_days, card_defaults: [...s.card_defaults],
-    cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, n: c.tickets.length })),
+    cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, color: c.color || "", n: c.tickets.length })),
     moves: {}, locations: s.saved_locations.map((l) => ({ ...l })),
   };
   pqRenderSettings();
@@ -885,6 +888,8 @@ function pqRenderSettings() {
     <div class="pq-set-list">${d.cats.map((c, i) => `<div class="pq-set-row" data-i="${i}">
       <input data-k="name" maxlength="40" value="${esc(c.name)}" aria-label="Name">
       <input data-k="priority" type="number" min="1" max="999" value="${c.priority}" aria-label="Priority" class="pq-num">
+      <label class="pq-cb pq-catcolor" title="Bar on its cards when lined up on a printer"><input type="checkbox" data-k="hascolor" ${c.color ? "checked" : ""}> Color
+        <input type="color" data-k="color" value="${esc((c.color || "#22c55e").toLowerCase())}" ${c.color ? "" : "disabled"} aria-label="Color for ${esc(c.name)}"></label>
       <button type="button" class="icon-btn mini" data-mv="-1" ${i ? "" : "disabled"} aria-label="Move left">▲</button>
       <button type="button" class="icon-btn mini" data-mv="1" ${i < d.cats.length - 1 ? "" : "disabled"} aria-label="Move right">▼</button>
       <button type="button" class="icon-btn mini" data-rm aria-label="Remove">✕</button></div>`).join("")}</div>
@@ -928,7 +933,11 @@ $("#pqSettingsBody").addEventListener("input", (e) => {
   const d = pq.settingsDraft;
   d.dirty = true;
   const cat = e.target.closest("[data-i]"), loc = e.target.closest("[data-li]");
-  if (cat && e.target.dataset.k) d.cats[cat.dataset.i][e.target.dataset.k] = e.target.value;
+  if (cat && e.target.dataset.k === "hascolor") {
+    const c = d.cats[cat.dataset.i], pick = cat.querySelector('[data-k="color"]');
+    c.color = e.target.checked ? pick.value.toUpperCase() : ""; pick.disabled = !e.target.checked;
+  } else if (cat && e.target.dataset.k === "color") d.cats[cat.dataset.i].color = e.target.value.toUpperCase();
+  else if (cat && e.target.dataset.k) d.cats[cat.dataset.i][e.target.dataset.k] = e.target.value;
   if (loc && e.target.dataset.k) d.locations[loc.dataset.li][e.target.dataset.k] = e.target.value;
   if (e.target.dataset.move) d.moves[e.target.dataset.move] = e.target.value;
   if (e.target.id === "pqsEnabled") d.enabled = e.target.checked;
@@ -975,7 +984,7 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
   const d = pq.settingsDraft;
   $("#pqSettingsError").textContent = "";
   try {
-    const cats = d.cats.map((c, i) => ({ id: c.id, name: c.name, priority: Number(c.priority) || 1, ref: c.id ? null : "new" + i }));
+    const cats = d.cats.map((c, i) => ({ id: c.id, name: c.name, priority: Number(c.priority) || 1, color: c.color || "", ref: c.id ? null : "new" + i }));
     const moves = {};
     for (const c of pq.board.categories) {
       if (!d.cats.some((x) => x.id === c.id)) moves[c.id] = d.moves[c.id] || cats[0].id || cats[0].ref;

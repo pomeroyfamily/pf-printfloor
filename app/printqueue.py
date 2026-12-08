@@ -21,6 +21,7 @@ import re
 import sqlite3
 import threading
 import uuid
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -97,6 +98,7 @@ CREATE TABLE IF NOT EXISTS pq_inbox (
 """
 SETTINGS_KEY = "print_queue"
 DEFAULT_CATEGORIES = [("Next", 1), ("Customer", 2), ("Resupply", 3), ("Filler", 4)]
+DEFAULT_COLORS = {"Customer": "#22C55E"}    # tickets lined up on a printer show their category's color as a bar
 SIZES = ["Mini", "Standard", "Large", "XL"]
 CARD_FIELDS = ["due", "customer", "colors", "multi", "size", "notes", "path"]
 SORTS = ("manual", "az", "za")
@@ -153,15 +155,40 @@ def plates_of(path: Path) -> list[int]:
     return nums
 
 
+_REL_THUMB = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"
+_REL_COVER = ("http://schemas.bambulab.com/package/2021/cover-thumbnail-middle",
+              "http://schemas.bambulab.com/package/2021/cover-thumbnail-small")
+_IMG_EXT = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def _project_image_name(z: zipfile.ZipFile, names: set[str]) -> Optional[str]:
+    """The project's own picture, in the order Windows Explorer / Bambu Studio show it:
+    the package thumbnail in _rels/.rels (MakerWorld: the project photo), Bambu's cover thumbnail,
+    the first picture in Auxiliaries/Model Pictures, then Metadata/thumbnail.png."""
+    if "_rels/.rels" in names:
+        try:
+            root = ET.fromstring(z.read("_rels/.rels"))
+            rels = {r.get("Type"): (r.get("Target") or "").lstrip("/") for r in root}
+        except (ET.ParseError, KeyError, zipfile.BadZipFile):
+            rels = {}
+        for t in (_REL_THUMB, *_REL_COVER):
+            if rels.get(t) in names and rels[t].lower().endswith(_IMG_EXT):
+                return rels[t]
+    pics = sorted(n for n in names if n.startswith("Auxiliaries/Model Pictures/") and n.lower().endswith(_IMG_EXT))
+    if pics:
+        return pics[0]
+    return "Metadata/thumbnail.png" if "Metadata/thumbnail.png" in names else None
+
+
 def plate_image(path: Path, plate: Optional[int]) -> Optional[bytes]:
+    """A plate's picture (Metadata/plate_N.png), or with no plate the project's own picture (falling back to
+    plate 1). PNG, JPEG or WebP."""
     try:
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
-            want = [f"Metadata/plate_{plate or 1}.png"]
-            if not plate or plate == 1:
-                want.append("Metadata/thumbnail.png")
+            want = [f"Metadata/plate_{plate}.png"] if plate else [_project_image_name(z, names), "Metadata/plate_1.png"]
             for n in want:
-                if n in names:
+                if n and n in names:
                     info = z.getinfo(n)
                     if info.file_size > MAX_IMAGE_BYTES:
                         return None
@@ -169,6 +196,14 @@ def plate_image(path: Path, plate: Optional[int]) -> Optional[bytes]:
     except (zipfile.BadZipFile, OSError, KeyError):
         return None
     return None
+
+
+def image_type(data: bytes) -> str:
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/png"
 
 
 def file_version(path: Path) -> Optional[str]:
@@ -186,7 +221,7 @@ def cached_plate_image(path: Path, plate: Optional[int], cache_dir: Path) -> Opt
     v = file_version(path)
     if v is None:
         return None
-    key = hashlib.sha1(f"{path}|{plate or ''}|{v}".encode()).hexdigest()
+    key = hashlib.sha1(f"v2|{path}|{plate or ''}|{v}".encode()).hexdigest()   # v2: no plate = project picture
     f = cache_dir / f"{key}.png"
     try:
         data = f.read_bytes()
@@ -285,10 +320,15 @@ class PrintQueue:
         self._get_setting, self._set_setting = get_setting, set_setting
         with self.lock:
             self.db.executescript(SCHEMA)
+            cols = {r[1] for r in self.db.execute("PRAGMA table_info(pq_categories)")}
+            if "color" not in cols:                       # 0.7.2: category color (bar on lined-up tickets)
+                self.db.execute("ALTER TABLE pq_categories ADD COLUMN color TEXT")
+                for name, col in DEFAULT_COLORS.items():
+                    self.db.execute("UPDATE pq_categories SET color = ? WHERE name = ?", (col, name))
             if not self.db.execute("SELECT 1 FROM pq_categories LIMIT 1").fetchone():
                 for i, (name, prio) in enumerate(DEFAULT_CATEGORIES):
-                    self.db.execute("INSERT INTO pq_categories (id, name, priority, position) VALUES (?, ?, ?, ?)",
-                                    (uuid.uuid4().hex[:10], name, prio, i))
+                    self.db.execute("INSERT INTO pq_categories (id, name, priority, position, color) VALUES (?, ?, ?, ?, ?)",
+                                    (uuid.uuid4().hex[:10], name, prio, i, DEFAULT_COLORS.get(name)))
             self.db.commit()
 
     # ------------------------------------------------------------------ settings
@@ -483,10 +523,10 @@ class PrintQueue:
     # ------------------------------------------------------------------ categories
     def categories(self) -> list[dict]:
         with self.lock:
-            rows = self.db.execute("SELECT id, name, priority, position, sort, filter FROM pq_categories "
+            rows = self.db.execute("SELECT id, name, priority, position, sort, filter, color FROM pq_categories "
                                    "ORDER BY position").fetchall()
         return [{"id": r[0], "name": r[1], "priority": r[2], "position": r[3], "sort": r[4],
-                 "filter": json.loads(r[5] or "{}")} for r in rows]
+                 "filter": json.loads(r[5] or "{}"), "color": r[6] or None} for r in rows]
 
     def set_categories(self, items: list[dict], moves: Optional[dict[str, str]] = None) -> list[dict]:
         """Whole list in board order. Removed categories' tickets go where `moves` says (else the first)."""
@@ -500,15 +540,17 @@ class PrintQueue:
                 raise PQError("each category needs a name")
             cid = it.get("id") if it.get("id") in old else uuid.uuid4().hex[:10]
             keep.add(cid)
-            new_rows.append((cid, name, max(1, min(int(it.get("priority") or 1), 999)), i, it.get("ref")))
+            col = (it.get("color") or "").strip()
+            col = col.upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else None
+            new_rows.append((cid, name, max(1, min(int(it.get("priority") or 1), 999)), i, it.get("ref"), col))
         gone = old - keep
         moves = moves or {}
         ref_ids = {r[4]: r[0] for r in new_rows if r[4]}
         with self.lock:
-            for cid, name, prio, pos, _ref in new_rows:
-                self.db.execute("INSERT INTO pq_categories (id, name, priority, position) VALUES (?, ?, ?, ?) "
+            for cid, name, prio, pos, _ref, col in new_rows:
+                self.db.execute("INSERT INTO pq_categories (id, name, priority, position, color) VALUES (?, ?, ?, ?, ?) "
                                 "ON CONFLICT(id) DO UPDATE SET name = excluded.name, priority = excluded.priority, "
-                                "position = excluded.position", (cid, name, prio, pos))
+                                "position = excluded.position, color = excluded.color", (cid, name, prio, pos, col))
             for cid in gone:
                 to = moves.get(cid)
                 to = ref_ids.get(to, to)
