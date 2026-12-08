@@ -1208,3 +1208,38 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
 $("#pqSettingsDlg").addEventListener("close", () => { pq.settingsDraft = null; });
 
 pqLoad();
+
+// Splitter between categories and printers: width of the categories side in % of the board, per browser
+{
+  const board = document.querySelector(".pq-board"), split = $("#pqSplit");
+  const get = () => { try { return Number(localStorage.getItem("pqSplit")) || null; } catch (_) { return null; } };
+  const apply = (pct) => {
+    if (pct) board.style.setProperty("--pqsplit", `minmax(0, ${pct}%)`); else board.style.removeProperty("--pqsplit");
+    split.setAttribute("aria-valuenow", String(Math.round(pct || 40)));
+  };
+  const set = (pct) => {
+    pct = pct == null ? null : Math.max(15, Math.min(85, pct));
+    try { pct ? localStorage.setItem("pqSplit", String(pct)) : localStorage.removeItem("pqSplit"); } catch (_) { /* private mode */ }
+    apply(pct);
+  };
+  const now = () => { const r = board.getBoundingClientRect(); return ($("#pqCols").getBoundingClientRect().width / r.width) * 100; };
+  apply(get());
+  split.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    split.setPointerCapture(e.pointerId);
+    split.classList.add("drag"); document.body.classList.add("pq-resizing");
+    const r = board.getBoundingClientRect();
+    const move = (ev) => set(((ev.clientX - r.left - 8) / r.width) * 100);
+    const up = () => {
+      split.classList.remove("drag"); document.body.classList.remove("pq-resizing");
+      split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up);
+    };
+    split.addEventListener("pointermove", move); split.addEventListener("pointerup", up); split.addEventListener("pointercancel", up);
+  });
+  split.addEventListener("dblclick", () => set(null));
+  split.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); set((get() || now()) + (e.key === "ArrowLeft" ? -2 : 2)); }
+    else if (e.key === "Home" || e.key === "Escape") set(null);
+  });
+}

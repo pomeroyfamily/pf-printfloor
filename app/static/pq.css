@@ -9,10 +9,16 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 .pq { display: grid; gap: 12px; }
 /* Categories share ~40% of the width, printers ~60% as a grid of cards (layout C, 2026-12-07). Categories get
    at least ~200px each (up to 60% of the width) so none is cut off; past that they scroll sideways. */
-.pq-board { display: grid; gap: 16px; align-items: start;
-  grid-template-columns: minmax(min(calc(var(--ncat, 3) * max(212px, calc(var(--tsize, 96px) + 56px)) - 12px), 60%), 2fr) minmax(0, 3fr); }
-.pq-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max(200px, calc(var(--tsize, 96px) + 44px)), 1fr); gap: 12px; overflow-x: auto;
-  padding-bottom: 6px; align-items: start; }
+.pq-board { display: grid; gap: 0; align-items: stretch;
+  grid-template-columns: var(--pqsplit, minmax(min(calc(var(--ncat, 3) * max(212px, calc(var(--tsize, 96px) + 56px)) - 12px), 60%), 2fr)) 16px minmax(0, 3fr); }
+/* Categories sit side by side and wrap onto more rows when their side gets narrow (splitter or window) */
+.pq-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(200px, calc(var(--tsize, 96px) + 44px)), 1fr)); gap: 12px;
+  padding-bottom: 6px; align-items: start; align-content: start; min-width: 0; }
+/* The bar between categories and printers: drag (or arrow keys) to resize, double-click to reset */
+.pq-split { cursor: col-resize; position: relative; touch-action: none; outline: none; }
+.pq-split::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 4px; border-radius: 2px; background: var(--line); transition: background .15s; }
+.pq-split:hover::before, .pq-split:focus-visible::before, .pq-split.drag::before { background: var(--printing); }
+body.pq-resizing { cursor: col-resize; user-select: none; }
 .pq-pane-seg { display: none; }
 .pq-col, .pq-printer { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-width: 0; }
 .pq-col-head .pq-addcat { width: 26px; height: 26px; min-height: 0; font-size: 18px; line-height: 1; }
@@ -149,7 +155,8 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
   .pq-pane-seg { display: flex; }
   .pq-pane-seg button { flex: 1; }
   .pq-board { grid-template-columns: 1fr; }
-  .pq-cols { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+  .pq-split { display: none; }
+  .pq-cols { grid-template-columns: minmax(0, 1fr); overflow: visible; }
   .pq-printers { grid-template-columns: 1fr; }
   body:not([data-pqpane="printers"]) .pq-prwrap { display: none; }
   body[data-pqpane="printers"] .pq-cols { display: none; }
