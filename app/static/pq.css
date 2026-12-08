@@ -1,7 +1,7 @@
 /* Print Queue tab (feature/print-queue). Uses app.css variables. */
 /* Queue / Cameras / PrintFloor switch; card-size buttons keep their place (hidden) outside PrintFloor */
 body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden; }
-.mode-seg #pqBtn { display: inline-flex; align-items: center; gap: 6px; }
+.mode-seg #pqBtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .pq-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--fail); color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
 .pq-bar .pq-new { background: var(--ink); color: var(--surface); border-color: var(--ink); }
