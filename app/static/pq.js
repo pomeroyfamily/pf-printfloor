@@ -167,8 +167,13 @@ function pqRenderPrinter(p) {
   const now = PQ_ACTIVE.has(p.state) && p.job
     ? `<div class="pq-now"><span>${esc(p.job)}</span>${p.progress != null ? `<b>${Math.round(p.progress)}%</b>` : ""}</div>` : "";
   const idle = p.connection === "online" && !PQ_ACTIVE.has(p.state);
+  // What kind of printer at a glance: toolheads (single / multi) and size, color-coded
+  const th = Number(p.toolheads) || 0;
+  const tags = `<div class="pq-tags">${th ? `<span class="pq-tag ${th > 1 ? "th-multi" : "th-single"}" title="Toolheads">${th > 1 ? `${th} heads` : "1 head"}</span>` : ""}${
+    p.size ? `<span class="pq-tag sz-${esc(String(p.size).toLowerCase())}" title="Size">${esc(p.size)}</span>` : ""}${
+    p.slots ? `<span class="pq-tag colors" title="Color slots">${p.slots} color${p.slots === 1 ? "" : "s"}</span>` : ""}</div>`;
   el.innerHTML = `<header class="pq-pr-head"><i class="pq-dot ${cls}" aria-hidden="true"></i>
-      <h3>${esc(p.name)}</h3><span class="muted">${esc(label)}</span></header>
+      <h3>${esc(p.name)}</h3><span class="muted">${esc(label)}</span></header>${tags}
     ${now}
     <div class="pq-list pq-lineup" data-drop="line" data-pid="${esc(p.printer_id)}">
       ${p.lineup.map((t, i) => pqTicketHtml(t, { line: true, n: i + 1 })).join("")
