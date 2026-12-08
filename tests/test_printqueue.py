@@ -408,3 +408,28 @@ def test_failed_prints_due_sort_customer_group_and_next_up(env):
     assert nxt["ticket_id"] == a2["id"] and "Ann" in nxt["why"]
     env.post(f"/api/pq/tickets/{a2['id']}/assign", json={"printer_id": p["id"]})
     assert env.get("/api/pq/board").json()["printers"][0]["next"] is None          # something lined up already
+
+
+def test_tags(env):
+    c = cats(env)
+    a = env.post("/api/pq/tickets", json={"name": "Owl", "category_id": c["Next"]["id"],
+                                          "tags": "Holiday,  market , holiday, " + "x" * 40}).json()[0]
+    assert a["tags"] == ["Holiday", "market", "x" * 30]
+    b = env.post("/api/pq/tickets", json={"name": "Bat", "category_id": c["Next"]["id"], "tags": ["Etsy"]}).json()[0]
+    assert env.get("/api/pq/board").json()["tags"] == ["Etsy", "Holiday", "market", "x" * 30]
+    assert env.patch(f"/api/pq/tickets/{a['id']}", json={"tags": ["market"]}).json()["tags"] == ["market"]
+    assert env.post(f"/api/pq/tickets/{b['id']}/duplicate").json()["tags"] == ["Etsy"]
+    assert env.get("/api/pq/board").json()["tags"] == ["Etsy", "market"]
+
+
+def test_unsliced_project_lists_every_plate(tmp_path):
+    from pathlib import Path
+    from app.printqueue import plate_image, plates_of
+    p = Path(tmp_path) / "ribbit.3mf"
+    cfg = "<config>" + "".join(f'<plate><metadata key="plater_id" value="{n}"/></plate>' for n in (1, 2, 3)) + "</config>"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("Metadata/model_settings.config", cfg)
+        z.writestr("Metadata/plate_1.png", b"P1")
+        z.writestr("Auxiliaries/Model Pictures/cover.png", b"COVER")
+    assert plates_of(p) == [1, 2, 3]                   # Bambu Studio saves a picture for plate 1 only
+    assert plate_image(p, 1) == b"P1" and plate_image(p, 2) == b"COVER" and plate_image(p, None) == b"COVER"

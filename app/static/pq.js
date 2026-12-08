@@ -76,7 +76,6 @@ function pqFieldsHtml(t) {
     if (f === "due" && t.due) out.push(`Due ${esc(t.due)}`);
     else if (f === "customer" && (t.customer || t.order_no)) out.push(esc([t.customer, t.order_no && `#${t.order_no}`].filter(Boolean).join(" ")));
     else if (f === "colors" && t.colors != null) out.push(`${t.colors} color${t.colors === 1 ? "" : "s"}`);
-    else if (f === "multi" && t.multi) out.push("Multi preferred");
     else if (f === "size" && t.min_size) out.push(`${esc(t.min_size)}+`);
     else if (f === "notes" && t.notes) out.push(esc(t.notes.slice(0, 80)));
     else if (f === "path" && t.path_shown) out.push(`<span class="pq-path">${esc(t.path_shown)}</span>`);
@@ -99,6 +98,9 @@ function pqPrinterName(pid) {
 }
 function pqBadges(t) {
   const out = [], due = pqDueState(t.due);
+  // multi-toolhead preferred: always shown, same purple as the "N heads" tag on printers
+  for (const g of t.tags || []) out.push(`<span class="pq-badge tag">${esc(g)}</span>`);
+  if (t.multi) out.push(`<span class="pq-badge multi" title="Multi-toolhead preferred">Multi-head</span>`);
   if (due) out.push(`<span class="pq-badge due-${due[0]}" title="Due ${esc(t.due)}">${esc(due[1])}</span>`);
   if (t.fail_at) {
     const at = new Date(t.fail_at), today = new Date().toDateString() === at.toDateString();
@@ -115,7 +117,7 @@ function pqTicketHtml(t, opts = {}) {
   // On a printer: a bar in the color of the category it came from (e.g. Customer), set in Queue settings
   const cat = opts.line ? pq.board.categories.find((c) => c.id === t.category_id) : null;
   const bar = cat?.color ? ` style="--cat:${esc(cat.color)}" title="From ${esc(cat.name)}"` : "";
-  return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}"${bar} draggable="true" data-tid="${t.id}">
+  return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}${opts.line && !pqTagOk(t) ? " pq-dim" : ""}"${bar} draggable="true" data-tid="${t.id}">
     ${opts.n != null ? `<span class="pq-n">${opts.n}</span>` : ""}
     ${pqImg(t)}
     <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqBadges(t)}${pqFieldsHtml(t)}${warn}</div>
@@ -125,9 +127,24 @@ function pqTicketHtml(t, opts = {}) {
       stroke-width="2" stroke-linejoin="round" d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>` : ""}
   </article>`;
 }
+// Tag filter for the whole board (per browser): a ticket shows when it has any of the picked tags
+function pqTagPick() { try { return JSON.parse(localStorage.getItem("pqTagFilter") || "[]"); } catch (_) { return []; } }
+function pqTagSave(v) { try { localStorage.setItem("pqTagFilter", JSON.stringify(v)); } catch (_) { /* private mode */ } }
+function pqTagOk(t) {
+  const pick = pqTagPick().map((x) => x.toLowerCase());
+  return !pick.length || (t.tags || []).some((x) => pick.includes(x.toLowerCase()));
+}
+function pqRenderTagBtn() {
+  const pick = pqTagPick().filter((x) => (pq.board?.tags || []).some((y) => y.toLowerCase() === x.toLowerCase()));
+  const b = $("#pqTagBtn");
+  b.textContent = pick.length ? `Tags: ${pick.join(", ")}` : "Tags";
+  b.classList.toggle("on", !!pick.length);
+  b.hidden = !(pq.board?.tags || []).length && !pick.length;
+  $("#pqTagList").innerHTML = (pq.board?.tags || []).map((x) => `<option value="${esc(x)}">`).join("");
+}
 function pqView(c) {
   const f = c.filter || {};
-  let list = c.tickets.filter((t) => (!f.max_colors || t.colors == null || t.colors <= f.max_colors)
+  let list = c.tickets.filter((t) => pqTagOk(t) && (!f.max_colors || t.colors == null || t.colors <= f.max_colors)
     && (!f.multi || (f.multi === "multi" ? t.multi : !t.multi))
     && (!f.sizes?.length || !t.min_size || f.sizes.includes(t.min_size)));
   if (c.sort === "due") {
@@ -162,6 +179,7 @@ function pqRender() {
 }
 function pqRenderBoard(b) {
   pqSyncPane();
+  pqRenderTagBtn();
   $("#pq").style.setProperty("--ncat", String(Math.max(1, b.categories.length)));
   $("#pqCols").innerHTML = b.categories.map((c) => {
     const shown = pqView(c);
@@ -336,7 +354,7 @@ function pqPop(anchor, html, onClick) {
 }
 function pqPopClose() { $("#pqPop")?.remove(); }
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter], #pqMenuBtn")) pqPopClose();
+  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter], #pqMenuBtn, #pqTagBtn")) pqPopClose();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") pqPopClose(); });
 
@@ -613,7 +631,7 @@ function pqBlankRow(m = {}) {
 function pqOpenNew(catId) {
   pq.draft = { info: null, rows: [pqBlankRow()], nameTouched: false, seq: 0 };
   $("#pqNewCat").innerHTML = pqCatOptions(typeof catId === "string" ? catId : pq.board.categories[0]?.id);
-  ["pqNewName", "pqNewPath", "pqNewDue", "pqNewCustomer", "pqNewOrder", "pqNewNotes"].forEach((id) => { $("#" + id).value = ""; });
+  ["pqNewName", "pqNewPath", "pqNewDue", "pqNewCustomer", "pqNewOrder", "pqNewNotes", "pqNewTags"].forEach((id) => { $("#" + id).value = ""; });
   $("#pqNewError").textContent = "";
   $("#pqNewMore").open = false;
   pqRenderNew();
@@ -702,7 +720,7 @@ $("#pqNewForm").addEventListener("submit", async (e) => {
   const rows = d.rows.map((r) => ({ ...r, plate: multi && r.plate ? Number(r.plate) : null }));
   const body = { name: $("#pqNewName").value, category_id: $("#pqNewCat").value, rows,
                  due: $("#pqNewDue").value, customer: $("#pqNewCustomer").value, order_no: $("#pqNewOrder").value,
-                 notes: $("#pqNewNotes").value };
+                 notes: $("#pqNewNotes").value, tags: $("#pqNewTags").value };
   if (path) body.source = { pasted: path };
   try {
     const made = await api("POST", "/api/pq/tickets", body);
@@ -742,7 +760,10 @@ function pqOpenEdit(t) {
       <label><span>Plate</span><span id="pqePlateWrap">${pqPlateSelect(t.plate ? [t.plate] : [], t.plate, "pqePlate")}</span></label>
       <label class="pq-cb"><input type="checkbox" id="pqeMulti" ${t.multi ? "checked" : ""}> Multi-toolhead preferred</label>
     </div>
-    ${t.status === "queued" ? `<label class="field"><span>Category</span><select id="pqeCat">${pqCatOptions(t.category_id)}</select></label>` : ""}
+    <label class="field"><span>Category${t.status === "queued" ? "" : ` <span class="muted">(its color bar; back to the queue goes here)</span>`}</span>
+      <select id="pqeCat">${pqCatOptions(t.category_id)}</select></label>
+    <label class="field"><span>Tags</span><input id="pqeTags" maxlength="400" list="pqTagList" autocomplete="off"
+      value="${esc((t.tags || []).join(", "))}" placeholder="Comma between tags, e.g. Holiday, Etsy"></label>
     <details id="pqeMore" ${more ? "open" : ""}><summary>Due date, customer, notes</summary>
       <div class="pq-row">
         <label><span>Due</span><input type="date" id="pqeDue" value="${esc(t.due || "")}"></label>
@@ -803,13 +824,15 @@ $("#pqEditForm").addEventListener("submit", async (e) => {
   const t = pq.edit, sel = $("#pqePlate");
   const body = { name: $("#pqeName").value, colors: $("#pqeColors").value, min_size: $("#pqeSize").value,
                  multi: $("#pqeMulti").checked, due: $("#pqeDue").value, customer: $("#pqeCustomer").value,
-                 order_no: $("#pqeOrder").value, notes: $("#pqeNotes").value,
+                 order_no: $("#pqeOrder").value, notes: $("#pqeNotes").value, tags: $("#pqeTags").value,
                  source: { pasted: $("#pqePath").value.trim() },
                  plate: sel.disabled ? (pq.editPathChanged ? null : t.plate) : (sel.value || null) };
   try {
-    if ($("#pqeCat") && $("#pqeCat").value !== t.category_id) {
-      const c = pq.board.categories.find((x) => x.id === $("#pqeCat").value);
-      await api("PUT", `/api/pq/categories/${c.id}/order`, { ids: [...c.tickets.map((x) => x.id), t.id] });
+    if ($("#pqeCat").value !== t.category_id) {
+      if (t.status === "queued") {     // in the queue: moves to the end of that category
+        const c = pq.board.categories.find((x) => x.id === $("#pqeCat").value);
+        await api("PUT", `/api/pq/categories/${c.id}/order`, { ids: [...c.tickets.map((x) => x.id), t.id] });
+      } else body.category_id = $("#pqeCat").value;   // lined up / done: stays put, just changes category
     }
     await api("PATCH", `/api/pq/tickets/${t.id}`, body);
     $("#pqEditDlg").close();
@@ -993,6 +1016,18 @@ $("#pqInboxBody").addEventListener("click", async (e) => {
 
 // ---------------------------------------------------------------- done + archive
 function pqOpenDone() { pq.archive = null; pqRenderDone(); $("#pqDoneDlg").showModal(); }
+$("#pqTagBtn").addEventListener("click", (e) => {
+  const pick = pqTagPick().map((x) => x.toLowerCase());
+  pqPop(e.currentTarget, `<div class="pq-pop-sec">Show tickets tagged</div>
+    ${(pq.board.tags || []).map((g) => `<label class="pq-cb"><input type="checkbox" value="${esc(g)}" ${pick.includes(g.toLowerCase()) ? "checked" : ""}> ${esc(g)}</label>`).join("")}
+    <div class="pq-pop-foot"><button type="button" class="btn ghost" data-a="clear">Show all</button></div>`, (ev) => {
+    const el = $("#pqPop");
+    if (ev.target.closest("[data-a=clear]")) { pqTagSave([]); pqPopClose(); }
+    else if (ev.target.matches("input[type=checkbox]")) pqTagSave([...el.querySelectorAll("input:checked")].map((x) => x.value));
+    else return;
+    pqRender();
+  });
+});
 $("#pqMenuBtn").addEventListener("click", (e) => {
   pqPop(e.currentTarget, `
     <button type="button" role="menuitem" data-a="done">Done &amp; archive</button>
@@ -1173,3 +1208,38 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
 $("#pqSettingsDlg").addEventListener("close", () => { pq.settingsDraft = null; });
 
 pqLoad();
+
+// Splitter between categories and printers: width of the categories side in % of the board, per browser
+{
+  const board = document.querySelector(".pq-board"), split = $("#pqSplit");
+  const get = () => { try { return Number(localStorage.getItem("pqSplit")) || null; } catch (_) { return null; } };
+  const apply = (pct) => {
+    if (pct) board.style.setProperty("--pqsplit", `minmax(0, ${pct}%)`); else board.style.removeProperty("--pqsplit");
+    split.setAttribute("aria-valuenow", String(Math.round(pct || 40)));
+  };
+  const set = (pct) => {
+    pct = pct == null ? null : Math.max(15, Math.min(85, pct));
+    try { pct ? localStorage.setItem("pqSplit", String(pct)) : localStorage.removeItem("pqSplit"); } catch (_) { /* private mode */ }
+    apply(pct);
+  };
+  const now = () => { const r = board.getBoundingClientRect(); return ($("#pqCols").getBoundingClientRect().width / r.width) * 100; };
+  apply(get());
+  split.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    split.setPointerCapture(e.pointerId);
+    split.classList.add("drag"); document.body.classList.add("pq-resizing");
+    const r = board.getBoundingClientRect();
+    const move = (ev) => set(((ev.clientX - r.left - 8) / r.width) * 100);
+    const up = () => {
+      split.classList.remove("drag"); document.body.classList.remove("pq-resizing");
+      split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up);
+    };
+    split.addEventListener("pointermove", move); split.addEventListener("pointerup", up); split.addEventListener("pointercancel", up);
+  });
+  split.addEventListener("dblclick", () => set(null));
+  split.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); set((get() || now()) + (e.key === "ArrowLeft" ? -2 : 2)); }
+    else if (e.key === "Home" || e.key === "Escape") set(null);
+  });
+}

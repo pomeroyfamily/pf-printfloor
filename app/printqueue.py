@@ -143,13 +143,27 @@ class PQError(ValueError):
 
 # --------------------------------------------------------------------------- files
 def plates_of(path: Path) -> list[int]:
-    """Plate numbers that have a picture in a 3MF (Bambu Studio / Orca save Metadata/plate_N.png)."""
+    """Plate numbers in a 3MF: every plate listed in Metadata/model_settings.config (Bambu Studio / Orca list all
+    plates there, sliced or not) plus any with a picture (Metadata/plate_N.png). An unsliced project often has a
+    picture for plate 1 only."""
+    nums: set[int] = set()
     try:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
-    except (zipfile.BadZipFile, OSError):
+            if "Metadata/model_settings.config" in names and \
+                    z.getinfo("Metadata/model_settings.config").file_size <= 8 * 1024 * 1024:
+                try:
+                    root = ET.fromstring(z.read("Metadata/model_settings.config"))
+                    for plate in root.iter("plate"):
+                        for md in plate.findall("metadata"):
+                            if md.get("key") == "plater_id" and (md.get("value") or "").isdigit():
+                                nums.add(int(md.get("value")))
+                except ET.ParseError:
+                    pass
+    except (zipfile.BadZipFile, OSError, KeyError):
         return []
-    nums = sorted({int(m.group(1)) for n in names if (m := _PLATE_RE.match(n))})
+    nums |= {int(m.group(1)) for n in names if (m := _PLATE_RE.match(n))}
+    nums = sorted(n for n in nums if 0 < n < 1000)
     if not nums and "Metadata/thumbnail.png" in names:
         return [1]
     return nums
@@ -186,7 +200,10 @@ def plate_image(path: Path, plate: Optional[int]) -> Optional[bytes]:
     try:
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
-            want = [f"Metadata/plate_{plate}.png"] if plate else [_project_image_name(z, names), "Metadata/plate_1.png"]
+            # a plate with no picture of its own (unsliced project: often only plate 1 has one) gets the project's
+            want = ([f"Metadata/plate_{plate}.png"] if plate else []) + [_project_image_name(z, names)]
+            if not plate or f"Metadata/plate_{plate}.png" in names:
+                want.append("Metadata/plate_1.png")
             for n in want:
                 if n and n in names:
                     info = z.getinfo(n)
@@ -221,7 +238,7 @@ def cached_plate_image(path: Path, plate: Optional[int], cache_dir: Path) -> Opt
     v = file_version(path)
     if v is None:
         return None
-    key = hashlib.sha1(f"v2|{path}|{plate or ''}|{v}".encode()).hexdigest()   # v2: no plate = project picture
+    key = hashlib.sha1(f"v3|{path}|{plate or ''}|{v}".encode()).hexdigest()   # v3: plate w/o picture = project picture
     f = cache_dir / f"{key}.png"
     try:
         data = f.read_bytes()
@@ -283,6 +300,19 @@ def default_size(model: Optional[str]) -> str:
     return "Mini" if model and "mini" in model.lower() else "Standard"
 
 
+def clean_tags(raw) -> list[str]:
+    """Tags typed on a ticket: a list or "a, b" text; trimmed, max 30 characters, 12 tags, no repeats (any case)."""
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    out, seen = [], set()
+    for t in raw or []:
+        t = " ".join(str(t).split())[:30]
+        if t and t.casefold() not in seen:
+            seen.add(t.casefold())
+            out.append(t)
+    return out[:12]
+
+
 def warnings_for(t: dict, prn: dict) -> list[str]:
     out = []
     if t.get("colors") and prn.get("slots") and t["colors"] > prn["slots"]:
@@ -329,6 +359,8 @@ class PrintQueue:
             for c in ("fail_at", "fail_printer", "fail_result"):   # 0.7.8: last failed / cancelled try
                 if c not in tcols:
                     self.db.execute(f"ALTER TABLE pq_tickets ADD COLUMN {c} TEXT")
+            if "tags" not in tcols:                                # 0.7.9: free-typed tags, JSON list
+                self.db.execute("ALTER TABLE pq_tickets ADD COLUMN tags TEXT")
             if not self.db.execute("SELECT 1 FROM pq_categories LIMIT 1").fetchone():
                 for i, (name, prio) in enumerate(DEFAULT_CATEGORIES):
                     self.db.execute("INSERT INTO pq_categories (id, name, priority, position, color) VALUES (?, ?, ?, ?, ?)",
@@ -592,7 +624,7 @@ class PrintQueue:
     # ------------------------------------------------------------------ tickets
     COLS = ("id, name, category_id, position, status, printer_id, line_pos, file_kind, path_shown, loc_id, rel_path, "
             "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, "
-            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result")
+            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result, tags")
 
     def _rows(self, where: str, args: tuple = ()) -> list[dict]:
         names = [c.strip() for c in self.COLS.split(",")]
@@ -604,9 +636,20 @@ class PrintQueue:
             d["multi"] = bool(d["multi"])
             d["picked"] = bool(d["picked"])
             d["card_fields"] = json.loads(d["card_fields"]) if d["card_fields"] else None
+            d["tags"] = json.loads(d["tags"]) if d["tags"] else []
             d["has_image"] = bool(d["loc_id"] and d["file_kind"] in ("3mf", "folder"))
             out.append(d)
         return out
+
+    def all_tags(self) -> list[str]:
+        """Every tag on a ticket that isn't deleted, A-Z (for suggestions and the board's tag filter)."""
+        seen: dict[str, str] = {}
+        with self.lock:
+            for (raw,) in self.db.execute("SELECT tags FROM pq_tickets WHERE deleted_at IS NULL AND tags IS NOT NULL "
+                                          "AND tags != '[]'"):
+                for t in json.loads(raw):
+                    seen.setdefault(t.casefold(), t)
+        return sorted(seen.values(), key=str.casefold)
 
     def ticket(self, tid: int) -> dict:
         rows = self._rows("id = ?", (tid,))
@@ -622,7 +665,8 @@ class PrintQueue:
 
     def create(self, body: dict) -> list[dict]:
         """One ticket per copy of each plate row. body: name, category_id, source {loc, path, pasted}, rows
-        [{plate, colors, multi, min_size, copies}], due, customer, order_no, notes."""
+        [{plate, colors, multi, min_size, copies}], due, customer, order_no, notes, tags."""
+        tags = clean_tags(body.get("tags"))
         cats = {c["id"] for c in self.categories()}
         cat = body.get("category_id") if body.get("category_id") in cats else self.categories()[0]["id"]
         src = body.get("source") or {}
@@ -659,11 +703,11 @@ class PrintQueue:
                     cur = self.db.execute(
                         "INSERT INTO pq_tickets (name, category_id, position, status, file_kind, path_shown, loc_id, "
                         "rel_path, plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, "
-                        "created_at) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "created_at, tags) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (name, cat, pos, kind, shown, loc_id, rel, plate, int(picked), mk, vals["colors"],
                          int(vals["multi"]), vals["min_size"], _clean(body.get("due"), 20),
                          _clean(body.get("customer"), 80), _clean(body.get("order_no"), 40),
-                         (body.get("notes") or "").strip()[:2000] or None, now))
+                         (body.get("notes") or "").strip()[:2000] or None, now, json.dumps(tags)))
                     made.append(cur.lastrowid)
                     pos += 1
             self.db.commit()
@@ -700,6 +744,8 @@ class PrintQueue:
                 sets[k] = _clean(body[k], n)
         if "notes" in body:
             sets["notes"] = (body["notes"] or "").strip()[:2000] or None
+        if "tags" in body:
+            sets["tags"] = json.dumps(clean_tags(body["tags"]))
         if "path_shown" in body and t["file_kind"] == "path" and "source" not in body:
             sets["path_shown"] = (body["path_shown"] or "").strip()[:500] or None
         if "source" in body:
@@ -749,11 +795,11 @@ class PrintQueue:
             cur = self.db.execute(
                 "INSERT INTO pq_tickets (name, category_id, position, status, printer_id, line_pos, file_kind, "
                 "path_shown, loc_id, rel_path, plate, picked, match_key, colors, multi, min_size, due, customer, "
-                "order_no, notes, card_fields, created_at) SELECT name, category_id, position + 1, "
+                "order_no, notes, card_fields, tags, created_at) SELECT name, category_id, position + 1, "
                 "CASE status WHEN 'done' THEN 'queued' ELSE status END, "
                 "CASE status WHEN 'done' THEN NULL ELSE printer_id END, "
                 "CASE status WHEN 'done' THEN NULL ELSE line_pos + 1 END, file_kind, path_shown, loc_id, rel_path, "
-                "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, ? "
+                "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, tags, ? "
                 "FROM pq_tickets WHERE id = ?", (_iso(_now()), tid))
             new_id = cur.lastrowid
             if t["status"] == "done":
@@ -1105,4 +1151,4 @@ class PrintQueue:
                 "sizes": SIZES, "card_fields": CARD_FIELDS, "categories": cats, "printers": prs,
                 "not_added": [{"id": p["id"], "name": p.get("name"), "model": p.get("model")}
                               for p in printers if p["id"] not in added],
-                "done": self.done(), "inbox_count": self.inbox_count()}
+                "done": self.done(), "inbox_count": self.inbox_count(), "tags": self.all_tags()}
