@@ -2872,6 +2872,11 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-open-add]")) openAdd();
 });
 for (const dlg of document.querySelectorAll("dialog")) {
+  // Forms you fill in (New, Edit, Queue settings) close only with Cancel / Save / ✕: not by clicking outside or Esc
+  if (dlg.hasAttribute("data-sticky")) {
+    dlg.addEventListener("cancel", (e) => e.preventDefault());
+    continue;
+  }
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // click on backdrop
 }
 $("#detailsDlg").addEventListener("close", () => { state.detailsId = null; });

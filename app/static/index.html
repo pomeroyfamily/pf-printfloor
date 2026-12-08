@@ -347,7 +347,7 @@
 
 <!-- Print queue -->
 <div class="pq-toast" id="pqToast" role="status" hidden></div>
-<dialog class="modal pq-modal" id="pqNewDlg" aria-labelledby="pqNewTitle">
+<dialog class="modal pq-modal" id="pqNewDlg" data-sticky aria-labelledby="pqNewTitle">
   <form id="pqNewForm" method="dialog" novalidate>
     <div class="modal-head"><h2 id="pqNewTitle">New</h2>
       <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
@@ -380,7 +380,7 @@
     </div>
   </form>
 </dialog>
-<dialog class="modal pq-modal" id="pqEditDlg" aria-labelledby="pqEditTitle">
+<dialog class="modal pq-modal" id="pqEditDlg" data-sticky aria-labelledby="pqEditTitle">
   <form id="pqEditForm" method="dialog" novalidate>
     <div class="modal-head"><h2 id="pqEditTitle">Edit</h2>
       <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
@@ -421,7 +421,7 @@
   <div class="modal-body" id="pqDoneBody"></div>
   <div class="modal-foot"><button type="button" class="btn" data-close>Close</button></div>
 </dialog>
-<dialog class="modal pq-modal" id="pqSettingsDlg" aria-labelledby="pqSettingsTitle">
+<dialog class="modal pq-modal" id="pqSettingsDlg" data-sticky aria-labelledby="pqSettingsTitle">
   <form id="pqSettingsForm" method="dialog" novalidate>
     <div class="modal-head"><h2 id="pqSettingsTitle">Print queue</h2>
       <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
