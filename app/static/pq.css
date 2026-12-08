@@ -252,3 +252,21 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-prgroup { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: var(--muted); margin: 4px 0 -4px; display: flex; gap: 6px; align-items: center; }
 .pq-prgroup .n { font-weight: 500; }
 .pq-prfilter .pq-checks { margin-bottom: 4px; }
+
+/* Due date / last failed try on a ticket */
+.pq-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pq-badge { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 8px; border: 1px solid transparent; }
+.pq-badge.due-over { background: color-mix(in srgb, var(--fail) 16%, var(--surface)); color: var(--fail); border-color: var(--fail); }
+.pq-badge.due-today { background: color-mix(in srgb, var(--paused) 18%, var(--surface)); color: var(--ink); border-color: var(--paused); }
+.pq-badge.due-soon { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.pq-badge.fail { background: color-mix(in srgb, var(--fail) 10%, var(--surface)); color: var(--fail); }
+/* Group by customer / order */
+.pq-ogroup { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; align-items: baseline;
+  padding: 6px 2px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.pq-ogroup:first-child { border-top: 0; padding-top: 0; }
+.pq-oname { font-weight: 700; }
+.pq-oprog { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Free printer: what it could print next */
+.pq-next { display: grid; gap: 4px; justify-items: start; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; margin-bottom: 6px; }
+.pq-next b { overflow-wrap: anywhere; }
+.pq-why { font-size: 12px; }

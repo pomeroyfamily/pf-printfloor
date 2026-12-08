@@ -101,7 +101,7 @@ DEFAULT_CATEGORIES = [("Next", 1), ("Customer", 2), ("Resupply", 3), ("Filler", 
 DEFAULT_COLORS = {"Customer": "#22C55E"}    # tickets lined up on a printer show their category's color as a bar
 SIZES = ["Mini", "Standard", "Large", "XL"]
 CARD_FIELDS = ["due", "customer", "colors", "multi", "size", "notes", "path"]
-SORTS = ("manual", "az", "za")
+SORTS = ("manual", "az", "za", "due")
 # color slots per filament unit when the printer lists fewer (some report only loaded slots)
 UNIT_SLOTS = {"AMS": 4, "AMS 2 Pro": 4, "AMS Lite": 4, "AMS HT": 1, "Canvas": 4}
 NOT_COLOR_UNITS = {"external", "slicer"}
@@ -325,6 +325,10 @@ class PrintQueue:
                 self.db.execute("ALTER TABLE pq_categories ADD COLUMN color TEXT")
                 for name, col in DEFAULT_COLORS.items():
                     self.db.execute("UPDATE pq_categories SET color = ? WHERE name = ?", (col, name))
+            tcols = {r[1] for r in self.db.execute("PRAGMA table_info(pq_tickets)")}
+            for c in ("fail_at", "fail_printer", "fail_result"):   # 0.7.8: last failed / cancelled try
+                if c not in tcols:
+                    self.db.execute(f"ALTER TABLE pq_tickets ADD COLUMN {c} TEXT")
             if not self.db.execute("SELECT 1 FROM pq_categories LIMIT 1").fetchone():
                 for i, (name, prio) in enumerate(DEFAULT_CATEGORIES):
                     self.db.execute("INSERT INTO pq_categories (id, name, priority, position, color) VALUES (?, ?, ?, ?, ?)",
@@ -570,6 +574,8 @@ class PrintQueue:
             f["max_colors"] = max(1, min(int(flt["max_colors"]), 99))
         if flt.get("multi") in ("multi", "none"):
             f["multi"] = flt["multi"]
+        if flt.get("group") == "customer":
+            f["group"] = "customer"
         sizes = [s for s in flt.get("sizes") or [] if s in SIZES]
         if sizes:
             f["sizes"] = sizes
@@ -586,7 +592,7 @@ class PrintQueue:
     # ------------------------------------------------------------------ tickets
     COLS = ("id, name, category_id, position, status, printer_id, line_pos, file_kind, path_shown, loc_id, rel_path, "
             "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, "
-            "created_at, done_at, done_printer, done_job_id, deleted_at")
+            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result")
 
     def _rows(self, where: str, args: tuple = ()) -> list[dict]:
         names = [c.strip() for c in self.COLS.split(",")]
@@ -787,7 +793,8 @@ class PrintQueue:
         self.ticket(tid)
         with self.lock:
             self.db.execute("UPDATE pq_tickets SET status = 'done', done_at = ?, done_printer = ?, done_job_id = ?, "
-                            "line_pos = NULL WHERE id = ?", (_iso(_now()), printer_id, job_id, tid))
+                            "line_pos = NULL, fail_at = NULL, fail_printer = NULL, fail_result = NULL WHERE id = ?",
+                            (_iso(_now()), printer_id, job_id, tid))
             self.db.commit()
         return self.ticket(tid)
 
@@ -932,8 +939,10 @@ class PrintQueue:
 
     # ------------------------------------------------------------------ prints seen by PrintFloor
     def on_job_ended(self, ev: dict) -> Optional[str]:
-        """A print ended. Finished = mark the matching ticket done, or put it in the inbox. Returns what
-        happened ('done' / 'inbox') or None (failed / cancelled / not tracked)."""
+        """A print ended. Finished = mark the matching ticket done, or put it in the inbox. Failed / cancelled =
+        note it on the matching ticket. Returns what happened ('done' / 'inbox' / 'failed') or None."""
+        if ev.get("type") == "job_ended" and ev.get("result") in ("failed", "cancelled"):
+            return self._note_fail(ev)
         if ev.get("type") != "job_ended" or ev.get("result") != "finished":
             return None
         if not self._printer_row(ev.get("printer_id") or ""):
@@ -955,6 +964,34 @@ class PrintQueue:
                                                        (ev.get("job") or name)[:200], _iso(_now())))
             self.db.commit()
         return "inbox"
+
+    def _note_fail(self, ev: dict) -> Optional[str]:
+        """The ticket a failed / cancelled print was: a linked name, else the same name, on that printer's line-up
+        first. Nothing matches = nothing to note (it never goes to the inbox)."""
+        pid = ev.get("printer_id") or ""
+        if not self._printer_row(pid):
+            return None
+        key = norm_name(ev.get("file_name") or ev.get("job") or "")
+        if not key:
+            return None
+        with self.lock:
+            link = self.db.execute("SELECT match_key FROM pq_links WHERE print_name = ?", (key,)).fetchone()
+        t = (self._match(link[0], pid) if link else None) or self._match("name:" + key, pid)
+        if not t:
+            return None
+        with self.lock:
+            self.db.execute("UPDATE pq_tickets SET fail_at = ?, fail_printer = ?, fail_result = ? WHERE id = ?",
+                            (_iso(_now()), pid, ev.get("result"), t["id"]))
+            self.db.commit()
+        return "failed"
+
+    def clear_fail(self, tid: int) -> dict:
+        self.ticket(tid)
+        with self.lock:
+            self.db.execute("UPDATE pq_tickets SET fail_at = NULL, fail_printer = NULL, fail_result = NULL WHERE id = ?",
+                            (tid,))
+            self.db.commit()
+        return self.ticket(tid)
 
     def _match(self, match_key: str, printer_id: Optional[str]) -> Optional[dict]:
         """The ticket a print completes: lined up on that printer first, else the first in the queue."""
@@ -1014,6 +1051,22 @@ class PrintQueue:
         self._resolve_inbox(iid)
 
     # ------------------------------------------------------------------ board
+    def _suggest(self, pid: str, prof: dict, queued: list[dict]) -> Optional[dict]:
+        """What this free printer could print next: the first queued ticket that fits it (no warnings), keeping a
+        customer's order together on the printer that just finished part of it."""
+        fits = [t for t in queued if not warnings_for(t, prof)]
+        if not fits:
+            return None
+        with self.lock:
+            last = self.db.execute("SELECT customer, order_no FROM pq_tickets WHERE status = 'done' AND done_printer = ? "
+                                   "AND deleted_at IS NULL ORDER BY done_at DESC, id DESC LIMIT 1", (pid,)).fetchone()
+        if last and last[0]:
+            same = next((t for t in fits if t["customer"] == last[0] and (t["order_no"] or "") == (last[1] or "")), None)
+            if same:
+                return {"ticket_id": same["id"], "name": same["name"], "why": f"Same order: {last[0]}"}
+        t = fits[0]
+        return {"ticket_id": t["id"], "name": t["name"], "why": "Next in the queue that fits"}
+
     def board(self, printers: list[dict]) -> dict[str, Any]:
         """Everything the Queue tab shows. `printers` = PrintFloor's printer views (name, model, status)."""
         self.purge()
@@ -1025,7 +1078,7 @@ class PrintQueue:
         for c in cats:
             c["tickets"] = sorted((t for t in queued if t["category_id"] == c["id"]),
                                   key=lambda t: (t["position"], t["id"]))
-        prs = []
+        prs, offered = [], set()
         for pid in added:
             p = by_id[pid]
             prof = self.profile(pid, p.get("model"))
@@ -1039,7 +1092,12 @@ class PrintQueue:
                              "warnings": warnings_for(t, prof)})
                 if len(opts) >= OPTIONS_SHOWN:
                     break
-            prs.append({"printer_id": pid, "name": p.get("name"), "model": p.get("model"),
+            nxt = None
+            if not line and st.get("connection") == "online" and st.get("state") not in ("printing", "preparing", "paused"):
+                nxt = self._suggest(pid, prof, [t for t in queued if t["id"] not in offered])
+                if nxt:
+                    offered.add(nxt["ticket_id"])               # two free printers don't get the same suggestion
+            prs.append({"printer_id": pid, "name": p.get("name"), "model": p.get("model"), "next": nxt,
                         "connection": st.get("connection"), "state": st.get("state"),
                         "job": (st.get("job") or {}).get("name"), "progress": (st.get("job") or {}).get("progress_pct"),
                         **prof, "lineup": line, "options": opts})

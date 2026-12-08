@@ -135,6 +135,12 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
         changed(request)
         return out
 
+    @app.post("/api/pq/tickets/{tid}/clear-fail")
+    async def pq_clear_fail(request: Request, tid: int):
+        out = run(pq(request).clear_fail, tid)
+        changed(request)
+        return out
+
     @app.post("/api/pq/tickets/{tid}/requeue")
     async def pq_requeue(request: Request, tid: int):
         out = run(pq(request).requeue, tid)

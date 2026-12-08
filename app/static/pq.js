@@ -83,6 +83,32 @@ function pqFieldsHtml(t) {
   }
   return out.length ? `<div class="pq-meta">${out.map((x) => `<span>${x}</span>`).join("")}</div>` : "";
 }
+// Due date: overdue / today / tomorrow stand out on every ticket, whatever fields the card shows
+function pqDueState(due) {
+  if (!due) return null;
+  const d = new Date(due + "T00:00:00"), today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((d - today) / 86400000);
+  if (Number.isNaN(days)) return null;
+  if (days < 0) return ["over", days === -1 ? "Overdue: yesterday" : `Overdue ${-days} days`];
+  if (days === 0) return ["today", "Due today"];
+  if (days === 1) return ["soon", "Due tomorrow"];
+  return null;
+}
+function pqPrinterName(pid) {
+  return pq.board.printers.find((p) => p.printer_id === pid)?.name || pq.board.not_added.find((p) => p.id === pid)?.name || "";
+}
+function pqBadges(t) {
+  const out = [], due = pqDueState(t.due);
+  if (due) out.push(`<span class="pq-badge due-${due[0]}" title="Due ${esc(t.due)}">${esc(due[1])}</span>`);
+  if (t.fail_at) {
+    const at = new Date(t.fail_at), today = new Date().toDateString() === at.toDateString();
+    const when = at.toLocaleString([], today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
+    const prn = pqPrinterName(t.fail_printer);
+    out.push(`<span class="pq-badge fail" title="The last print of this ${t.fail_result === "cancelled" ? "was cancelled" : "failed"}${prn ? ` on ${esc(prn)}` : ""}, ${esc(at.toLocaleString())}. ⋯ menu → Clear failed mark">${
+      t.fail_result === "cancelled" ? "Cancelled" : "Failed"}${prn ? ` · ${esc(prn)}` : ""} · ${esc(when)}</span>`);
+  }
+  return out.length ? `<div class="pq-badges">${out.join("")}</div>` : "";
+}
 function pqTicketHtml(t, opts = {}) {
   const warn = (t.warnings || []).length
     ? `<div class="pq-warn" title="${esc(t.warnings.join(" · "))}">⚠ ${esc(t.warnings.join(" · "))}</div>` : "";
@@ -92,7 +118,7 @@ function pqTicketHtml(t, opts = {}) {
   return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}"${bar} draggable="true" data-tid="${t.id}">
     ${opts.n != null ? `<span class="pq-n">${opts.n}</span>` : ""}
     ${pqImg(t)}
-    <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqFieldsHtml(t)}${warn}</div>
+    <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqBadges(t)}${pqFieldsHtml(t)}${warn}</div>
     <button type="button" class="icon-btn pq-more" data-pq-more="${t.id}" aria-label="Actions for ${esc(t.name)}">⋯</button>
     ${t.path_shown ? `<button type="button" class="icon-btn pq-pathbtn" data-pq-copy="${t.id}" title="${esc(t.path_shown)}\nClick to copy the folder"
       aria-label="Copy folder ${esc(pqFolderOf(t.path_shown))}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor"
@@ -104,7 +130,9 @@ function pqView(c) {
   let list = c.tickets.filter((t) => (!f.max_colors || t.colors == null || t.colors <= f.max_colors)
     && (!f.multi || (f.multi === "multi" ? t.multi : !t.multi))
     && (!f.sizes?.length || !t.min_size || f.sizes.includes(t.min_size)));
-  if (c.sort === "az" || c.sort === "za") {
+  if (c.sort === "due") {
+    list = [...list].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.position - b.position);
+  } else if (c.sort === "az" || c.sort === "za") {
     list = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
     if (c.sort === "za") list.reverse();
   }
@@ -112,7 +140,8 @@ function pqView(c) {
 }
 function pqViewChip(c, shown) {
   const f = c.filter || {}, bits = [];
-  if (c.sort === "az") bits.push("A–Z"); else if (c.sort === "za") bits.push("Z–A");
+  if (c.sort === "az") bits.push("A–Z"); else if (c.sort === "za") bits.push("Z–A"); else if (c.sort === "due") bits.push("Due date");
+  if (f.group === "customer") bits.push("By customer");
   if (f.max_colors) bits.push(`≤${f.max_colors} colors`);
   if (f.multi) bits.push(f.multi === "multi" ? "Multi" : "No pref.");
   if (f.sizes?.length) bits.push(f.sizes.join("/"));
@@ -145,7 +174,8 @@ function pqRenderBoard(b) {
       </header>
       ${pqViewChip(c, shown.length)}
       <div class="pq-list" data-drop="cat" data-cid="${c.id}">
-        ${shown.map((t) => pqTicketHtml(t)).join("") || `<p class="pq-empty muted">Nothing here</p>`}
+        ${(c.filter?.group === "customer" ? pqCustomerGroups(shown) : shown.map((t) => pqTicketHtml(t)).join(""))
+          || `<p class="pq-empty muted">Nothing here</p>`}
       </div>
     </section>`;
   }).join("");
@@ -163,6 +193,24 @@ function pqRenderBoard(b) {
       || `<p class="muted pq-prgroup">No printers match the filter.</p>`;
     shown.forEach(pqRenderPrinter);
   }
+}
+// Group by customer + order: a header per order with where the whole order stands (waiting / on printers / done)
+function pqOrderKey(t) { return t.customer ? `${t.customer}\u0000${t.order_no || ""}` : ""; }
+function pqCustomerGroups(list) {
+  const b = pq.board, groups = new Map();
+  for (const t of list) { const k = pqOrderKey(t); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
+  const all = [...b.categories.flatMap((c) => c.tickets)];
+  const lined = b.printers.flatMap((p) => p.lineup);
+  return [...groups.entries()].sort(([a], [b2]) => (a === "") - (b2 === "") || a.localeCompare(b2)).map(([k, ts]) => {
+    if (!k) return `<div class="pq-ogroup"><span class="pq-oname muted">No customer</span></div>${ts.map((t) => pqTicketHtml(t)).join("")}`;
+    const [cust, ord] = k.split("\u0000");
+    const n = (arr) => arr.filter((t) => pqOrderKey(t) === k).length;
+    const wait = n(all), on = n(lined), done = n(b.done);
+    const total = wait + on + done;
+    return `<div class="pq-ogroup"><span class="pq-oname">${esc(cust)}${ord ? ` <span class="muted">#${esc(ord)}</span>` : ""}</span>
+      <span class="pq-oprog" title="${wait} waiting · ${on} on printers · ${done} done (last ${b.settings.done_days} days)">${done} of ${total} done${on ? ` · ${on} printing/lined up` : ""}</span></div>
+      ${ts.map((t) => pqTicketHtml(t)).join("")}`;
+  }).join("");
 }
 function pqStateText(p) {
   if (p.connection && p.connection !== "online") return ["offline", "Offline"];
@@ -188,7 +236,10 @@ function pqRenderPrinter(p) {
     ${now}
     <div class="pq-list pq-lineup" data-drop="line" data-pid="${esc(p.printer_id)}">
       ${p.lineup.map((t, i) => pqTicketHtml(t, { line: true, n: i + 1 })).join("")
-        || (idle ? `<button type="button" class="btn pq-options" data-pq-options="${esc(p.printer_id)}">Options</button>`
+        || (idle ? `${p.next ? `<div class="pq-next"><span class="muted">Next up</span><b>${esc(p.next.name)}</b>
+              <span class="muted pq-why">${esc(p.next.why)}</span>
+              <button type="button" class="btn primary" data-pq-lineup="${p.next.ticket_id}" data-pid="${esc(p.printer_id)}">Line it up</button></div>` : ""}
+            <button type="button" class="btn pq-options" data-pq-options="${esc(p.printer_id)}">${p.next ? "Other options" : "Options"}</button>`
                  : `<p class="pq-empty muted">Drag something here to line it up</p>`)}
     </div>`;
 }
@@ -333,6 +384,7 @@ function pqMoreMenu(btn, tid) {
       `<button type="button" role="menuitem" data-a="assign" data-pid="${esc(x.printer_id)}">${esc(x.name)}</button>`).join("")}` : ""}
     ${!lined ? `<div class="pq-pop-sec">Move to</div>${pq.board.categories.filter((c) => c.id !== t.category_id).map((c) =>
       `<button type="button" role="menuitem" data-a="cat" data-cid="${c.id}">${esc(c.name)}</button>`).join("")}` : ""}
+    ${t.fail_at ? `<button type="button" role="menuitem" data-a="unfail">Clear failed mark</button>` : ""}
     <button type="button" role="menuitem" data-a="done">Mark done</button>
     <button type="button" role="menuitem" data-a="del" class="pq-danger">Delete</button>`, async (e) => {
     const b = e.target.closest("[data-a]");
@@ -353,6 +405,7 @@ function pqMoreMenu(btn, tid) {
       [ids[idx], ids[j]] = [ids[j], ids[idx]];
       pqDo(() => api("PUT", `/api/pq/printers/${encodeURIComponent(p.printer_id)}/lineup`, { ids }));
     } else if (a === "done") pqDo(() => api("POST", `/api/pq/tickets/${tid}/done`));
+    else if (a === "unfail") pqDo(() => api("POST", `/api/pq/tickets/${tid}/clear-fail`));
     else if (a === "del") {
       try { await api("DELETE", `/api/pq/tickets/${tid}`); } catch (err) { pqToast(err.message); return; }
       pqSoon(0);
@@ -366,8 +419,9 @@ function pqViewMenu(btn, cid) {
   const f = c.filter || {};
   const pop = pqPop(btn, `<div class="pq-viewpop">
     <div class="pq-pop-sec">Sort</div>
-    <div class="seg mini">${[["manual", "My order"], ["az", "A–Z"], ["za", "Z–A"]].map(([v, l]) =>
+    <div class="seg mini">${[["manual", "My order"], ["due", "Due date"], ["az", "A–Z"], ["za", "Z–A"]].map(([v, l]) =>
       `<button type="button" data-pqsort="${v}" aria-pressed="${c.sort === v}">${l}</button>`).join("")}</div>
+    <label class="pq-cb"><input type="checkbox" id="pqfGroup" ${f.group === "customer" ? "checked" : ""}> Group by customer / order</label>
     <div class="pq-pop-sec">Show</div>
     <label class="field"><span>Colors up to</span><input type="number" min="1" max="99" id="pqfColors" value="${f.max_colors || ""}" placeholder="Any"></label>
     <label class="field"><span>Printer type</span><select id="pqfMulti">
@@ -386,7 +440,8 @@ function pqViewMenu(btn, cid) {
       const sort = el.querySelector("[data-pqsort][aria-pressed=true]")?.dataset.pqsort || "manual";
       const flt = { max_colors: Number(el.querySelector("#pqfColors").value) || null,
                     multi: el.querySelector("#pqfMulti").value || null,
-                    sizes: [...el.querySelectorAll(".pq-checks input:checked")].map((x) => x.value) };
+                    sizes: [...el.querySelectorAll(".pq-checks input:checked")].map((x) => x.value),
+                    group: el.querySelector("#pqfGroup").checked ? "customer" : null };
       pqPopClose(); pqSetView(cid, sort, flt);
     }
   });
@@ -445,6 +500,8 @@ pqApplyTSize();
 $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
+  const lu = e.target.closest("[data-pq-lineup]");
+  if (lu) return pqDo(() => api("POST", `/api/pq/tickets/${lu.dataset.pqLineup}/assign`, { printer_id: lu.dataset.pid }));
   const cp = e.target.closest("[data-pq-copy]");
   if (cp) { const x = pqFind(Number(cp.dataset.pqCopy)); if (x?.path_shown) pqCopy(pqFolderOf(x.path_shown)); return; }
   const pf = e.target.closest("[data-pq-prfilter]");
