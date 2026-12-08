@@ -94,8 +94,8 @@ function pqTicketHtml(t, opts = {}) {
     ${pqImg(t)}
     <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqFieldsHtml(t)}${warn}</div>
     <button type="button" class="icon-btn pq-more" data-pq-more="${t.id}" aria-label="Actions for ${esc(t.name)}">⋯</button>
-    ${t.path_shown ? `<button type="button" class="icon-btn pq-pathbtn" data-pq-copy="${t.id}" title="${esc(t.path_shown)}\nClick to copy the path"
-      aria-label="Copy path ${esc(t.path_shown)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor"
+    ${t.path_shown ? `<button type="button" class="icon-btn pq-pathbtn" data-pq-copy="${t.id}" title="${esc(t.path_shown)}\nClick to copy the folder"
+      aria-label="Copy folder ${esc(pqFolderOf(t.path_shown))}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor"
       stroke-width="2" stroke-linejoin="round" d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>` : ""}
   </article>`;
 }
@@ -308,6 +308,12 @@ async function pqCopy(text) {
   } catch (_) { pqToast("Couldn't copy. Path: " + text); }
 }
 
+// The folder a file sits in: "Y:\\Sandy\\a.3mf" -> "Y:\\Sandy" (a path that is already a folder stays as it is)
+function pqFolderOf(p) {
+  const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
+  if (i < 0 || !/\.[A-Za-z0-9]{1,5}$/.test(p.slice(i + 1))) return p;
+  return /^[A-Za-z]:$/.test(p.slice(0, i)) ? p.slice(0, i + 1) : p.slice(0, i);
+}
 function pqMoreMenu(btn, tid) {
   const t = pqFind(tid);
   if (!t) return;
@@ -438,7 +444,7 @@ $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
   const cp = e.target.closest("[data-pq-copy]");
-  if (cp) { const x = pqFind(Number(cp.dataset.pqCopy)); if (x?.path_shown) pqCopy(x.path_shown); return; }
+  if (cp) { const x = pqFind(Number(cp.dataset.pqCopy)); if (x?.path_shown) pqCopy(pqFolderOf(x.path_shown)); return; }
   const pf = e.target.closest("[data-pq-prfilter]");
   if (pf) return pqPrFilterMenu(pf);
   if (e.target.closest("[data-pq-prclear]")) { const v = pqPrPrefs(); v.filter = {}; pqPrSave(v); return pqRender(); }
