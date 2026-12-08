@@ -76,7 +76,6 @@ function pqFieldsHtml(t) {
     if (f === "due" && t.due) out.push(`Due ${esc(t.due)}`);
     else if (f === "customer" && (t.customer || t.order_no)) out.push(esc([t.customer, t.order_no && `#${t.order_no}`].filter(Boolean).join(" ")));
     else if (f === "colors" && t.colors != null) out.push(`${t.colors} color${t.colors === 1 ? "" : "s"}`);
-    else if (f === "multi" && t.multi) out.push("Multi preferred");
     else if (f === "size" && t.min_size) out.push(`${esc(t.min_size)}+`);
     else if (f === "notes" && t.notes) out.push(esc(t.notes.slice(0, 80)));
     else if (f === "path" && t.path_shown) out.push(`<span class="pq-path">${esc(t.path_shown)}</span>`);
@@ -99,6 +98,8 @@ function pqPrinterName(pid) {
 }
 function pqBadges(t) {
   const out = [], due = pqDueState(t.due);
+  // multi-toolhead preferred: always shown, same purple as the "N heads" tag on printers
+  if (t.multi) out.push(`<span class="pq-badge multi" title="Multi-toolhead preferred">Multi-head</span>`);
   if (due) out.push(`<span class="pq-badge due-${due[0]}" title="Due ${esc(t.due)}">${esc(due[1])}</span>`);
   if (t.fail_at) {
     const at = new Date(t.fail_at), today = new Date().toDateString() === at.toDateString();
