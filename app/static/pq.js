@@ -141,6 +141,7 @@ function pqRenderTagBtn() {
   b.classList.toggle("on", !!pick.length);
   b.hidden = !(pq.board?.tags || []).length && !pick.length;
   $("#pqTagList").innerHTML = (pq.board?.tags || []).map((x) => `<option value="${esc(x)}">`).join("");
+  $("#pqCustList").innerHTML = (pq.board?.customer_names || []).map((x) => `<option value="${esc(x)}">`).join("");
 }
 function pqView(c) {
   const f = c.filter || {};
@@ -255,8 +256,7 @@ function pqRenderPrinter(p) {
     <div class="pq-list pq-lineup" data-drop="line" data-pid="${esc(p.printer_id)}">
       ${p.lineup.map((t, i) => pqTicketHtml(t, { line: true, n: i + 1 })).join("")
         || (idle ? `${p.next ? `<div class="pq-next"><span class="muted">Next up</span><b>${esc(p.next.name)}</b>
-              <span class="muted pq-why">${esc(p.next.why)}</span>
-              <button type="button" class="btn primary" data-pq-lineup="${p.next.ticket_id}" data-pid="${esc(p.printer_id)}">Line it up</button></div>` : ""}
+              <span class="muted pq-why">${esc(p.next.why)}</span></div>` : ""}
             <button type="button" class="btn pq-options" data-pq-options="${esc(p.printer_id)}">${p.next ? "Other options" : "Options"}</button>`
                  : `<p class="pq-empty muted">Drag something here to line it up</p>`)}
     </div>`;
@@ -518,8 +518,6 @@ pqApplyTSize();
 $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
-  const lu = e.target.closest("[data-pq-lineup]");
-  if (lu) return pqDo(() => api("POST", `/api/pq/tickets/${lu.dataset.pqLineup}/assign`, { printer_id: lu.dataset.pid }));
   const cp = e.target.closest("[data-pq-copy]");
   if (cp) { const x = pqFind(Number(cp.dataset.pqCopy)); if (x?.path_shown) pqCopy(pqFolderOf(x.path_shown)); return; }
   const pf = e.target.closest("[data-pq-prfilter]");
@@ -770,7 +768,7 @@ function pqOpenEdit(t) {
     <details id="pqeMore" ${more ? "open" : ""}><summary>Due date, customer, notes</summary>
       <div class="pq-row">
         <label><span>Due</span><input type="date" id="pqeDue" value="${esc(t.due || "")}"></label>
-        <label><span>Customer</span><input id="pqeCustomer" maxlength="80" value="${esc(t.customer || "")}"></label>
+        <label><span>Customer</span><input id="pqeCustomer" maxlength="80" list="pqCustList" autocomplete="off" value="${esc(t.customer || "")}"></label>
         <label><span>Order #</span><input id="pqeOrder" maxlength="40" value="${esc(t.order_no || "")}"></label>
       </div>
       <label class="field"><span>Notes</span><textarea id="pqeNotes" rows="3" maxlength="2000">${esc(t.notes || "")}</textarea></label>
@@ -1048,11 +1046,12 @@ $("#pqTagBtn").addEventListener("click", (e) => {
 $("#pqMenuBtn").addEventListener("click", (e) => {
   pqPop(e.currentTarget, `
     <button type="button" role="menuitem" data-a="done">Done &amp; archive</button>
+    <button type="button" role="menuitem" data-a="customers">Customers</button>
     <button type="button" role="menuitem" data-a="settings">Queue settings</button>`, (ev) => {
     const b = ev.target.closest("[data-a]");
     if (!b) return;
     pqPopClose();
-    if (b.dataset.a === "done") pqOpenDone(); else pqOpenSettings();
+    if (b.dataset.a === "done") pqOpenDone(); else if (b.dataset.a === "customers") pqOpenCustomers(); else pqOpenSettings();
   });
 });
 function pqDoneRow(t) {
@@ -1260,3 +1259,87 @@ pqLoad();
     else if (e.key === "Home" || e.key === "Escape") set(null);
   });
 }
+
+// ---------------------------------------------------------------- customers (⋯ → Customers)
+// Customers across time: where they came from, how many orders, what got printed. Totals per source show where
+// advertising time pays off. Tickets point at a customer by name; a new name on a ticket adds the customer.
+const PQ_SOURCES = ["FB Marketplace", "Shopify", "Etsy", "Vendor event", "Word of mouth", "Website", "Repeat"];
+const pqC = { list: null, q: "", open: null };
+const pqDay = (iso) => iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+async function pqOpenCustomers() {
+  pqC.open = null; pqC.q = "";
+  $("#pqCustDlg").showModal();
+  await pqCustLoad();
+}
+async function pqCustLoad() {
+  $("#pqCustBody").innerHTML = `<p class="muted">Loading…</p>`;
+  try { pqC.list = await api("GET", "/api/pq/customers"); } catch (e) { $("#pqCustBody").innerHTML = `<p class="form-error">${esc(e.message)}</p>`; return; }
+  const srcs = new Set([...PQ_SOURCES, ...pqC.list.customers.map((c) => c.source).filter(Boolean)]);
+  $("#pqSrcList").innerHTML = [...srcs].map((x) => `<option value="${esc(x)}">`).join("");
+  pqC.open ? pqCustOpen(pqC.open) : pqCustRenderList();
+}
+function pqCustRenderList() {
+  const L = pqC.list, q = pqC.q.toLowerCase();
+  const rows = L.customers.filter((c) => !q || [c.name, c.email, c.phone, c.source].some((x) => (x || "").toLowerCase().includes(q)));
+  $("#pqCustTitle").textContent = "Customers";
+  $("#pqCustBody").innerHTML = `
+    <div class="pq-src"><div class="pq-pop-sec">By source</div>
+      <table class="pq-tbl"><thead><tr><th>Source</th><th>Customers</th><th>Came back</th><th>Orders</th><th>Prints done</th></tr></thead><tbody>
+      ${L.sources.map((s) => `<tr><td>${s.source ? esc(s.source) : `<span class="muted">Not set</span>`}</td><td>${s.customers}</td>
+        <td>${s.repeat}</td><td>${s.orders}</td><td>${s.prints_done}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No customers yet</td></tr>`}
+      </tbody></table></div>
+    <div class="pq-cust-tools"><input type="search" id="pqCustQ" placeholder="Search name, email, phone, source" value="${esc(pqC.q)}">
+      <button type="button" class="btn" id="pqCustNew">+ Customer</button></div>
+    <table class="pq-tbl pq-cust-tbl"><thead><tr><th>Name</th><th>Source</th><th>Orders</th><th>Done</th><th>Open</th><th>Last</th></tr></thead><tbody>
+      ${rows.map((c) => `<tr data-cust="${c.id}" tabindex="0"><td><b>${esc(c.name)}</b>${c.orders > 1 ? ` <span class="pq-badge tag">repeat</span>` : ""}</td>
+        <td>${esc(c.source || "")}</td><td>${c.orders}</td><td>${c.prints_done}</td><td>${c.open}</td><td>${esc(pqDay(c.last))}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="muted">Nobody matches</td></tr>`}
+    </tbody></table>`;
+}
+async function pqCustOpen(id) {
+  pqC.open = id;
+  const c = id === "new" ? { id: "new", name: "", email: "", phone: "", source: "", notes: "", tickets: [] }
+    : await api("GET", `/api/pq/customers/${id}`).catch((e) => ({ error: e.message }));
+  if (c.error) { $("#pqCustBody").innerHTML = `<p class="form-error">${esc(c.error)}</p>`; return; }
+  $("#pqCustTitle").textContent = c.name || "New customer";
+  const st = (t) => t.status === "done" ? `Done ${esc(pqDay(t.done_at))}` : t.status === "assigned" ? `On ${esc(pqPrinterName(t.printer_id) || "a printer")}` : "Waiting";
+  $("#pqCustBody").innerHTML = `
+    <button type="button" class="btn ghost" id="pqCustBack">← All customers</button>
+    <form id="pqCustForm" class="pq-cust-form" novalidate>
+      <label class="field"><span>Name</span><input id="pqcName" maxlength="80" value="${esc(c.name)}"></label>
+      <div class="pq-row">
+        <label><span>Email</span><input id="pqcEmail" type="email" maxlength="120" value="${esc(c.email || "")}"></label>
+        <label><span>Phone</span><input id="pqcPhone" maxlength="40" value="${esc(c.phone || "")}"></label>
+        <label><span>Source</span><input id="pqcSource" maxlength="60" list="pqSrcList" autocomplete="off" placeholder="FB Marketplace, Shopify…" value="${esc(c.source || "")}"></label>
+      </div>
+      <label class="field"><span>Notes</span><textarea id="pqcNotes" rows="3" maxlength="2000">${esc(c.notes || "")}</textarea></label>
+      <p class="form-error" id="pqcError" role="alert"></p>
+      <div class="pq-cust-save"><button type="submit" class="btn primary">${id === "new" ? "Add" : "Save"}</button></div>
+    </form>
+    ${id === "new" ? "" : `<div class="pq-pop-sec">Prints (${c.tickets.length})</div>
+    <ul class="pq-cust-tickets">${c.tickets.map((t) => `<li><span>${esc(t.name)}${t.order_no ? ` <span class="muted">#${esc(t.order_no)}</span>` : ""}</span>
+      <span class="muted">${st(t)}</span></li>`).join("") || `<li class="muted">Nothing yet</li>`}</ul>`}`;
+  $("#pqcName").focus();
+}
+$("#pqCustBody").addEventListener("input", (e) => {
+  if (e.target.id === "pqCustQ") { pqC.q = e.target.value; const pos = e.target.selectionStart; pqCustRenderList(); const q = $("#pqCustQ"); q.focus(); q.setSelectionRange(pos, pos); }
+});
+$("#pqCustBody").addEventListener("click", (e) => {
+  const r = e.target.closest("[data-cust]");
+  if (r) return pqCustOpen(Number(r.dataset.cust));
+  if (e.target.closest("#pqCustNew")) return pqCustOpen("new");
+  if (e.target.closest("#pqCustBack")) { pqC.open = null; return pqCustLoad(); }
+});
+$("#pqCustBody").addEventListener("keydown", (e) => {
+  const r = e.target.closest("[data-cust]");
+  if (r && e.key === "Enter") pqCustOpen(Number(r.dataset.cust));
+});
+$("#pqCustBody").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = { name: $("#pqcName").value, email: $("#pqcEmail").value, phone: $("#pqcPhone").value,
+                 source: $("#pqcSource").value, notes: $("#pqcNotes").value };
+  try {
+    const c = pqC.open === "new" ? await api("POST", "/api/pq/customers", body) : await api("PATCH", `/api/pq/customers/${pqC.open}`, body);
+    pqToast("Saved"); pqC.open = c.id; await pqCustLoad(); pqSoon(0);
+  } catch (err) { $("#pqcError").textContent = err.message; }
+});

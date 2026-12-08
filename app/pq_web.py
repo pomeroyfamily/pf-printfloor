@@ -135,6 +135,26 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
         changed(request)
         return out
 
+    @app.get("/api/pq/customers")
+    async def pq_customers(request: Request):
+        return pq(request).customers()
+
+    @app.get("/api/pq/customers/{cid}")
+    async def pq_customer(request: Request, cid: int):
+        return run(pq(request).customer, cid)
+
+    @app.post("/api/pq/customers")
+    async def pq_customer_new(request: Request, body: dict):
+        out = run(pq(request).save_customer, None, body)
+        changed(request)
+        return out
+
+    @app.patch("/api/pq/customers/{cid}")
+    async def pq_customer_edit(request: Request, cid: int, body: dict):
+        out = run(pq(request).save_customer, cid, body)
+        changed(request)
+        return out
+
     @app.post("/api/pq/tickets/{tid}/clear-fail")
     async def pq_clear_fail(request: Request, tid: int):
         out = run(pq(request).clear_fail, tid)

@@ -289,3 +289,21 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-foot-gap { flex: 1; }
 .pq-copyrow .btn { padding: 4px 10px; font-size: 13px; min-height: 30px; }
 #pqEditDlg .modal-foot { flex-wrap: wrap; }
+/* Customers */
+.pq-cust-dlg { width: min(860px, calc(100vw - 24px)); }
+.pq-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pq-tbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.pq-tbl td { padding: 6px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.pq-cust-tbl tbody tr { cursor: pointer; }
+.pq-cust-tbl tbody tr:hover, .pq-cust-tbl tbody tr:focus-visible { background: color-mix(in srgb, var(--printing) 8%, transparent); outline: none; }
+.pq-src { margin-bottom: 14px; }
+.pq-cust-tools { display: flex; gap: 8px; margin: 6px 0 8px; }
+.pq-cust-tools input { flex: 1; min-width: 0; }
+.pq-cust-form { display: grid; gap: 10px; margin: 10px 0 16px; }
+.pq-cust-save { display: flex; justify-content: flex-end; }
+.pq-cust-tickets { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.pq-cust-tickets li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+@media (max-width: 560px) { .pq-tbl th:nth-child(n+4), .pq-tbl td:nth-child(n+4) { display: none; } }
+.pq-src { display: grid; gap: 4px; }
+#pqCustBack { justify-self: start; width: auto; }
+#pqCustBody { display: grid; gap: 8px; align-content: start; }

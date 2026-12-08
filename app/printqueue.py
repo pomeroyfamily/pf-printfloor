@@ -86,6 +86,16 @@ CREATE TABLE IF NOT EXISTS pq_links (
     print_name TEXT PRIMARY KEY,                    -- normalized name the printer reports
     match_key  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pq_customers (            -- 0.7.10: customers across time; tickets point by name
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    email      TEXT,
+    phone      TEXT,
+    source     TEXT,                                 -- how they found us: FB Marketplace, Shopify, a market ...
+    notes      TEXT,
+    ext_ref    TEXT,                                 -- later: a store's customer id (Shopify ...)
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pq_inbox (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id       INTEGER,
@@ -361,6 +371,9 @@ class PrintQueue:
                     self.db.execute(f"ALTER TABLE pq_tickets ADD COLUMN {c} TEXT")
             if "tags" not in tcols:                                # 0.7.9: free-typed tags, JSON list
                 self.db.execute("ALTER TABLE pq_tickets ADD COLUMN tags TEXT")
+            # 0.7.10: every customer name already on a ticket gets a customer record
+            self.db.execute("INSERT OR IGNORE INTO pq_customers (name, created_at) SELECT customer, MIN(created_at) "
+                            "FROM pq_tickets WHERE customer IS NOT NULL AND customer != '' GROUP BY customer COLLATE NOCASE")
             if not self.db.execute("SELECT 1 FROM pq_categories LIMIT 1").fetchone():
                 for i, (name, prio) in enumerate(DEFAULT_CATEGORIES):
                     self.db.execute("INSERT INTO pq_categories (id, name, priority, position, color) VALUES (?, ?, ?, ?, ?)",
@@ -641,6 +654,10 @@ class PrintQueue:
             out.append(d)
         return out
 
+    def customer_names(self) -> list[str]:
+        with self.lock:
+            return [r[0] for r in self.db.execute("SELECT name FROM pq_customers ORDER BY name COLLATE NOCASE")]
+
     def all_tags(self) -> list[str]:
         """Every tag on a ticket that isn't deleted, A-Z (for suggestions and the board's tag filter)."""
         seen: dict[str, str] = {}
@@ -650,6 +667,92 @@ class PrintQueue:
                 for t in json.loads(raw):
                     seen.setdefault(t.casefold(), t)
         return sorted(seen.values(), key=str.casefold)
+
+    # ------------------------------------------------------------------ customers
+    CUST_FIELDS = {"email": 120, "phone": 40, "source": 60, "notes": 2000}
+
+    def _ensure_customer(self, name) -> None:
+        name = _clean(name, 80)
+        if name:
+            with self.lock:
+                self.db.execute("INSERT OR IGNORE INTO pq_customers (name, created_at) VALUES (?, ?)", (name, _iso(_now())))
+                self.db.commit()
+
+    def _cust(self, cid: int) -> dict:
+        with self.lock:
+            r = self.db.execute("SELECT id, name, email, phone, source, notes, ext_ref, created_at FROM pq_customers "
+                                "WHERE id = ?", (cid,)).fetchone()
+        if not r:
+            raise KeyError(cid)
+        return dict(zip(("id", "name", "email", "phone", "source", "notes", "ext_ref", "created_at"), r))
+
+    def customers(self) -> dict:
+        """Every customer with what they've had printed, newest activity first, plus totals per source (where to
+        spend advertising time). An order = one order no.; tickets without one count one order per day made."""
+        with self.lock:
+            custs = self.db.execute("SELECT id, name, email, phone, source, notes, created_at FROM pq_customers").fetchall()
+            rows = self.db.execute("SELECT customer, order_no, substr(created_at, 1, 10), status, created_at, done_at "
+                                   "FROM pq_tickets WHERE deleted_at IS NULL AND customer IS NOT NULL AND customer != ''"
+                                   ).fetchall()
+        stats: dict[str, dict] = {}
+        for cust, order_no, day, status, created, done in rows:
+            s = stats.setdefault(cust.casefold(), {"orders": set(), "done": 0, "open": 0, "last": ""})
+            s["orders"].add(f"#{order_no}" if order_no else f"@{day}")
+            s["done" if status == "done" else "open"] += 1
+            s["last"] = max(s["last"], done or created or "")
+        out, by_src = [], {}
+        for cid, name, email, phone, source, notes, created in custs:
+            s = stats.get(name.casefold(), {"orders": set(), "done": 0, "open": 0, "last": ""})
+            c = {"id": cid, "name": name, "email": email, "phone": phone, "source": source, "notes": notes,
+                 "orders": len(s["orders"]), "prints_done": s["done"], "open": s["open"], "last": s["last"] or created}
+            out.append(c)
+            t = by_src.setdefault(source or "", {"source": source or "", "customers": 0, "repeat": 0, "orders": 0,
+                                                 "prints_done": 0})
+            t["customers"] += 1
+            t["repeat"] += c["orders"] > 1
+            t["orders"] += c["orders"]
+            t["prints_done"] += c["prints_done"]
+        out.sort(key=lambda c: c["last"], reverse=True)
+        srcs = sorted(by_src.values(), key=lambda t: (t["source"] == "", -t["orders"], t["source"].casefold()))
+        return {"customers": out, "sources": srcs}
+
+    def customer(self, cid: int) -> dict:
+        c = self._cust(cid)
+        c["tickets"] = sorted(self._rows("deleted_at IS NULL AND customer = ? COLLATE NOCASE", (c["name"],)),
+                              key=lambda t: (t["done_at"] or t["created_at"] or ""), reverse=True)
+        return c
+
+    def save_customer(self, cid: Optional[int], body: dict) -> dict:
+        """New (cid None) or changed customer. A new name is also changed on all their tickets."""
+        sets = {k: _clean(body.get(k), n) for k, n in self.CUST_FIELDS.items() if k in body}
+        if "notes" in body:
+            sets["notes"] = (body.get("notes") or "").strip()[:2000] or None
+        name = _clean(body.get("name"), 80) if "name" in body else None
+        with self.lock:
+            if cid is None:
+                if not name:
+                    raise PQError("give the customer a name")
+                if self.db.execute("SELECT 1 FROM pq_customers WHERE name = ?", (name,)).fetchone():
+                    raise PQError(f"there's already a customer called {name}")
+                cid = self.db.execute("INSERT INTO pq_customers (name, created_at) VALUES (?, ?)",
+                                      (name, _iso(_now()))).lastrowid
+            else:
+                old = self.db.execute("SELECT name FROM pq_customers WHERE id = ?", (cid,)).fetchone()
+                if not old:
+                    raise KeyError(cid)
+                if "name" in body:
+                    if not name:
+                        raise PQError("give the customer a name")
+                    clash = self.db.execute("SELECT id FROM pq_customers WHERE name = ? AND id != ?", (name, cid)).fetchone()
+                    if clash:
+                        raise PQError(f"there's already a customer called {name}")
+                    sets["name"] = name
+                    self.db.execute("UPDATE pq_tickets SET customer = ? WHERE customer = ? COLLATE NOCASE", (name, old[0]))
+            if sets:
+                self.db.execute(f"UPDATE pq_customers SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?",
+                                (*sets.values(), cid))
+            self.db.commit()
+        return self.customer(cid)
 
     def ticket(self, tid: int) -> dict:
         rows = self._rows("id = ?", (tid,))
@@ -667,6 +770,7 @@ class PrintQueue:
         """One ticket per copy of each plate row. body: name, category_id, source {loc, path, pasted}, rows
         [{plate, colors, multi, min_size, copies}], due, customer, order_no, notes, tags."""
         tags = clean_tags(body.get("tags"))
+        self._ensure_customer(body.get("customer"))
         cats = {c["id"] for c in self.categories()}
         cat = body.get("category_id") if body.get("category_id") in cats else self.categories()[0]["id"]
         src = body.get("source") or {}
@@ -746,6 +850,8 @@ class PrintQueue:
             sets["notes"] = (body["notes"] or "").strip()[:2000] or None
         if "tags" in body:
             sets["tags"] = json.dumps(clean_tags(body["tags"]))
+        if "customer" in body:
+            self._ensure_customer(body["customer"])
         if "path_shown" in body and t["file_kind"] == "path" and "source" not in body:
             sets["path_shown"] = (body["path_shown"] or "").strip()[:500] or None
         if "source" in body:
@@ -1151,4 +1257,5 @@ class PrintQueue:
                 "sizes": SIZES, "card_fields": CARD_FIELDS, "categories": cats, "printers": prs,
                 "not_added": [{"id": p["id"], "name": p.get("name"), "model": p.get("model")}
                               for p in printers if p["id"] not in added],
-                "done": self.done(), "inbox_count": self.inbox_count(), "tags": self.all_tags()}
+                "done": self.done(), "inbox_count": self.inbox_count(), "tags": self.all_tags(),
+                "customer_names": self.customer_names()}
