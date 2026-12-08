@@ -184,12 +184,12 @@
 </dialog>
 
 <!-- Control panel: light, speed, temps, fans, AMS slots, start a print -->
-<dialog class="sheet" id="panelDlg" aria-labelledby="panelTitle">
+<dialog class="cam-dlg pnl-dlg" id="panelDlg" aria-labelledby="panelTitle">
   <div class="sheet-head">
     <div><h2 id="panelTitle">Controls</h2><p class="muted" id="panelSub"></p></div>
     <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
   </div>
-  <div class="sheet-body" id="panelBody"></div>
+  <div class="sheet-body"><section class="sec" id="panelCtl"></section><div class="pnl-body" id="panelBody"></div></div>
   <input type="hidden" id="panelPick">
 </dialog>
 

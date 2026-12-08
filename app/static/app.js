@@ -363,7 +363,7 @@ function ctlHTML(p, where) {
   // Why there are no controls (e.g. Developer Mode off) shows even when nothing is printing.
   const why = blocked || (where === "details" && !p.control?.panel ? p.control?.panel_blocked : "") || "";
   const note = n ? n.text : why;
-  const more = p.control?.panel ? `<button type="button" class="btn ghost" data-panel="${esc(p.id)}">More controls…</button>` : "";
+  const more = p.control?.panel && where !== "panel" ? `<button type="button" class="btn ghost" data-panel="${esc(p.id)}">More controls…</button>` : "";
   // Bambu: the panel needs Developer Mode reported on. Not reported yet (A1 / P1 often don't): offer a check.
   const check = where === "details" && p.family === "bambu" && !p.control?.panel && p.status?.connection === "online"
     && p.status?.link !== "cloud"
@@ -380,6 +380,7 @@ function renderCtl(id) {
   if ($("#camDlg").open && $("#camDlg").dataset.for === id) morph($("#camCtl"), ctlHTML(p, "cam"));
   const sec = $("#ctlSec");
   if (sec && state.detailsId === id) morph(sec, `<h3>Control</h3>${ctlHTML(p, "details")}`);
+  if (window.panelCtl) window.panelCtl(id);
 }
 async function sendCtl(id, action) {
   const p = state.printers.find((x) => x.id === id);

@@ -18,10 +18,24 @@ async function openPanel(id) {
   $("#panelTitle").textContent = p ? `${p.name}: controls` : "Controls";
   $("#panelSub").textContent = p ? `${p.maker} ${p.model}` : "";
   $("#panelBody").innerHTML = `<p class="muted">Loading…</p>`;
+  pnlCtl(id);
+  // its own popup, like the U1 Remote Screen: Details (where "More controls…" lives) steps aside
+  if ($("#detailsDlg").open) $("#detailsDlg").close();
   if (!$("#panelDlg").open) $("#panelDlg").showModal();
   await pnlLoad();
 }
 window.openPanel = openPanel;
+
+// Pause / Resume / Stop at the top of the popup, kept live by app.js's renderCtl
+function pnlCtl(id) {
+  if (id !== panel.id) return;
+  const p = pnlPrinter();
+  const html = p && typeof ctlHTML === "function" ? ctlHTML(p, "panel") : "";
+  const el = $("#panelCtl");
+  el.hidden = !html;
+  if (html) morph(el, `<h3>Print</h3>${html}`);
+}
+window.panelCtl = pnlCtl;
 
 async function pnlLoad() {
   try { panel.info = await api("GET", `/api/printers/${panel.id}/panel`); }

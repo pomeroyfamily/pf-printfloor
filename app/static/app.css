@@ -836,3 +836,10 @@ html { scrollbar-gutter: stable; }
 .pnl-set input[type=color] { width: 48px; padding: 2px; }
 .pnl-name { min-width: 96px; font-weight: 600; font-size: 14px; }
 .pnl-seg button { min-width: 72px; }
+
+/* Printer controls: their own popup in the middle of the screen, like the U1 Remote Screen */
+.cam-dlg.pnl-dlg { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); flex-direction: column; overflow: hidden; }
+.cam-dlg.pnl-dlg[open] { display: flex; }
+.pnl-dlg .sheet-body { overflow-y: auto; padding: 4px 20px 24px; }
+.pnl-body { display: grid; gap: 22px; align-content: start; }
+@media (max-width: 560px) { .cam-dlg.pnl-dlg { inset: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; } }
