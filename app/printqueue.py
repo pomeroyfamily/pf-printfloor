@@ -371,6 +371,8 @@ class PrintQueue:
                     self.db.execute(f"ALTER TABLE pq_tickets ADD COLUMN {c} TEXT")
             if "tags" not in tcols:                                # 0.7.9: free-typed tags, JSON list
                 self.db.execute("ALTER TABLE pq_tickets ADD COLUMN tags TEXT")
+            if "img_v" not in tcols:                               # 0.7.11: version of the file its picture is from
+                self.db.execute("ALTER TABLE pq_tickets ADD COLUMN img_v TEXT")
             # 0.7.10: every customer name already on a ticket gets a customer record
             self.db.execute("INSERT OR IGNORE INTO pq_customers (name, created_at) SELECT customer, MIN(created_at) "
                             "FROM pq_tickets WHERE customer IS NOT NULL AND customer != '' GROUP BY customer COLLATE NOCASE")
@@ -390,10 +392,13 @@ class PrintQueue:
                 "saved_locations": v.get("locations") or [],
                 "env_locations": env,
                 "done_days": int(v.get("done_days") or 3),
+                # how often pictures are checked against their files (minutes; 0 = never)
+                "image_check_min": int(v["image_check_min"]) if v.get("image_check_min") is not None else 10,
                 "card_defaults": [f for f in (v.get("card_defaults") or []) if f in CARD_FIELDS]}
 
     def set_settings(self, enabled: Optional[bool] = None, locations: Optional[list[dict]] = None,
-                     done_days: Optional[int] = None, card_defaults: Optional[list[str]] = None) -> dict[str, Any]:
+                     done_days: Optional[int] = None, card_defaults: Optional[list[str]] = None,
+                     image_check_min: Optional[int] = None) -> dict[str, Any]:
         cur = self.settings()
         cur["locations"] = cur.pop("saved_locations")
         cur.pop("env_locations", None)
@@ -401,6 +406,8 @@ class PrintQueue:
             cur["enabled"] = bool(enabled)
         if done_days is not None:
             cur["done_days"] = max(0, min(int(done_days), 365))
+        if image_check_min is not None:
+            cur["image_check_min"] = max(0, min(int(image_check_min), 1440))
         if card_defaults is not None:
             cur["card_defaults"] = [f for f in card_defaults if f in CARD_FIELDS]
         if locations is not None:
@@ -555,6 +562,40 @@ class PrintQueue:
                             "value = excluded.value", (key, json.dumps(value)))
             self.db.commit()
 
+    def refresh_images(self) -> int:
+        """Pictures follow their files. For every ticket still on the board (waiting, lined up, done inside the done
+        window): a file saved again (new modified time / size) gets a new picture version, so browsers fetch it
+        again; a pasted path that wasn't found before but now is (file copied in later) gets its picture. The
+        link to its prints (match key) never changes. Returns how many tickets changed."""
+        cut = _iso(_now() - timedelta(days=self.settings()["done_days"]))
+        rows = self._rows("deleted_at IS NULL AND (status != 'done' OR done_at >= ?)", (cut,))
+        changes: list[tuple[int, dict]] = []
+        for t in rows:
+            sets: dict[str, Any] = {}
+            if not t["loc_id"] and t["path_shown"] and t["file_kind"] not in ("none",):
+                loc, rel = self.from_pasted(t["path_shown"])
+                if loc:
+                    try:
+                        info = self.file_info(loc, rel, None)
+                    except (PQError, OSError):
+                        info = None
+                    if info and info.get("loc"):
+                        sets.update(loc_id=info["loc"], rel_path=info["path"], file_kind=info["kind"])
+                        t = {**t, **sets}
+            src = self.image_path(t) if t.get("loc_id") else None
+            v = file_version(src[0]) if src else None
+            if v != t.get("img_v"):
+                sets["img_v"] = v
+            if sets:
+                changes.append((t["id"], sets))
+        if changes:
+            with self.lock:
+                for tid, sets in changes:
+                    self.db.execute(f"UPDATE pq_tickets SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?",
+                                    (*sets.values(), tid))
+                self.db.commit()
+        return len(changes)
+
     def image_path(self, t: dict) -> Optional[tuple[Path, Optional[int]]]:
         if not t.get("loc_id"):
             return None
@@ -637,7 +678,7 @@ class PrintQueue:
     # ------------------------------------------------------------------ tickets
     COLS = ("id, name, category_id, position, status, printer_id, line_pos, file_kind, path_shown, loc_id, rel_path, "
             "plate, picked, match_key, colors, multi, min_size, due, customer, order_no, notes, card_fields, "
-            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result, tags")
+            "created_at, done_at, done_printer, done_job_id, deleted_at, fail_at, fail_printer, fail_result, tags, img_v")
 
     def _rows(self, where: str, args: tuple = ()) -> list[dict]:
         names = [c.strip() for c in self.COLS.split(",")]

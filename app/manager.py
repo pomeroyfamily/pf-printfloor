@@ -78,6 +78,7 @@ class Manager:
         self._names_checked: set[str] = set()
         self._subs: set[asyncio.Queue] = set()
         self._bambu_hours_task: Optional[asyncio.Task] = None
+        self._pq_images_task: Optional[asyncio.Task] = None
         self.cameras = Cameras()
         self.plugs = Plugs(store)
         self.autocycle = AutoCycle(store, self.plugs, self.status.get, self.broadcast_printers)
@@ -97,12 +98,15 @@ class Manager:
             for cfg in self.store.list():
                 self._start(cfg)
             self._bambu_hours_task = asyncio.create_task(self._bambu_hours_loop())
+            self._pq_images_task = asyncio.create_task(self._pq_images_loop())
             self.autocycle.start(self.store.list)
             self.notifier.start()
 
     async def stop(self) -> None:
         if self._bambu_hours_task:
             self._bambu_hours_task.cancel()
+        if getattr(self, "_pq_images_task", None):
+            self._pq_images_task.cancel()
         self.cameras.stop_all()
         self.plugs.stop()
         self.autocycle.stop()
@@ -118,6 +122,20 @@ class Manager:
 
     # ------------------------------------------------------------------ Bambu lifetime hours (account)
     BAMBU_HOURS_EVERY_S = 600
+
+    async def _pq_images_loop(self) -> None:
+        """Print Queue pictures follow their files: every few minutes (Queue settings), check each ticket's file and
+        tell browsers when one changed."""
+        await asyncio.sleep(30)
+        while True:
+            every = 10
+            try:
+                every = self.pq.settings().get("image_check_min", 10)
+                if every and await asyncio.to_thread(self.pq.refresh_images):
+                    self._broadcast({"type": "pq"})
+            except Exception as e:  # noqa: BLE001 - never kill the loop
+                log.info("Print Queue pictures: %s", e)
+            await asyncio.sleep(max(1, every or 10) * 60)
 
     async def _bambu_hours_loop(self) -> None:
         await asyncio.sleep(20)                                  # let drivers connect / serials arrive first

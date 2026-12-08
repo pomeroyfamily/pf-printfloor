@@ -38,7 +38,8 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
     @app.put("/api/pq/settings")
     async def pq_settings(request: Request, body: dict):
         out = run(pq(request).set_settings, enabled=body.get("enabled"), locations=body.get("locations"),
-                  done_days=body.get("done_days"), card_defaults=body.get("card_defaults"))
+                  done_days=body.get("done_days"), card_defaults=body.get("card_defaults"),
+                  image_check_min=body.get("image_check_min"))
         changed(request)
         return out
 
@@ -174,7 +175,9 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
         data = plate_image(*src) if src else None
         if not data:
             raise HTTPException(404, "no picture")
-        return Response(data, media_type=image_type(data), headers={"Cache-Control": "private, max-age=300"})
+        # the URL carries the file's version (?v=), so a changed file is a new URL: cache the old one for good
+        cache = "private, max-age=31536000, immutable" if request.query_params.get("v") else "private, max-age=300"
+        return Response(data, media_type=image_type(data), headers={"Cache-Control": cache})
 
     # ---- files
     @app.get("/api/pq/browse")
