@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app import config
 from app.cloud import bambu as bc
 from app.manager import Manager
-from app.models import ConnState, FilamentSlot, FilamentUnit, PrinterStatus, Temperature
+from app.models import ConnState, FilamentSlot, FilamentUnit, JobState, PrinterStatus, Temperature
 from app.printqueue import detect_slots, detect_toolheads, norm_name, warnings_for
 from app.web import create_app
 
@@ -365,3 +365,46 @@ def test_category_colors(env):
     assert env.put("/api/pq/categories", json={"categories": items}).status_code == 200
     c = cats(env)
     assert c["Next"]["color"] == "#FF0000" and c["Resupply"]["color"] is None and c["Customer"]["color"] == "#22C55E"
+
+
+def test_failed_prints_due_sort_customer_group_and_next_up(env):
+    mgr = env.app.state.mgr
+    p = env.post("/api/printers", json=BAMBU).json()
+    env.post("/api/pq/printers", json={"printer_id": p["id"]})
+    mgr.status[p["id"]] = online(p["id"], [unit("external", "External spool", 1, "external")])
+    mgr.pq.observe(mgr.status[p["id"]])
+    c = cats(env)
+    owl = env.post("/api/pq/tickets", json={"name": "Owl", "category_id": c["Filler"]["id"]}).json()[0]
+    env.post(f"/api/pq/tickets/{owl['id']}/assign", json={"printer_id": p["id"]})
+
+    # failed / cancelled print with the ticket's name: noted on it (no inbox), cleared by hand or when done
+    assert mgr.pq.on_job_ended({"type": "job_ended", "printer_id": p["id"], "result": "failed", "job": "Owl"}) == "failed"
+    t = env.get("/api/pq/board").json()["printers"][0]["lineup"][0]
+    assert t["fail_result"] == "failed" and t["fail_printer"] == p["id"] and t["fail_at"]
+    assert env.get("/api/pq/board").json()["inbox_count"] == 0
+    assert env.post(f"/api/pq/tickets/{owl['id']}/clear-fail").json()["fail_at"] is None
+    mgr.pq.on_job_ended({"type": "job_ended", "printer_id": p["id"], "result": "cancelled", "job": "Owl"})
+    assert mgr.pq.ticket(owl["id"])["fail_result"] == "cancelled"
+    assert mgr.pq.on_job_ended({"type": "job_ended", "printer_id": p["id"], "result": "failed", "job": "Nope"}) is None
+    mgr.pq.mark_done(owl["id"], p["id"])
+    assert mgr.pq.ticket(owl["id"])["fail_at"] is None
+
+    # due-date sort and customer grouping are stored per category
+    cid = c["Customer"]["id"]
+    assert env.put(f"/api/pq/categories/{cid}/view", json={"sort": "due", "filter": {"group": "customer"}}).status_code < 300
+    cc = cats(env)["Customer"]
+    assert cc["sort"] == "due" and cc["filter"]["group"] == "customer"
+
+    # free printer, empty line-up: next up keeps a customer's order together on the printer that did part of it
+    mk = lambda n, cat, **kw: env.post("/api/pq/tickets", json={"name": n, "category_id": cat, **kw}).json()[0]
+    a1 = mk("A part 1", cid, customer="Ann", order_no="7")
+    mk("Rush", c["Next"]["id"])
+    a2 = mk("A part 2", cid, customer="Ann", order_no="7")
+    mgr.status[p["id"]].state = JobState.IDLE
+    nxt = env.get("/api/pq/board").json()["printers"][0]["next"]
+    assert nxt["name"] == "Rush"                                                  # nothing done for Ann here yet
+    mgr.pq.mark_done(a1["id"], p["id"])
+    nxt = env.get("/api/pq/board").json()["printers"][0]["next"]
+    assert nxt["ticket_id"] == a2["id"] and "Ann" in nxt["why"]
+    env.post(f"/api/pq/tickets/{a2['id']}/assign", json={"printer_id": p["id"]})
+    assert env.get("/api/pq/board").json()["printers"][0]["next"] is None          # something lined up already
