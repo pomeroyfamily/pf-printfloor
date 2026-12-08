@@ -324,7 +324,8 @@ function pqMoreMenu(btn, tid) {
   pqPop(btn, `
     <button type="button" role="menuitem" data-a="edit">Edit</button>
     <button type="button" role="menuitem" data-a="dup">Duplicate</button>
-    ${t.path_shown ? `<button type="button" role="menuitem" data-a="copy">Copy path</button>` : ""}
+    ${t.path_shown ? `<button type="button" role="menuitem" data-a="copydir">Copy folder path</button>
+    <button type="button" role="menuitem" data-a="copy">Copy file path</button>` : ""}
     ${lined && idx > 0 ? `<button type="button" role="menuitem" data-a="up">Move up</button>` : ""}
     ${lined && idx < p.lineup.length - 1 ? `<button type="button" role="menuitem" data-a="down">Move down</button>` : ""}
     ${lined ? `<button type="button" role="menuitem" data-a="back">Back to the queue</button>` : ""}
@@ -341,6 +342,7 @@ function pqMoreMenu(btn, tid) {
     if (a === "edit") pqOpenEdit(t);
     else if (a === "dup") pqDo(() => api("POST", `/api/pq/tickets/${tid}/duplicate`));
     else if (a === "copy") pqCopy(t.path_shown);
+    else if (a === "copydir") pqCopy(pqFolderOf(t.path_shown));
     else if (a === "assign") pqDo(() => api("POST", `/api/pq/tickets/${tid}/assign`, { printer_id: b.dataset.pid }));
     else if (a === "back") pqDo(() => api("POST", `/api/pq/tickets/${tid}/assign`, { printer_id: null }));
     else if (a === "cat") {
