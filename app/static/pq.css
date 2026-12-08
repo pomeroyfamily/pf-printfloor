@@ -10,11 +10,12 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 /* Categories share ~40% of the width, printers ~60% as a grid of cards (layout C, 2026-12-07). Categories get
    at least ~200px each (up to 60% of the width) so none is cut off; past that they scroll sideways. */
 .pq-board { display: grid; gap: 16px; align-items: start;
-  grid-template-columns: minmax(min(calc(var(--ncat, 3) * 212px - 12px), 60%), 2fr) minmax(0, 3fr); }
-.pq-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 12px; overflow-x: auto;
+  grid-template-columns: minmax(min(calc(var(--ncat, 3) * max(212px, calc(var(--tsize, 96px) + 56px)) - 12px), 60%), 2fr) minmax(0, 3fr); }
+.pq-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max(200px, calc(var(--tsize, 96px) + 44px)), 1fr); gap: 12px; overflow-x: auto;
   padding-bottom: 6px; align-items: start; }
 .pq-pane-seg { display: none; }
 .pq-col, .pq-printer { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-width: 0; }
+.pq-col-head .pq-addcat { width: 26px; height: 26px; min-height: 0; font-size: 18px; line-height: 1; }
 .pq-col-head, .pq-pr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pq-col-head h3, .pq-pr-head h3 { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pq-prio { font-size: 12px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; }
@@ -25,18 +26,23 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 .pq-chip .n { color: var(--muted); white-space: nowrap; }
 .pq-chip .chip-clear { min-height: 0; padding: 2px 6px; font-size: 12px; }
 
-.pq-list { display: grid; gap: 8px; min-height: 48px; border-radius: 8px; align-content: start; }
+.pq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 48px; border-radius: 8px; align-content: start; }
 .pq-list.over { outline: 2px dashed var(--printing); outline-offset: 2px; }
 .pq-empty { font-size: 13px; text-align: center; padding: 12px 4px; }
 .pq-marker { height: 3px; border-radius: 2px; background: var(--printing); }
 
-.pq-ticket { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; align-items: start; background: var(--surface-2);
+/* Picture + name side by side; with a big picture (size slider) in a narrow column the name wraps below it */
+.pq-ticket { display: flex; flex-wrap: wrap; position: relative; padding-right: 36px !important; gap: 8px; align-items: flex-start; background: var(--surface-2);
   border: 1px solid var(--line); border-radius: 10px; padding: 6px; cursor: grab; }
-.pq-ticket.line { grid-template-columns: auto 56px 1fr auto; }
+.pq-ticket > .pq-img { flex: none; max-width: 100%; height: auto; aspect-ratio: 1; }
+.pq-ticket > .pq-tbody { flex: 1 1 110px; }
+.pq-ticket > .pq-more { position: absolute; top: 4px; right: 4px; }
 .pq-ticket.dragging { opacity: .4; }
 .pq-ticket:hover { border-color: var(--muted); }
 .pq-n { font-weight: 700; color: var(--muted); font-size: 13px; padding-top: 2px; min-width: 14px; text-align: right; }
-.pq-img { width: 56px; height: 56px; border-radius: 6px; object-fit: contain; background: var(--surface); display: block; }
+.pq-img { width: var(--tsize, 96px); height: var(--tsize, 96px); border-radius: 6px; object-fit: contain; background: var(--surface); display: block; }
+img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
+.pq-donelist .pq-img { width: 56px; height: 56px; }
 .pq-img.ph { display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--muted); border: 1px dashed var(--line); }
 .pq-tbody { min-width: 0; }
 .pq-name { font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
@@ -191,14 +197,46 @@ body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden;
 .pq-bbody[data-view="list"] .pq-bico { width: 22px; height: 22px; }
 .pq-bbody[data-view="list"] .pq-bico.file { width: auto; min-width: 34px; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
 /* Icons */
-.pq-bbody[data-view="icons"] .pq-bitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; align-content: start; }
+.pq-bbody[data-view="icons"] .pq-bitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--bsize, 160px) + 20px), 1fr)); gap: 6px; align-content: start; }
 .pq-bbody[data-view="icons"] .pq-bitem { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 8px 6px; text-align: center; font-size: 13px; }
-.pq-bthumb { width: 112px; height: 112px; display: grid; place-items: center; }
+.pq-bthumb { width: 100%; max-width: var(--bsize, 160px); aspect-ratio: 1; display: grid; place-items: center; }
 .pq-bthumb img { width: 100%; height: 100%; object-fit: contain; }
-.pq-bthumb .pq-bico { width: 72px; height: 72px; }
-.pq-bthumb .pq-bico.file { width: 72px; height: 88px; border: 2px solid var(--line); border-radius: 8px; font-size: 14px; }
+.pq-bthumb .pq-bico { width: 60%; height: 60%; }
+.pq-bthumb .pq-bico.file { width: 55%; height: 70%; border: 2px solid var(--line); border-radius: 8px; font-size: 14px; }
 @media (max-width: 560px) {
-  .pq-bbody[data-view="icons"] .pq-bitems { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
-  .pq-bthumb { width: 84px; height: 84px; }
+  .pq-bbody[data-view="icons"] .pq-bitems { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--bsize, 160px) + 12px), 46%), 1fr)); }
+  .pq-browse-dlg .modal-head { flex-wrap: wrap; }
+  .pq-browse-dlg .modal-head h2 { flex: 1 1 auto; }
+  .pq-browse-dlg #pqBrowseSizeWrap { order: 5; flex: 1 1 100%; }
+  .pq-browse-dlg #pqBrowseSizeWrap input { flex: 1; width: auto; }
   .pq-crumbs { padding: 0 16px 8px; }
 }
+.pq-bsize { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.pq-bsize[hidden] { display: none; }
+.pq-bsize input { width: 120px; accent-color: var(--ink); }
+@media (max-width: 560px) { .pq-tsize { display: none; } }
+
+/* lined-up ticket from a colored category (e.g. Customer): bar on the left */
+.pq-ticket.has-cat { border-left: 6px solid var(--cat); padding-left: 8px; }
+.pq-catcolor { font-size: 13px; }
+.pq-catcolor input[type=color] { width: 34px; height: 28px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); }
+.pq-catcolor input[type=color]:disabled { opacity: .35; }
+/* a colored category: its header in that color (same color as the bar on its cards on printers) */
+.pq-col.has-cat { border-top: 4px solid var(--cat); }
+.pq-col.has-cat .pq-col-head { background: color-mix(in srgb, var(--cat) 18%, transparent); margin: -10px -10px 8px; padding: 8px 10px;
+  border-radius: calc(var(--radius) - 4px) calc(var(--radius) - 4px) 0 0; }
+.pq-col.has-cat .pq-col-head h3 { color: color-mix(in srgb, var(--cat) 65%, var(--ink)); }
+.pq-col-head h3 { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.2; }
+
+/* printer kind at a glance: toolheads + size (+ color slots) */
+.pq-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 8px; }
+.pq-tag { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid transparent; }
+.pq-tag.th-single { background: color-mix(in srgb, #64748b 18%, transparent); color: color-mix(in srgb, #64748b 70%, var(--ink)); }
+.pq-tag.th-multi { background: color-mix(in srgb, #8b5cf6 20%, transparent); color: color-mix(in srgb, #8b5cf6 70%, var(--ink)); }
+.pq-tag.sz-mini { background: color-mix(in srgb, #14b8a6 20%, transparent); color: color-mix(in srgb, #14b8a6 65%, var(--ink)); }
+.pq-tag.sz-standard { background: color-mix(in srgb, #3b82f6 18%, transparent); color: color-mix(in srgb, #3b82f6 70%, var(--ink)); }
+.pq-tag.sz-large { background: color-mix(in srgb, #f59e0b 22%, transparent); color: color-mix(in srgb, #f59e0b 60%, var(--ink)); }
+.pq-tag.sz-xl { background: color-mix(in srgb, #ef4444 18%, transparent); color: color-mix(in srgb, #ef4444 70%, var(--ink)); }
+.pq-tag.colors { border-color: var(--line); color: var(--muted); }
+/* a lined-up ticket that doesn't fit its printer (e.g. multi-toolhead preferred on a single head) */
+.pq-ticket.line:has(.pq-warn) { outline: 2px solid color-mix(in srgb, var(--paused) 55%, transparent); outline-offset: -2px; }

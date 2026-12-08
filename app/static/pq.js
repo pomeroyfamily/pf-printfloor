@@ -64,7 +64,7 @@ window.pqShow = pqShow;
 function pqCardFields() { return pq.board.settings.card_defaults ?? []; }   // one choice for every card (Queue settings)
 function pqImg(t, cls = "pq-img") {
   // ?k= changes with the file and plate, so a ticket edited to another plate doesn't show the old cached picture
-  return t.has_image ? `<img class="${cls}" src="/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}" alt="" loading="lazy" draggable="false">`
+  return t.has_image ? `<img class="${cls}" data-pq-pic="${t.id}" title="Show bigger" src="/api/pq/tickets/${t.id}/image?k=${encodeURIComponent(t.match_key || "")}" alt="" loading="lazy" draggable="false">`
                      : `<div class="${cls} ph" aria-hidden="true">${t.file_kind === "none" ? "💡" : t.file_kind === "stl" ? "STL" : "📄"}</div>`;
 }
 function pqFieldsHtml(t) {
@@ -83,7 +83,10 @@ function pqFieldsHtml(t) {
 function pqTicketHtml(t, opts = {}) {
   const warn = (t.warnings || []).length
     ? `<div class="pq-warn" title="${esc(t.warnings.join(" · "))}">⚠ ${esc(t.warnings.join(" · "))}</div>` : "";
-  return `<article class="pq-ticket${opts.line ? " line" : ""}" draggable="true" data-tid="${t.id}">
+  // On a printer: a bar in the color of the category it came from (e.g. Customer), set in Queue settings
+  const cat = opts.line ? pq.board.categories.find((c) => c.id === t.category_id) : null;
+  const bar = cat?.color ? ` style="--cat:${esc(cat.color)}" title="From ${esc(cat.name)}"` : "";
+  return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}"${bar} draggable="true" data-tid="${t.id}">
     ${opts.n != null ? `<span class="pq-n">${opts.n}</span>` : ""}
     ${pqImg(t)}
     <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqFieldsHtml(t)}${warn}</div>
@@ -128,10 +131,11 @@ function pqRenderBoard(b) {
   $("#pqDoneBtn").textContent = b.done.length ? `Done (${b.done.length})` : "Done";
   $("#pqCols").innerHTML = b.categories.map((c) => {
     const shown = pqView(c);
-    return `<section class="pq-col" data-cid="${c.id}">
+    return `<section class="pq-col${c.color ? " has-cat" : ""}" data-cid="${c.id}"${c.color ? ` style="--cat:${esc(c.color)}"` : ""}>
       <header class="pq-col-head">
         <h3>${esc(c.name)}</h3><span class="pq-prio" title="Priority">P${c.priority}</span>
         <span class="pq-count">${c.tickets.length}</span>
+        <button type="button" class="icon-btn mini pq-addcat" data-pq-new="${c.id}" aria-label="New in ${esc(c.name)}" title="New in ${esc(c.name)}">+</button>
         <button type="button" class="icon-btn mini pq-viewbtn" data-pq-view="${c.id}" aria-label="Sort and filter ${esc(c.name)}" title="Sort and filter">⇅</button>
       </header>
       ${pqViewChip(c, shown.length)}
@@ -163,8 +167,13 @@ function pqRenderPrinter(p) {
   const now = PQ_ACTIVE.has(p.state) && p.job
     ? `<div class="pq-now"><span>${esc(p.job)}</span>${p.progress != null ? `<b>${Math.round(p.progress)}%</b>` : ""}</div>` : "";
   const idle = p.connection === "online" && !PQ_ACTIVE.has(p.state);
+  // What kind of printer at a glance: toolheads (single / multi) and size, color-coded
+  const th = Number(p.toolheads) || 0;
+  const tags = `<div class="pq-tags">${th ? `<span class="pq-tag ${th > 1 ? "th-multi" : "th-single"}" title="Toolheads">${th > 1 ? `${th} heads` : "1 head"}</span>` : ""}${
+    p.size ? `<span class="pq-tag sz-${esc(String(p.size).toLowerCase())}" title="Size">${esc(p.size)}</span>` : ""}${
+    p.slots ? `<span class="pq-tag colors" title="Color slots">${p.slots} color${p.slots === 1 ? "" : "s"}</span>` : ""}</div>`;
   el.innerHTML = `<header class="pq-pr-head"><i class="pq-dot ${cls}" aria-hidden="true"></i>
-      <h3>${esc(p.name)}</h3><span class="muted">${esc(label)}</span></header>
+      <h3>${esc(p.name)}</h3><span class="muted">${esc(label)}</span></header>${tags}
     ${now}
     <div class="pq-list pq-lineup" data-drop="line" data-pid="${esc(p.printer_id)}">
       ${p.lineup.map((t, i) => pqTicketHtml(t, { line: true, n: i + 1 })).join("")
@@ -307,9 +316,42 @@ function pqOptionsMenu(btn, pid) {
   });
 }
 
+// Click a picture: show it big (the printer card's preview window)
+function pqShowPic(src, title, sub) {
+  if (!src) return;
+  $("#thumbTitle").textContent = title || "";
+  $("#thumbSub").textContent = sub || "";
+  $("#thumbImg").src = src;
+  $("#thumbImg").alt = title ? `Picture of ${title}` : "";
+  $("#thumbDlg").showModal();
+}
+document.addEventListener("click", (e) => {
+  const pic = e.target.closest("[data-pq-pic], #pqNewPic img, #pqePic img");
+  if (!pic) return;
+  e.stopPropagation();
+  const t = pic.dataset.pqPic ? pqFind(Number(pic.dataset.pqPic)) : null;
+  const name = t?.name || $("#pqeName")?.value || $("#pqNewName")?.value || "";
+  pqShowPic(pic.getAttribute("src"), name, t?.path_shown || "");
+}, true);
+
+// Picture size on the cards (remembered per browser)
+function pqTSize() { try { return Number(localStorage.getItem("pqTicketSize")) || 96; } catch (_) { return 96; } }
+function pqApplyTSize() {
+  const n = Math.min(200, Math.max(40, pqTSize()));
+  document.body.style.setProperty("--tsize", `${n}px`);
+  $("#pqTicketSize").value = String(n);
+}
+$("#pqTicketSize").addEventListener("input", (e) => {
+  try { localStorage.setItem("pqTicketSize", e.target.value); } catch (_) { /* private mode */ }
+  pqApplyTSize();
+});
+pqApplyTSize();
+
 $("#pq").addEventListener("click", (e) => {
   const m = e.target.closest("[data-pq-more]");
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
+  const nw = e.target.closest("[data-pq-new]");
+  if (nw) return pqOpenNew(nw.dataset.pqNew);
   const v = e.target.closest("[data-pq-view]");
   if (v) return pqViewMenu(v, v.dataset.pqView);
   const c = e.target.closest("[data-pq-clear]");
@@ -411,9 +453,9 @@ function pqCatOptions(sel) {
 function pqBlankRow(m = {}) {
   return { plate: "", colors: m.colors ?? "", multi: !!m.multi, min_size: m.min_size || "", copies: m.copies || 1 };
 }
-function pqOpenNew() {
+function pqOpenNew(catId) {
   pq.draft = { info: null, rows: [pqBlankRow()], nameTouched: false, seq: 0 };
-  $("#pqNewCat").innerHTML = pqCatOptions(pq.board.categories[0]?.id);
+  $("#pqNewCat").innerHTML = pqCatOptions(typeof catId === "string" ? catId : pq.board.categories[0]?.id);
   ["pqNewName", "pqNewPath", "pqNewDue", "pqNewCustomer", "pqNewOrder", "pqNewNotes"].forEach((id) => { $("#" + id).value = ""; });
   $("#pqNewError").textContent = "";
   $("#pqNewMore").open = false;
@@ -664,8 +706,20 @@ async function pqBrowseGo(loc, path) {
   pqB.loc = data.loc; pqB.path = data.path || ""; pqB.data = data;
   pqBRender();
 }
+function pqBSize() { try { return Number(localStorage.getItem("pqBrowseSize")) || 160; } catch (_) { return 160; } }
+function pqBApplySize() {
+  const n = Math.min(320, Math.max(80, pqBSize()));
+  $("#pqBrowseBody").style.setProperty("--bsize", `${n}px`);
+  $("#pqBrowseSize").value = String(n);
+}
+$("#pqBrowseSize").addEventListener("input", (e) => {
+  try { localStorage.setItem("pqBrowseSize", e.target.value); } catch (_) { /* private mode */ }
+  pqBApplySize();
+});
 function pqBRenderView() {
   const v = pqBView();
+  $("#pqBrowseSizeWrap").hidden = v !== "icons";             // size only matters for Icons
+  pqBApplySize();
   document.querySelectorAll("#pqBrowseView [data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
   $("#pqBrowseBody").dataset.view = v;
 }
@@ -818,7 +872,7 @@ function pqOpenSettings() {
   const s = pq.board.settings;
   pq.settingsDraft = {
     dirty: false, enabled: s.enabled, done_days: s.done_days, card_defaults: [...s.card_defaults],
-    cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, n: c.tickets.length })),
+    cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, color: c.color || "", n: c.tickets.length })),
     moves: {}, locations: s.saved_locations.map((l) => ({ ...l })),
   };
   pqRenderSettings();
@@ -839,6 +893,8 @@ function pqRenderSettings() {
     <div class="pq-set-list">${d.cats.map((c, i) => `<div class="pq-set-row" data-i="${i}">
       <input data-k="name" maxlength="40" value="${esc(c.name)}" aria-label="Name">
       <input data-k="priority" type="number" min="1" max="999" value="${c.priority}" aria-label="Priority" class="pq-num">
+      <label class="pq-cb pq-catcolor" title="Bar on its cards when lined up on a printer"><input type="checkbox" data-k="hascolor" ${c.color ? "checked" : ""}> Color
+        <input type="color" data-k="color" value="${esc((c.color || "#22c55e").toLowerCase())}" ${c.color ? "" : "disabled"} aria-label="Color for ${esc(c.name)}"></label>
       <button type="button" class="icon-btn mini" data-mv="-1" ${i ? "" : "disabled"} aria-label="Move left">▲</button>
       <button type="button" class="icon-btn mini" data-mv="1" ${i < d.cats.length - 1 ? "" : "disabled"} aria-label="Move right">▼</button>
       <button type="button" class="icon-btn mini" data-rm aria-label="Remove">✕</button></div>`).join("")}</div>
@@ -882,7 +938,11 @@ $("#pqSettingsBody").addEventListener("input", (e) => {
   const d = pq.settingsDraft;
   d.dirty = true;
   const cat = e.target.closest("[data-i]"), loc = e.target.closest("[data-li]");
-  if (cat && e.target.dataset.k) d.cats[cat.dataset.i][e.target.dataset.k] = e.target.value;
+  if (cat && e.target.dataset.k === "hascolor") {
+    const c = d.cats[cat.dataset.i], pick = cat.querySelector('[data-k="color"]');
+    c.color = e.target.checked ? pick.value.toUpperCase() : ""; pick.disabled = !e.target.checked;
+  } else if (cat && e.target.dataset.k === "color") d.cats[cat.dataset.i].color = e.target.value.toUpperCase();
+  else if (cat && e.target.dataset.k) d.cats[cat.dataset.i][e.target.dataset.k] = e.target.value;
   if (loc && e.target.dataset.k) d.locations[loc.dataset.li][e.target.dataset.k] = e.target.value;
   if (e.target.dataset.move) d.moves[e.target.dataset.move] = e.target.value;
   if (e.target.id === "pqsEnabled") d.enabled = e.target.checked;
@@ -929,7 +989,7 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
   const d = pq.settingsDraft;
   $("#pqSettingsError").textContent = "";
   try {
-    const cats = d.cats.map((c, i) => ({ id: c.id, name: c.name, priority: Number(c.priority) || 1, ref: c.id ? null : "new" + i }));
+    const cats = d.cats.map((c, i) => ({ id: c.id, name: c.name, priority: Number(c.priority) || 1, color: c.color || "", ref: c.id ? null : "new" + i }));
     const moves = {};
     for (const c of pq.board.categories) {
       if (!d.cats.some((x) => x.id === c.id)) moves[c.id] = d.moves[c.id] || cats[0].id || cats[0].ref;
