@@ -749,6 +749,9 @@ function pqOpenEdit(t) {
         <div class="field"><span>Path</span><div class="pq-pathrow">
           <input id="pqePath" aria-label="Path" maxlength="500" value="${esc(t.path_shown || "")}" placeholder="Paste a file or folder path (optional)" autocomplete="off" spellcheck="false">
           <button type="button" class="btn" data-browse="pqePath">Browse</button></div></div>
+        <div class="pq-copyrow" id="pqeCopy" ${t.path_shown ? "" : "hidden"}>
+          <button type="button" class="btn ghost mini" data-ecopy="dir">Copy folder path</button>
+          <button type="button" class="btn ghost mini" data-ecopy="file">Copy file path</button></div>
         <p class="note" id="pqePathNote"></p>
         ${t.done_at ? `<p class="note">Done ${esc(new Date(t.done_at).toLocaleString())}</p>` : ""}
       </div>
@@ -773,7 +776,7 @@ function pqOpenEdit(t) {
       <label class="field"><span>Notes</span><textarea id="pqeNotes" rows="3" maxlength="2000">${esc(t.notes || "")}</textarea></label>
     </details>`;
   $("#pqEditError").textContent = "";
-  $("#pqEditRequeue").hidden = t.status !== "done";
+  $("#pqEditRequeue").hidden = t.status === "queued";       // lined up or done: one click back to its category
   pqEditPic();
   $("#pqEditDlg").showModal();
   if (t.path_shown) pqEditLook();
@@ -809,6 +812,7 @@ let pqEditTimer = null;
 $("#pqEditBody").addEventListener("input", (e) => {
   if (e.target.id === "pqePath") {
     pq.editPathChanged = true;
+    $("#pqeCopy").hidden = !e.target.value.trim();
     clearTimeout(pqEditTimer);
     pqEditTimer = setTimeout(pqEditLook, 400);
   }
@@ -840,8 +844,21 @@ $("#pqEditForm").addEventListener("submit", async (e) => {
   } catch (err) { $("#pqEditError").textContent = err.message; }
 });
 $("#pqEditRequeue").addEventListener("click", async () => {
-  await pqDo(() => api("POST", `/api/pq/tickets/${pq.edit.id}/requeue`));
+  const t = pq.edit;
+  await pqDo(() => t.status === "done" ? api("POST", `/api/pq/tickets/${t.id}/requeue`)
+                                       : api("POST", `/api/pq/tickets/${t.id}/assign`, { printer_id: null }));
   $("#pqEditDlg").close();
+});
+$("#pqEditDup").addEventListener("click", async () => {
+  await pqDo(() => api("POST", `/api/pq/tickets/${pq.edit.id}/duplicate`));
+  $("#pqEditDlg").close();
+  pqToast("Duplicated");
+});
+$("#pqEditBody").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ecopy]");
+  if (!b) return;
+  const p = $("#pqePath").value.trim().replace(/^"|"$/g, "");
+  if (p) pqCopy(b.dataset.ecopy === "dir" ? pqFolderOf(p) : p);
 });
 
 // ---------------------------------------------------------------- browse (New and Edit)

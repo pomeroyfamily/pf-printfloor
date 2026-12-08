@@ -283,3 +283,9 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-tagbtn { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pq-tagbtn.on { border-color: var(--printing); color: var(--printing); }
 .pq-ticket.pq-dim { opacity: .35; }
+/* Edit: copy buttons under Path; Duplicate / Back to the queue on the left of the footer */
+.pq-copyrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
+.pq-copyrow[hidden] { display: none; }
+.pq-foot-gap { flex: 1; }
+.pq-copyrow .btn { padding: 4px 10px; font-size: 13px; min-height: 30px; }
+#pqEditDlg .modal-foot { flex-wrap: wrap; }
