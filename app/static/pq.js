@@ -411,6 +411,7 @@ function pqMoreMenu(btn, tid) {
   pqPop(btn, `
     <button type="button" role="menuitem" data-a="edit">Edit</button>
     <button type="button" role="menuitem" data-a="dup">Duplicate</button>
+    <button type="button" role="menuitem" data-a="done">Mark done</button>
     ${t.file_kind === "3mf" && t.has_image ? `<button type="button" role="menuitem" data-a="dupplates">Duplicate per plate</button>` : ""}
     ${t.path_shown ? `<button type="button" role="menuitem" data-a="copydir">Copy folder path</button>
     <button type="button" role="menuitem" data-a="copy">Copy file path</button>` : ""}
@@ -422,7 +423,6 @@ function pqMoreMenu(btn, tid) {
     ${!lined ? `<div class="pq-pop-sec">Move to</div>${pq.board.categories.filter((c) => c.id !== t.category_id).map((c) =>
       `<button type="button" role="menuitem" data-a="cat" data-cid="${c.id}">${esc(c.name)}</button>`).join("")}` : ""}
     ${t.fail_at ? `<button type="button" role="menuitem" data-a="unfail">Clear failed mark</button>` : ""}
-    <button type="button" role="menuitem" data-a="done">Mark done</button>
     <button type="button" role="menuitem" data-a="del" class="pq-danger">Delete</button>`, async (e) => {
     const b = e.target.closest("[data-a]");
     if (!b) return;
