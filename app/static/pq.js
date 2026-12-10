@@ -104,8 +104,9 @@ function pqProject(pid) {
 }
 async function pqDupPlates(tid) {
   try {
-    const made = await api("POST", `/api/pq/tickets/${tid}/duplicate-plates`);
-    pqToast(made.length ? `Made ${made.length} more (one per plate)` : "Nothing to add: one plate, or every plate is already there");
+    const r = await api("POST", `/api/pq/tickets/${tid}/duplicate-plates`);
+    const bits = [r.made.length && `made ${r.made.length}`, r.linked && `linked ${r.linked} already there`].filter(Boolean);
+    pqToast(bits.length ? `Project: ${bits.join(", ")}` : "Nothing to add: one plate, or every plate is already in the project");
     pqSoon(0);
   } catch (e) { pqToast(e.message); }
 }
@@ -412,7 +413,7 @@ function pqMoreMenu(btn, tid) {
     <button type="button" role="menuitem" data-a="edit">Edit</button>
     <button type="button" role="menuitem" data-a="dup">Duplicate</button>
     <button type="button" role="menuitem" data-a="done">Mark done</button>
-    ${t.file_kind === "3mf" && t.has_image ? `<button type="button" role="menuitem" data-a="dupplates">Duplicate per plate</button>` : ""}
+    ${t.file_kind === "3mf" && t.has_image ? `<button type="button" role="menuitem" data-a="dupplates" title="One ticket per plate; tickets already made for this file are linked into the same project">Duplicate per plate</button>` : ""}
     ${t.path_shown ? `<button type="button" role="menuitem" data-a="copydir">Copy folder path</button>
     <button type="button" role="menuitem" data-a="copy">Copy file path</button>` : ""}
     ${lined && idx > 0 ? `<button type="button" role="menuitem" data-a="up">Move up</button>` : ""}

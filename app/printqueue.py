@@ -966,14 +966,16 @@ class PrintQueue:
         return self.ticket(new_id)
 
     def duplicate_plates(self, tid: int) -> list[dict]:
-        """One ticket per plate of the ticket's 3MF: the ticket keeps (or, for the whole file, takes the first) plate
-        and the other plates get a copy each, right after it, everything else the same. Plates the project already
-        has aren't made again. All of them share a project. One plate = nothing made."""
+        """One ticket per plate of the ticket's 3MF: the ticket keeps (or, for the whole file, takes the first) plate.
+        Tickets already made for other plates of the same file (waiting or lined up, not in another project) join
+        the project instead of being made again - so this also links tickets after the fact. Plates still missing
+        get a copy each, right after it, everything else the same. One plate = nothing made.
+        Returns {"made": [tickets], "linked": count}."""
         t = self.ticket(tid)
         src = self.image_path(t) if t["file_kind"] == "3mf" else None
         plates = plates_of(src[0]) if src else []
         if len(plates) <= 1:
-            return []
+            return {"made": [], "linked": 0}
         proj = t["project_id"] or f"p{tid}"
         base = re.sub(r"\s*:\s*plate\s*\d+\s*$", "", t["name"], flags=re.I) or t["name"]
         key = (t["match_key"] or "").rsplit("#", 1)[0]
@@ -983,8 +985,16 @@ class PrintQueue:
             sets.update(plate=plates[0], picked=1, name=f"{base} : plate {plates[0]}", match_key=f"{key}#{plates[0]}")
         mine = sets.get("plate", t["plate"])
         have.add(mine)
+        # the file's other open tickets with a plate join the project (after-the-fact linking)
+        others = [r for r in self._rows("deleted_at IS NULL AND status != 'done' AND id != ?", (tid,))
+                  if r["plate"] and (r["match_key"] or "").rsplit("#", 1)[0] == key and r["project_id"] in (None, proj)]
+        join = [r["id"] for r in others if r["project_id"] != proj]
+        have |= {r["plate"] for r in others}
         with self.lock:
             self.db.execute(f"UPDATE pq_tickets SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), tid))
+            if join:
+                self.db.execute(f"UPDATE pq_tickets SET project_id = ? WHERE id IN ({','.join('?' * len(join))})",
+                                (proj, *join))
             self.db.commit()
         made, last = [], tid
         for n in plates:
@@ -1005,7 +1015,7 @@ class PrintQueue:
                 self.db.commit()
             made.append(new["id"])
             last = new["id"]
-        return [self.ticket(i) for i in made]
+        return {"made": [self.ticket(i) for i in made], "linked": len(join)}
 
     def delete(self, tid: int) -> None:
         self.ticket(tid)

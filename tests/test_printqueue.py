@@ -487,26 +487,40 @@ def test_duplicate_per_plate_makes_a_project(env):
     setup_loc(env)
     c = cats(env)
     mk = lambda **kw: env.post("/api/pq/tickets", json={"category_id": c["Next"]["id"], **kw}).json()
+    dp = lambda tid: env.post(f"/api/pq/tickets/{tid}/duplicate-plates").json()
     t = mk(name="XL Grinch", source={"pasted": "Y:\\3DPrint\\XL Grinch.3mf"}, rows=[{"plate": 2, "colors": 4}],
            customer="Kate", tags=["Holiday"])[0]
-    made = env.post(f"/api/pq/tickets/{t['id']}/duplicate-plates").json()
-    assert [x["plate"] for x in made] == [1, 3]                      # 3 plates -> 3 tickets in all
+    r = dp(t["id"])
+    made = r["made"]
+    assert r["linked"] == 0 and [x["plate"] for x in made] == [1, 3]   # 3 plates -> 3 tickets in all
     assert [x["name"] for x in made] == ["XL Grinch : plate 1", "XL Grinch : plate 3"]
     assert all(x["customer"] == "Kate" and x["tags"] == ["Holiday"] and x["match_key"].endswith(f"#{x['plate']}")
                for x in made)
-    proj = env.get("/api/pq/board").json()
-    tickets = [x for x in proj["categories"][0]["tickets"]]
+    tickets = env.get("/api/pq/board").json()["categories"][0]["tickets"]
     assert [x["plate"] for x in tickets] == [2, 1, 3]                # right after the original
     assert len({x["project_id"] for x in tickets}) == 1 and tickets[0]["project_id"]
-    assert env.post(f"/api/pq/tickets/{t['id']}/duplicate-plates").json() == []   # all plates already there
+    assert dp(t["id"]) == {"made": [], "linked": 0}                  # all plates already there
     plain = env.post(f"/api/pq/tickets/{t['id']}/duplicate").json()
     assert plain["plate"] == 2 and plain["project_id"] == tickets[0]["project_id"]  # straight copy, same project
-    # whole file (no plate) -> it takes plate 1, the rest follow
-    w = mk(name="XL Grinch", source={"pasted": "Y:\\3DPrint\\XL Grinch.3mf"})[0]
-    made = env.post(f"/api/pq/tickets/{w['id']}/duplicate-plates").json()
-    assert env.get("/api/pq/board").json() and [x["plate"] for x in made] == [2, 3]
     one = mk(name="a", source={"pasted": "Y:\\3DPrint\\Grinch\\a.3mf"})[0]
-    assert env.post(f"/api/pq/tickets/{one['id']}/duplicate-plates").json() == []   # one plate: nothing
+    assert dp(one["id"]) == {"made": [], "linked": 0}                # one plate: nothing
     # New with several plates of one file = one project
     many = mk(name="XL Grinch", source={"pasted": "Y:\\3DPrint\\XL Grinch.3mf"}, rows=[{"plate": 1}, {"plate": 3}])
     assert many[0]["project_id"] and many[0]["project_id"] == many[1]["project_id"]
+
+
+def test_duplicate_per_plate_links_tickets_after_the_fact(env):
+    setup_loc(env)
+    c = cats(env)
+    mk = lambda plate: env.post("/api/pq/tickets", json={"category_id": c["Next"]["id"], "name": "G",
+                                "source": {"pasted": "Y:\\3DPrint\\XL Grinch.3mf"}, "rows": [{"plate": plate}]}).json()[0]
+    a, b = mk(1), mk(3)                                              # made one at a time: no project
+    assert a["project_id"] is None and b["project_id"] is None
+    r = env.post(f"/api/pq/tickets/{a['id']}/duplicate-plates").json()
+    assert r["linked"] == 1 and [x["plate"] for x in r["made"]] == [2]   # plate 3 joined, only plate 2 made
+    pa, pb = env.app.state.mgr.pq.ticket(a["id"]), env.app.state.mgr.pq.ticket(b["id"])
+    assert pa["project_id"] and pa["project_id"] == pb["project_id"] == r["made"][0]["project_id"]
+    # whole-file ticket takes plate 1; a done ticket of the file isn't pulled in
+    w = env.post("/api/pq/tickets", json={"category_id": c["Next"]["id"], "name": "W",
+                 "source": {"pasted": "Y:\\3DPrint\\Grinch\\a.3mf"}}).json()[0]
+    assert env.post(f"/api/pq/tickets/{w['id']}/duplicate-plates").json() == {"made": [], "linked": 0}
