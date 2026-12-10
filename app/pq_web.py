@@ -39,7 +39,7 @@ def register(app: FastAPI, mgr: Callable[[Request], Any]) -> None:
     async def pq_settings(request: Request, body: dict):
         out = run(pq(request).set_settings, enabled=body.get("enabled"), locations=body.get("locations"),
                   done_days=body.get("done_days"), card_defaults=body.get("card_defaults"),
-                  image_check_min=body.get("image_check_min"))
+                  image_check_min=body.get("image_check_min"), show_inbox=body.get("show_inbox"))
         changed(request)
         return out
 

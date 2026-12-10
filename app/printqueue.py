@@ -396,11 +396,13 @@ class PrintQueue:
                 "done_days": int(v.get("done_days") or 3),
                 # how often pictures are checked against their files (minutes; 0 = never)
                 "image_check_min": int(v["image_check_min"]) if v.get("image_check_min") is not None else 10,
+                # 0.8.0: the Inbox (prints PrintQueue couldn't match) is off until wanted; prints are still collected
+                "show_inbox": bool(v.get("show_inbox", False)),
                 "card_defaults": [f for f in (v.get("card_defaults") or []) if f in CARD_FIELDS]}
 
     def set_settings(self, enabled: Optional[bool] = None, locations: Optional[list[dict]] = None,
                      done_days: Optional[int] = None, card_defaults: Optional[list[str]] = None,
-                     image_check_min: Optional[int] = None) -> dict[str, Any]:
+                     image_check_min: Optional[int] = None, show_inbox: Optional[bool] = None) -> dict[str, Any]:
         cur = self.settings()
         cur["locations"] = cur.pop("saved_locations")
         cur.pop("env_locations", None)
@@ -410,6 +412,8 @@ class PrintQueue:
             cur["done_days"] = max(0, min(int(done_days), 365))
         if image_check_min is not None:
             cur["image_check_min"] = max(0, min(int(image_check_min), 1440))
+        if show_inbox is not None:
+            cur["show_inbox"] = bool(show_inbox)
         if card_defaults is not None:
             cur["card_defaults"] = [f for f in card_defaults if f in CARD_FIELDS]
         if locations is not None:

@@ -843,3 +843,35 @@ html { scrollbar-gutter: stable; }
 .pnl-dlg .sheet-body { overflow-y: auto; padding: 4px 20px 24px; }
 .pnl-body { display: grid; gap: 22px; align-content: start; }
 @media (max-width: 560px) { .cam-dlg.pnl-dlg { inset: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; } }
+
+/* ------------------------------------------------------------------ pinned header (0.8.0)
+   Title, the app's toolbar and the app switch stay at the top while the page scrolls. */
+.top { position: sticky; top: 0; z-index: 30; background: var(--bg);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 70%, transparent); }
+.floor-tools { display: flex; gap: 8px; flex: none; }
+.floor-tools > *, .top-actions > * { flex-shrink: 0; }
+.cam-btn { white-space: nowrap; min-width: max-content; }
+.cam-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+@media (max-width: 560px) {
+  .top { padding: 10px 12px 8px; gap: 8px; }
+  .top h1 { font-size: 20px; }
+  .floor-tools { flex: 1 1 auto; }
+  .floor-tools .size-seg { flex: 1; }
+  .top-actions .cam-btn { flex: none; }
+}
+
+/* Gear: one flyout per app */
+.menu-sub { position: relative; display: grid; }
+.menu .sub-btn { grid-template-columns: 1fr auto; }
+.menu .sub-btn::after { content: "‹"; color: var(--muted); font-weight: 700; }
+.menu-sub.open > .sub-btn { background: var(--surface-2); }
+.submenu { display: none; position: absolute; right: calc(100% + 10px); top: -7px; min-width: 220px; padding: 6px; gap: 2px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(10 14 18 / .18); }
+.menu-sub.open > .submenu { display: grid; }
+@media (max-width: 560px) {
+  .menu .sub-btn::after { content: "▾"; }
+  .menu-sub.open > .sub-btn::after { content: "▴"; }
+  .submenu { position: static; box-shadow: none; border: 0; border-left: 2px solid var(--line); border-radius: 0;
+    margin: 0 0 4px 10px; padding: 0 0 0 6px; min-width: 0; }
+}
+html { scroll-padding-top: calc(var(--toph, 0px) + 8px); }
