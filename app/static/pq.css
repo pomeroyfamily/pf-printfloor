@@ -1,6 +1,6 @@
 /* Print Queue tab (feature/print-queue). Uses app.css variables. */
 /* Queue / Cameras / PrintFloor switch; card-size buttons keep their place (hidden) outside PrintFloor */
-body[data-pq="1"] .size-seg, body[data-wall="1"] .size-seg { visibility: hidden; }
+body[data-pq="1"] .floor-tools { visibility: hidden; }
 .mode-seg #pqBtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .pq-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--fail); color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
@@ -311,3 +311,7 @@ img.pq-img, #pqNewPic img, #pqePic img { cursor: zoom-in; }
 .pq-badge.proj { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--printing) 14%, transparent);
   color: var(--ink); border: 1px solid color-mix(in srgb, var(--printing) 50%, transparent); }
 .pq-ticket.pq-hi { outline: 2px solid var(--printing); outline-offset: 1px; }
+/* Notes on a ticket: icon under the folder (or under ⋯), read-only popup */
+.pq-ticket > .pq-notebtn { position: absolute; top: 68px; right: 4px; width: 30px; height: 30px; display: grid; place-items: center; color: var(--printing); }
+.pq-ticket > .pq-notebtn.first { top: 36px; }
+.pq-notes { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; padding: 4px 10px 8px; max-height: 50vh; overflow-y: auto; }

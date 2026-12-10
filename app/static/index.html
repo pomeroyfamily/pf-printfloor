@@ -50,24 +50,28 @@
     </div>
     <div class="tools pq-bar" id="pqBar" hidden>
       <button type="button" class="btn tool-btn pq-new" id="pqNewBtn">+ New</button>
-      <button type="button" class="btn ghost tool-btn" id="pqInboxBtn">Inbox</button>
+      <button type="button" class="btn ghost tool-btn" id="pqInboxBtn" hidden>Inbox</button>
       <button type="button" class="btn ghost tool-btn pq-tagbtn" id="pqTagBtn" aria-haspopup="true" hidden>Tags</button>
       <datalist id="pqTagList"></datalist><datalist id="pqCustList"></datalist><datalist id="pqSrcList"></datalist>
-      <button type="button" class="btn ghost tool-btn" id="pqMenuBtn" aria-haspopup="menu" aria-label="More: done list and queue settings" title="Done list, queue settings">⋯</button>
+      <button type="button" class="btn ghost tool-btn" id="pqMenuBtn" aria-haspopup="menu" aria-label="More: done list and customers" title="Done list, customers">⋯</button>
       <label class="pq-bsize pq-tsize" title="Picture size on the cards"><span aria-hidden="true">▫</span>
         <input type="range" id="pqTicketSize" min="40" max="200" step="8" value="96" aria-label="Picture size on the cards">
         <span aria-hidden="true">◻</span></label>
     </div>
   </div>
   <div class="top-actions" id="topActions">
-    <div class="seg size-seg" role="group" aria-label="Card size">
-      <button type="button" data-view="full" aria-pressed="true">Full</button>
-      <button type="button" data-view="compact" aria-pressed="false">Compact</button>
-      <button type="button" data-view="list" aria-pressed="false">List</button>
+    <!-- PrintFloor only: card size + camera wall (kept in place, just hidden, in other apps so nothing moves) -->
+    <div class="floor-tools">
+      <div class="seg size-seg" role="group" aria-label="Card size">
+        <button type="button" data-view="full" aria-pressed="true">Full</button>
+        <button type="button" data-view="compact" aria-pressed="false">Compact</button>
+        <button type="button" data-view="list" aria-pressed="false">List</button>
+      </div>
+      <button type="button" class="btn ghost cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
     </div>
-    <div class="seg mode-seg" id="modeSeg" role="group" aria-label="View">
-      <button type="button" data-mode="queue" id="pqBtn" aria-pressed="false" hidden><span>Queue</span><b class="pq-badge" id="pqBadge" hidden></b></button>
-      <button type="button" data-mode="cameras" id="wallBtn" aria-pressed="false">Cameras</button>
+    <!-- one switch per app: PrintQueue | PrintFloor (| PrintLibrary later) -->
+    <div class="seg mode-seg" id="modeSeg" role="group" aria-label="App">
+      <button type="button" data-mode="queue" id="pqBtn" aria-pressed="false" hidden><span>PrintQueue</span><b class="pq-badge" id="pqBadge" hidden></b></button>
       <button type="button" data-mode="floor" aria-pressed="true">PrintFloor</button>
     </div>
     <div class="menu-wrap">
@@ -77,16 +81,27 @@
         <span class="gear-dot" id="settingsDot" hidden></span>
       </button>
       <div class="menu" id="settingsMenu" role="menu" aria-labelledby="settingsBtn" hidden>
-        <button type="button" role="menuitem" id="addBtn">Add printer</button>
-        <button type="button" role="menuitem" id="accountBtn">Bambu account</button>
-        <button type="button" role="menuitem" id="historyBtn">Job history</button>
-        <button type="button" role="menuitem" id="plugsBtn">Govee plugs</button>
-        <button type="button" role="menuitem" id="notifyBtn">Notifications</button>
-        <button type="button" role="menuitem" id="connectorBtn">AI connector (MCP)</button>
-        <button type="button" role="menuitem" id="layoutBtn">Dashboard &amp; locations</button>
-        <button type="button" role="menuitem" id="tagsBtn">Manage tags</button>
-        <button type="button" role="menuitem" id="pqSettingsMenu">Print queue</button>
-        <button type="button" role="menuitem" id="reloadBtn" hidden>Reload</button>
+        <!-- one flyout per app; what covers everything (Appearance, About) stays below -->
+        <div class="menu-sub" data-sub="floor">
+          <button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false">PrintFloor</button>
+          <div class="submenu" role="menu" aria-label="PrintFloor settings">
+            <button type="button" role="menuitem" id="addBtn">Add printer</button>
+            <button type="button" role="menuitem" id="accountBtn">Bambu account</button>
+            <button type="button" role="menuitem" id="historyBtn">Job history</button>
+            <button type="button" role="menuitem" id="plugsBtn">Govee plugs</button>
+            <button type="button" role="menuitem" id="notifyBtn">Notifications</button>
+            <button type="button" role="menuitem" id="connectorBtn">AI connector (MCP)</button>
+            <button type="button" role="menuitem" id="layoutBtn">Dashboard &amp; locations</button>
+            <button type="button" role="menuitem" id="tagsBtn">Manage tags</button>
+            <button type="button" role="menuitem" id="reloadBtn" hidden>Reload</button>
+          </div>
+        </div>
+        <div class="menu-sub" data-sub="queue">
+          <button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false">PrintQueue</button>
+          <div class="submenu" role="menu" aria-label="PrintQueue settings">
+            <button type="button" role="menuitem" id="pqSettingsMenu">Queue settings</button>
+          </div>
+        </div>
         <button type="button" role="menuitem" id="aboutBtn">About</button>
         <div class="menu-row" role="group" aria-label="Appearance">
           <span>Appearance</span>

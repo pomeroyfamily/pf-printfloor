@@ -108,7 +108,7 @@ Anycubic Kobra 3 is planned, not built.
 
 ## Installation
 
-After installing, open `http://<that computer's IP>:8765` and add printers from the gear menu (⚙ → Add printer).
+After installing, open `http://<that computer's IP>:8765` and add printers from the gear menu (⚙ → PrintFloor → Add printer).
 Everything you set up is kept in one data folder; updates never touch it.
 
 ### Docker (recommended)
@@ -213,7 +213,7 @@ Environment variables:
 | `TZ` | `UTC` | Time zone; used for the automatic power cycle if none is set in the app. |
 | `PQ_PATHS` | *(empty)* | Print queue: how your computers show a model folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. A pasted path under one of these gets plate pictures, and **Browse** (in New and Edit) shows them as drives, e.g. `Y:\`, with List or Icons view; anything else is kept as typed. Mount the folder read-only (`- /path/to/models:/models:ro`). |
 
-Everything else is configured in the app (gear menu):
+Everything else is configured in the app (gear menu; PrintFloor and PrintQueue each have their own part):
 
 - **Add printer**: from your Bambu account, from a network search (U1 / Klipper / CC), or by IP.
 - **Bambu account**: sign in (email code or authenticator app). The token is stored server-side only.
@@ -240,7 +240,7 @@ Everything else is configured in the app (gear menu):
   a printer to another location in Details.
 - **Fold the toolbar**: the small arrow at the top right hides the buttons for more room (remembered per browser);
   while folded it shows which filters and grouping are still on.
-- **Cameras** button: camera wall; it follows the current filters and lanes.
+- **Cameras** button (next to Full / Compact / List, PrintFloor only): camera wall; it follows the current filters and lanes.
   - **Fit to screen** (on the wall): the cameras you choose fill the whole screen in the best rows and columns for
     their count, with name and progress on each, for a TV at a show. **Choose cameras** picks them (remembered
     per browser). The buttons and mouse pointer hide after 3 seconds; move the mouse or tap to bring them back.

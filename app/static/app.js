@@ -1973,21 +1973,27 @@ function setWall(on) {
   syncMode();
   if (on) { renderWall(); } else { if (wall.fit) setFit(false); stopWall(); }
 }
-// Queue / Cameras / PrintFloor: one switch. The card-size buttons only apply to PrintFloor; they stay in place
-// (just hidden) in the other views so nothing in the header moves.
+// PrintQueue / PrintFloor: one switch, one button per app. The camera wall is part of PrintFloor: its own Cameras
+// button next to Full / Compact / List. Those PrintFloor tools stay in place (just hidden) in the other apps so
+// nothing in the header moves.
 function syncMode() {
-  const m = document.body.dataset.pq === "1" ? "queue" : wall.on ? "cameras" : "floor";
+  const m = document.body.dataset.pq === "1" ? "queue" : "floor";
   document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+  $("#wallBtn").setAttribute("aria-pressed", String(!!wall.on && m === "floor"));
+  // on the camera wall no card size is "on"
+  document.querySelectorAll(".size-seg [data-view]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(!wall.on && b.dataset.view === state.view)));
 }
 $("#modeSeg").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mode]");
   if (!b) return;
   if (b.dataset.mode === "queue") { if (window.pqShow) window.pqShow(true); }
-  else {
-    if (window.pqShow) window.pqShow(false);
-    if (wall.on !== (b.dataset.mode === "cameras")) setWall(b.dataset.mode === "cameras");
-  }
+  else if (window.pqShow) window.pqShow(false);
   syncMode();
+});
+$("#wallBtn").addEventListener("click", () => {
+  if (document.body.dataset.pq === "1") return;
+  setWall(!wall.on);
 });
 document.addEventListener("visibilitychange", () => {          // background tab: stop pulling camera frames
   if (!wall.on) return;
@@ -2897,15 +2903,40 @@ for (const dlg of document.querySelectorAll("dialog")) {
 }
 $("#detailsDlg").addEventListener("close", () => { state.detailsId = null; });
 // Settings menu (gear): Add printer, Bambu account
+// One flyout per app (PrintFloor, PrintQueue, later PrintLibrary): opens to the left of the menu on a wide screen,
+// in place on a phone. The app on screen opens its own flyout when the menu opens.
+function setSub(sub, open) {
+  document.querySelectorAll("#settingsMenu .menu-sub").forEach((s) => {
+    const on = open && s === sub;
+    s.classList.toggle("open", on);
+    s.querySelector(".sub-btn").setAttribute("aria-expanded", String(on));
+  });
+}
 function setMenu(open, focusFirst = false) {
   $("#settingsMenu").hidden = !open;
   $("#settingsBtn").setAttribute("aria-expanded", String(open));
-  if (open && focusFirst) $("#settingsMenu [role=menuitem]").focus();
+  if (open) setSub($(`#settingsMenu .menu-sub[data-sub="${document.body.dataset.pq === "1" ? "queue" : "floor"}"]`), true);
+  else setSub(null, false);
+  if (open && focusFirst) $("#settingsMenu .menu-sub.open .submenu [role=menuitem]:not([hidden])")?.focus();
 }
 $("#settingsBtn").addEventListener("click", (e) => setMenu($("#settingsMenu").hidden, e.detail === 0));
-$("#settingsMenu").addEventListener("click", (e) => { if (e.target.closest("[role=menuitem]")) setMenu(false); });
+$("#settingsMenu").addEventListener("click", (e) => {
+  const sb = e.target.closest(".sub-btn");
+  if (sb) { const s = sb.closest(".menu-sub"); setSub(s, !s.classList.contains("open")); return; }
+  if (e.target.closest("[role=menuitem]")) setMenu(false);
+});
+$("#settingsMenu").addEventListener("pointerover", (e) => {     // mouse: pointing at an app opens its flyout
+  const sb = e.target.closest(".sub-btn");
+  if (sb && e.pointerType === "mouse" && matchMedia("(min-width: 561px)").matches) setSub(sb.closest(".menu-sub"), true);
+});
 $("#settingsMenu").addEventListener("keydown", (e) => {
-  const items = [...$("#settingsMenu").querySelectorAll("[role=menuitem], [role=menuitemradio]")];
+  const sb = e.target.closest(".sub-btn");
+  if (sb && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Enter" || e.key === " ")) {
+    e.preventDefault(); setSub(sb.closest(".menu-sub"), true);
+    sb.closest(".menu-sub").querySelector(".submenu [role=menuitem]:not([hidden])")?.focus(); return;
+  }
+  const items = [...$("#settingsMenu").querySelectorAll("[role=menuitem], [role=menuitemradio]")]
+    .filter((x) => !x.hidden && x.offsetParent !== null);
   const i = items.indexOf(document.activeElement);
   if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
   if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
@@ -2940,11 +2971,12 @@ function applyView() {
   document.body.dataset.view = state.view;
   document.querySelectorAll(".seg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
 }
-document.querySelector(".seg").addEventListener("click", (e) => {
+document.querySelector(".size-seg").addEventListener("click", (e) => {
   const b = e.target.closest("[data-view]");
-  if (!b || b.dataset.view === state.view) return;
-  state.view = b.dataset.view;
-  saveView(); applyView(); renderAll();
+  if (!b) return;
+  if (wall.on) setWall(false);                     // a card size from the camera wall goes back to the cards
+  if (b.dataset.view !== state.view) { state.view = b.dataset.view; saveView(); applyView(); renderAll(); }
+  syncMode();
 });
 $("#grid").addEventListener("click", async (e) => {
   const cb = e.target.closest("[data-cycle]");
@@ -3175,3 +3207,10 @@ setupNetworkPicker();
 loadAccount();
 loadGovee();
 connect();
+
+// pinned header: things scrolled into view (focus, find) stop below it, not under it
+{
+  const setTop = () => document.documentElement.style.setProperty("--toph", `${Math.ceil(document.querySelector(".top").getBoundingClientRect().height)}px`);
+  try { new ResizeObserver(setTop).observe(document.querySelector(".top")); } catch (_) { addEventListener("resize", setTop); }
+  setTop();
+}

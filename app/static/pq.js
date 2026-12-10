@@ -45,9 +45,10 @@ function pqBadge() {
   const b = pq.board;
   $("#pqBtn").hidden = !b?.enabled;
   if (b && !b.enabled && pq.on) pqShow(false);
-  const n = b?.inbox_count || 0;
+  const n = b?.inbox_count || 0, inbox = !!b?.settings?.show_inbox;   // Inbox off (default): no button, no count
   $("#pqBadge").textContent = n > 99 ? "99+" : String(n);
-  $("#pqBadge").hidden = !n;
+  $("#pqBadge").hidden = !n || !inbox;
+  $("#pqInboxBtn").hidden = !inbox;
   $("#pqInboxBtn").textContent = n ? `Inbox (${n})` : "Inbox";
 }
 function pqShow(on) {
@@ -144,6 +145,9 @@ function pqTicketHtml(t, opts = {}) {
     ${t.path_shown ? `<button type="button" class="icon-btn pq-pathbtn" data-pq-copy="${t.id}" title="${esc(t.path_shown)}\nClick to copy the folder"
       aria-label="Copy folder ${esc(pqFolderOf(t.path_shown))}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor"
       stroke-width="2" stroke-linejoin="round" d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>` : ""}
+    ${t.notes ? `<button type="button" class="icon-btn pq-notebtn${t.path_shown ? "" : " first"}" data-pq-notes="${t.id}" title="Notes" aria-label="Show notes">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"
+      stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/></svg></button>` : ""}
   </article>`;
 }
 // Tag filter for the whole board (per browser): a ticket shows when it has any of the picked tags
@@ -373,7 +377,7 @@ function pqPop(anchor, html, onClick) {
 }
 function pqPopClose() { $("#pqPop")?.remove(); }
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter], #pqMenuBtn, #pqTagBtn")) pqPopClose();
+  if (!e.target.closest("#pqPop, [data-pq-more], [data-pq-view], [data-pq-options], [data-pq-prfilter], [data-pq-notes], #pqMenuBtn, #pqTagBtn")) pqPopClose();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") pqPopClose(); });
 
@@ -541,6 +545,13 @@ $("#pq").addEventListener("click", (e) => {
   if (m) return pqMoreMenu(m, Number(m.dataset.pqMore));
   const pj = e.target.closest("[data-pq-proj]");
   if (pj) { pq.hiProj = pq.hiProj === pj.dataset.pqProj ? null : pj.dataset.pqProj; pqRender(); return; }
+  const nb = e.target.closest("[data-pq-notes]");
+  if (nb) {                                       // notes, read-only; Edit changes them
+    const x = pqFind(Number(nb.dataset.pqNotes));
+    if (x?.notes) pqPop(nb, `<div class="pq-pop-sec">Notes · ${esc(x.name)}</div><div class="pq-notes">${esc(x.notes)}</div>`, () => {});
+    $("#pqPop").classList.add("wide"); $("#pqPop").setAttribute("role", "dialog");
+    return;
+  }
   const cp = e.target.closest("[data-pq-copy]");
   if (cp) { const x = pqFind(Number(cp.dataset.pqCopy)); if (x?.path_shown) pqCopy(pqFolderOf(x.path_shown)); return; }
   const pf = e.target.closest("[data-pq-prfilter]");
@@ -1074,12 +1085,11 @@ $("#pqTagBtn").addEventListener("click", (e) => {
 $("#pqMenuBtn").addEventListener("click", (e) => {
   pqPop(e.currentTarget, `
     <button type="button" role="menuitem" data-a="done">Done &amp; archive</button>
-    <button type="button" role="menuitem" data-a="customers">Customers</button>
-    <button type="button" role="menuitem" data-a="settings">Queue settings</button>`, (ev) => {
+    <button type="button" role="menuitem" data-a="customers">Customers</button>`, (ev) => {
     const b = ev.target.closest("[data-a]");
     if (!b) return;
     pqPopClose();
-    if (b.dataset.a === "done") pqOpenDone(); else if (b.dataset.a === "customers") pqOpenCustomers(); else pqOpenSettings();
+    if (b.dataset.a === "done") pqOpenDone(); else if (b.dataset.a === "customers") pqOpenCustomers();
   });
 });
 function pqDoneRow(t) {
@@ -1117,7 +1127,7 @@ function pqOpenSettings() {
   if (!pq.board) return;
   const s = pq.board.settings;
   pq.settingsDraft = {
-    dirty: false, enabled: s.enabled, done_days: s.done_days, image_check_min: s.image_check_min, card_defaults: [...s.card_defaults],
+    dirty: false, enabled: s.enabled, done_days: s.done_days, image_check_min: s.image_check_min, show_inbox: !!s.show_inbox, card_defaults: [...s.card_defaults],
     cats: pq.board.categories.map((c) => ({ id: c.id, name: c.name, priority: c.priority, color: c.color || "", n: c.tickets.length })),
     moves: {}, locations: s.saved_locations.map((l) => ({ ...l })),
   };
@@ -1131,7 +1141,8 @@ function pqRenderSettings() {
   if (!d) return;
   const removed = b.categories.filter((c) => !d.cats.some((x) => x.id === c.id));
   $("#pqSettingsBody").innerHTML = `
-    <label class="pq-cb"><input type="checkbox" id="pqsEnabled" ${d.enabled ? "checked" : ""}> Show the Queue tab</label>
+    <label class="pq-cb"><input type="checkbox" id="pqsEnabled" ${d.enabled ? "checked" : ""}> Show PrintQueue</label>
+    <label class="pq-cb"><input type="checkbox" id="pqsInbox" ${d.show_inbox ? "checked" : ""}> Show the Inbox (prints PrintQueue couldn't match to a ticket; they're collected either way)</label>
 
     <h3 class="pq-h3">Categories</h3>
     <p class="note">Lower priority number goes first. Same number: the one further left goes first.</p>
@@ -1195,6 +1206,7 @@ $("#pqSettingsBody").addEventListener("input", (e) => {
   if (e.target.id === "pqsEnabled") d.enabled = e.target.checked;
   if (e.target.id === "pqsDays") d.done_days = e.target.value;
   if (e.target.id === "pqsImg") d.image_check_min = e.target.value;
+  if (e.target.id === "pqsInbox") d.show_inbox = e.target.checked;
   if (e.target.closest("#pqsFields")) d.card_defaults = [...document.querySelectorAll("#pqsFields input:checked")].map((x) => x.value);
 });
 $("#pqSettingsBody").addEventListener("change", (e) => {
@@ -1244,7 +1256,7 @@ $("#pqSettingsForm").addEventListener("submit", async (e) => {
     }
     await api("PUT", "/api/pq/categories", { categories: cats, moves });
     await api("PUT", "/api/pq/settings", { enabled: d.enabled, done_days: Number(d.done_days) || 0,
-      image_check_min: Math.max(0, Number(d.image_check_min) || 0),
+      image_check_min: Math.max(0, Number(d.image_check_min) || 0), show_inbox: d.show_inbox,
       card_defaults: d.card_defaults,
       locations: d.locations.filter((l) => l.show_as || l.path).map((l) => ({ ...l, name: l.name || l.show_as || l.path })) });
     d.dirty = false;
