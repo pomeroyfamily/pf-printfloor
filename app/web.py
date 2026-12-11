@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, config, pq_web
+from . import __version__, config, pq_web, shell
 from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
@@ -181,7 +181,7 @@ class ImportBambu(BaseModel):
 
 
 def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
-               ssdp_ports: Optional[tuple[int, ...]] = None) -> FastAPI:
+               ssdp_ports: Optional[tuple[int, ...]] = None, app_transport=None) -> FastAPI:
     state: dict[str, Any] = {"pending_login": None}
 
     @asynccontextmanager
@@ -209,12 +209,22 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js", "panel.js"))).hexdigest()[:10]
+    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js", "panel.js", "shell.js"))).hexdigest()[:10]
     _page = (STATIC / "index.html").read_text().replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
         .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
         .replace('href="/static/pq.css"', f'href="/static/pq.css?v={_ver}"').replace('src="/static/pq.js"', f'src="/static/pq.js?v={_ver}"') \
-        .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')
-    app.add_middleware(Guard, page_csp=csp(script_hashes(_page)), extra_hosts=allowed_hosts_from_env())
+        .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')\
+        .replace('src="/static/shell.js"', f'src="/static/shell.js?v={_ver}"')
+    # your own apps at /<key>/ (PF_APPS); the guard wraps them too
+    apps = shell.apps_from_env()
+    if apps:
+        app.add_middleware(shell.ShellProxy, apps=apps, transport_factory=app_transport)
+    app.add_middleware(Guard, page_csp=csp(script_hashes(_page)), extra_hosts=allowed_hosts_from_env(),
+                       framed=[a.key for a in apps])
+
+    @app.get("/api/shell/apps")
+    async def shell_apps():
+        return [a.public() for a in apps]
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index(request: Request):

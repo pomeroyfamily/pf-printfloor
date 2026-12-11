@@ -875,3 +875,10 @@ html { scrollbar-gutter: stable; }
     margin: 0 0 4px 10px; padding: 0 0 0 6px; min-width: 0; }
 }
 html { scroll-padding-top: calc(var(--toph, 0px) + 8px); }
+
+/* your own apps inside PrintFloor (shell.js): one frame per app under the pinned header */
+body[data-app]:not([data-app=""]) .floor-tools { visibility: hidden; }
+body[data-app]:not([data-app=""]) main { padding: 0; }
+.apps { margin: 0; }
+.app-frame { display: block; width: 100%; height: calc(100dvh - var(--toph, 72px)); border: 0; background: var(--bg); }
+.app-frame[hidden] { display: none; }

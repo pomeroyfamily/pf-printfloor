@@ -24,6 +24,7 @@ things it can switch are a printer's **smart plug** (Govee) and the printer's **
 - [Configuration](#configuration)
 - [Using the dashboard](#using-the-dashboard)
   - [Install it as an app](#install-it-as-an-app-ipad-iphone-desktop)
+  - [Your own apps](#your-own-apps)
 - [Remote access and security](#remote-access-and-security)
 - [Behavior notes and known limitations](#behavior-notes-and-known-limitations)
 - [Diagnostic tools](#diagnostic-tools)
@@ -212,6 +213,7 @@ Environment variables:
 | `PRINTER_DASH_ALLOWED_HOSTS` | *(empty)* | Extra names the dashboard answers to, comma-separated, e.g. `printfloor.example.com` or `*.example.com`. **Needed when you reach it by a public domain name** (Cloudflare Tunnel, reverse proxy). IP addresses, `localhost`, single-word names (`truenas`) and `.local` / `.lan` / `.home.arpa` / `.internal` names always work. See [Remote access and security](#remote-access-and-security). |
 | `TZ` | `UTC` | Time zone; used for the automatic power cycle if none is set in the app. |
 | `PQ_PATHS` | *(empty)* | Print queue: how your computers show a model folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. A pasted path under one of these gets plate pictures, and **Browse** (in New and Edit) shows them as drives, e.g. `Y:\`, with List or Icons view; anything else is kept as typed. Mount the folder read-only (`- /path/to/models:/models:ro`). |
+| `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
 Everything else is configured in the app (gear menu; PrintFloor and PrintQueue each have their own part):
 
@@ -273,6 +275,24 @@ dashboard, using your dashboard name and the PF PrintFloor icon.
 
 In the installed app there's no browser reload button, so **Settings → Reload** appears there. Renaming the
 dashboard later doesn't rename an icon already on the home screen; remove it and add it again.
+
+### Your own apps
+
+`PF_APPS` adds your own web apps to the app switch (PrintFloor | your apps). Each one opens under PrintFloor's header
+in the same tab and keeps its place when you switch away and back. The gear menu gets a flyout per app with
+**Reload** and **Open on its own**.
+
+What an app needs to look right inside PrintFloor:
+
+- **Relative links** (`api/items`, not `/api/items`): PrintFloor serves it at `/<key>/`. Its own redirects and
+  cookies are moved under `/<key>/` automatically.
+- Optional: hide its own title bar when the address has `?shell=1`.
+- Optional: hash routes (`#/calendar`) — PrintFloor shows them in its address (`/#notes/calendar`).
+- Optional: read the theme from `localStorage["theme"]` (`light`, `dark`, anything else = follow the system).
+  PrintFloor also sets `data-theme` on the app's `<html>` when you change it.
+- Optional link to another app: `window.top.pfShell?.open("notes", "#/page")`.
+
+PrintFloor's request checks (names it answers to, cross-site writes) apply to the apps too. Logins stay the app's own.
 
 ## Remote access and security
 
@@ -546,6 +566,7 @@ app/
   autocycle.py           automatic power cycle scheduler
   notify.py              notifications: events, who gets what, sending through Apprise
   mcp.py                 AI connector: read-only MCP server at /mcp, token handling
+  shell.py               your own apps inside PrintFloor (PF_APPS): pass-through at /<key>/
   cloud/bambu.py         optional Bambu account link (covers, devices, cloud MQTT login)
   drivers/
     base.py              lifecycle, reconnect/backoff, live vs poll mode

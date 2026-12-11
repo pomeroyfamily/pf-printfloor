@@ -75,10 +75,13 @@ def csp(hashes: list[str]) -> str:
 
 
 class Guard:
-    def __init__(self, app, page_csp: str, extra_hosts: Iterable[str] = ()):
+    def __init__(self, app, page_csp: str, extra_hosts: Iterable[str] = (), framed: Iterable[str] = ()):
         self.app = app
         self.page_csp = page_csp.encode()
         self.extra = [h.lower() for h in extra_hosts]
+        # your own apps passed through at /<key>/ (see shell.py): shown inside PrintFloor, so the same address may
+        # frame them, and they keep their own page policy
+        self.framed = tuple(f"/{k}" for k in framed)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -93,17 +96,20 @@ class Guard:
         if scope["method"] not in SAFE_METHODS and self._cross_site(headers):
             return await self._refuse(send, 403, "Refused: a request from another website.")
 
+        path = scope.get("path", "")
+        framed = any(path == f or path.startswith(f + "/") for f in self.framed)
+
         async def send_with_headers(msg):
             if msg["type"] == "http.response.start":
                 h = list(msg.get("headers", []))
                 names = {k.lower() for k, _ in h}
                 h += [(k, v) for k, v in (
                     (b"x-content-type-options", b"nosniff"),
-                    (b"x-frame-options", b"DENY"),
+                    (b"x-frame-options", b"SAMEORIGIN" if framed else b"DENY"),
                     (b"referrer-policy", b"same-origin"),
                 ) if k not in names]
                 ctype = next((v for k, v in h if k.lower() == b"content-type"), b"")
-                if ctype.startswith(b"text/html") and b"content-security-policy" not in names:
+                if not framed and ctype.startswith(b"text/html") and b"content-security-policy" not in names:
                     h.append((b"content-security-policy", self.page_csp))
                 msg = {**msg, "headers": h}
             await send(msg)

@@ -1,0 +1,145 @@
+// Your own apps inside PrintFloor (PF_APPS on the server): one tab, one address. Each app opens in its own frame
+// under the pinned header, made on first use and kept, so switching back keeps its place. Same address = same
+// theme and storage. The address shows the app and its page (#hub/calendar) so reload, bookmarks and back work.
+"use strict";
+(() => {
+  const host = document.getElementById("appsHost");
+  const seg = document.getElementById("modeSeg");
+  const menuAnchor = document.getElementById("aboutBtn");
+  const apps = new Map();          // key -> {key, name, frame}
+  let current = "";
+
+  const hashFor = (key, route) => `#${key}${(route || "").replace(/^#/, "")}`;
+  function routeOf(frame) {
+    try { return frame.contentWindow.location.hash || ""; } catch (_) { return ""; }
+  }
+  function themeInto(frame) {
+    let t = "auto";
+    try { t = localStorage.getItem("theme") || "auto"; } catch (_) { /* private mode */ }
+    try {
+      const root = frame.contentDocument?.documentElement;
+      if (!root) return;
+      if (t === "light" || t === "dark") root.dataset.theme = t; else delete root.dataset.theme;
+    } catch (_) { /* not loaded yet */ }
+  }
+  function syncAddress(push) {
+    const url = current ? hashFor(current, routeOf(apps.get(current).frame)) : location.pathname + location.search;
+    if (url === (current ? location.hash : location.pathname + location.search + location.hash)) return;
+    history[push ? "pushState" : "replaceState"](null, "", url);
+  }
+
+  function frameFor(a, route) {
+    if (a.frame) return a.frame;
+    const f = document.createElement("iframe");
+    f.className = "app-frame";
+    f.title = a.name;
+    f.dataset.app = a.key;
+    f.src = `/${a.key}/?shell=1${route || ""}`;
+    f.addEventListener("load", () => {
+      themeInto(f);
+      try {
+        f.contentWindow.addEventListener("hashchange", () => { if (current === a.key) syncAddress(false); });
+      } catch (_) { /* another address: nothing to follow */ }
+      if (current === a.key) syncAddress(false);
+    });
+    host.appendChild(f);
+    a.frame = f;
+    return f;
+  }
+
+  function show(key, route, push = true) {
+    const a = apps.get(key);
+    if (!a) return false;
+    if (window.pqShow && document.body.dataset.pq === "1") window.pqShow(false);
+    if (window.setWall && document.body.dataset.wall === "1") window.setWall(false);
+    const existed = !!a.frame;
+    const f = frameFor(a, route);
+    if (route && existed && routeOf(f) !== route) {
+      try { f.contentWindow.location.hash = route; } catch (_) { /* loading */ }
+    }
+    current = key;
+    document.body.dataset.app = key;
+    for (const x of apps.values()) if (x.frame) x.frame.hidden = x.key !== key;
+    host.hidden = false;
+    document.getElementById("grid").hidden = true;
+    document.getElementById("topTools").hidden = true;
+    document.getElementById("pqBar").hidden = true;
+    window.scrollTo(0, 0);
+    syncAddress(push);
+    window.syncMode?.();
+    return true;
+  }
+  function hide(push = true) {
+    if (!current) return;
+    current = "";
+    document.body.dataset.app = "";
+    host.hidden = true;
+    document.getElementById("topTools").hidden = false;
+    document.getElementById("grid").hidden = document.body.dataset.wall === "1";
+    syncAddress(push);
+    window.syncMode?.();
+  }
+
+  // cross-app links from inside an app: window.top.pfShell.open("queue", "#/ticket/12")
+  window.pfShell = {
+    open(key, route) {
+      if (key === "floor") { hide(); return true; }
+      if (key === "queue" && !apps.has("queue") && window.pqShow) { hide(); window.pqShow(true); return true; }
+      return show(key, route);
+    },
+    current: () => current,
+    hide,
+    apps: () => [...apps.values()].map(({ key, name }) => ({ key, name })),
+    theme() { for (const a of apps.values()) if (a.frame) themeInto(a.frame); },
+  };
+
+  function fromAddress(push) {
+    const m = /^#([a-z][a-z0-9-]*)(\/.*)?$/.exec(location.hash);
+    if (m && apps.has(m[1])) {
+      const route = m[2] ? "#" + m[2] : "";
+      show(m[1], route, push);
+    } else if (current) {
+      hide(push);
+    }
+  }
+  window.addEventListener("popstate", () => fromAddress(false));
+  // a theme picked inside an app reaches the header and the other apps
+  window.addEventListener("storage", (e) => {
+    if (e.key === "theme" && window.applyTheme) window.applyTheme(e.newValue || "auto");
+  });
+
+  function addApp(a) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.mode = "app:" + a.key;
+    b.setAttribute("aria-pressed", "false");
+    b.textContent = a.name;
+    seg.appendChild(b);
+
+    const sub = document.createElement("div");
+    sub.className = "menu-sub";
+    sub.dataset.sub = "app:" + a.key;
+    sub.innerHTML = `<button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false"></button>
+      <div class="submenu" role="menu"><button type="button" role="menuitem" data-app-reload>Reload</button>
+      <button type="button" role="menuitem" data-app-open>Open on its own</button></div>`;
+    sub.querySelector(".sub-btn").textContent = a.name;
+    sub.querySelector(".submenu").setAttribute("aria-label", `${a.name} settings`);
+    sub.querySelector("[data-app-reload]").addEventListener("click", () => {
+      if (!a.frame) return show(a.key);
+      try { a.frame.contentWindow.location.reload(); } catch (_) { a.frame.src = a.frame.src; }
+    });
+    sub.querySelector("[data-app-open]").addEventListener("click", () => {
+      window.open(`/${a.key}/${routeOf(a.frame || {})}`, "_blank", "noopener");
+    });
+    menuAnchor.parentNode.insertBefore(sub, menuAnchor);
+    apps.set(a.key, { ...a, frame: null });
+  }
+
+  fetch("/api/shell/apps", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list) => {
+      list.forEach(addApp);
+      if (list.length) fromAddress(false);
+    })
+    .catch(() => { /* no apps */ });
+})();
