@@ -111,13 +111,18 @@ async function pqDupPlates(tid) {
     pqSoon(0);
   } catch (e) { pqToast(e.message); }
 }
-function pqBadges(t) {
-  const out = [], due = pqDueState(t.due);
+// The picked plate, on its own line under the name (above the tags): "Plate 2", or "Plate 2 of 5" for a project
+// (click to light up the project's tickets)
+function pqPlateRow(t) {
   if (t.project_id) {
     const p = pqProject(t.project_id);
-    out.push(`<button type="button" class="pq-badge proj" data-pq-proj="${esc(t.project_id)}" title="Part of a project: ${p.done} of ${p.all} done. Click to show its tickets">${
-      t.plate ? `Plate ${t.plate} of ${p.plates}` : "Project"}</button>`);
+    return `<div class="pq-badges"><button type="button" class="pq-badge proj" data-pq-proj="${esc(t.project_id)}"
+      title="Part of a project: ${p.done} of ${p.all} done. Click to show its tickets">${t.plate ? `Plate ${t.plate} of ${p.plates}` : "Project"}</button></div>`;
   }
+  return t.plate ? `<div class="pq-badges"><span class="pq-badge tag">Plate ${t.plate}</span></div>` : "";
+}
+function pqBadges(t) {
+  const out = [], due = pqDueState(t.due);
   // multi-toolhead preferred: always shown, same purple as the "N heads" tag on printers
   for (const g of t.tags || []) out.push(`<span class="pq-badge tag">${esc(g)}</span>`);
   if (t.multi) out.push(`<span class="pq-badge multi" title="Multi-toolhead preferred">Multi-head</span>`);
@@ -140,7 +145,7 @@ function pqTicketHtml(t, opts = {}) {
   return `<article class="pq-ticket${opts.line ? " line" : ""}${bar ? " has-cat" : ""}${opts.line && !pqTagOk(t) ? " pq-dim" : ""}${pq.hiProj && t.project_id === pq.hiProj ? " pq-hi" : ""}"${bar} draggable="true" data-tid="${t.id}">
     ${opts.n != null ? `<span class="pq-n">${opts.n}</span>` : ""}
     ${pqImg(t)}
-    <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqBadges(t)}${pqFieldsHtml(t)}${warn}</div>
+    <div class="pq-tbody"><div class="pq-name">${esc(t.name)}</div>${pqPlateRow(t)}${pqBadges(t)}${pqFieldsHtml(t)}${warn}</div>
     <button type="button" class="icon-btn pq-more" data-pq-more="${t.id}" aria-label="Actions for ${esc(t.name)}">⋯</button>
     ${t.path_shown ? `<button type="button" class="icon-btn pq-pathbtn" data-pq-copy="${t.id}" title="${esc(t.path_shown)}\nClick to copy the folder"
       aria-label="Copy folder ${esc(pqFolderOf(t.path_shown))}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor"
