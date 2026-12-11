@@ -1976,8 +1976,12 @@ function setWall(on) {
 // PrintQueue / PrintFloor: one switch, one button per app. The camera wall is part of PrintFloor: its own Cameras
 // button next to Full / Compact / List. Those PrintFloor tools stay in place (just hidden) in the other apps so
 // nothing in the header moves.
+function curMode() {
+  if (document.body.dataset.app) return "app:" + document.body.dataset.app;      // one of your own apps (shell.js)
+  return document.body.dataset.pq === "1" ? "queue" : "floor";
+}
 function syncMode() {
-  const m = document.body.dataset.pq === "1" ? "queue" : "floor";
+  const m = curMode();
   document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
   $("#wallBtn").setAttribute("aria-pressed", String(!!wall.on && m === "floor"));
   // on the camera wall no card size is "on"
@@ -1987,6 +1991,8 @@ function syncMode() {
 $("#modeSeg").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mode]");
   if (!b) return;
+  if (b.dataset.mode.startsWith("app:")) { window.pfShell?.open(b.dataset.mode.slice(4)); return; }
+  window.pfShell?.hide();
   if (b.dataset.mode === "queue") { if (window.pqShow) window.pqShow(true); }
   else if (window.pqShow) window.pqShow(false);
   syncMode();
@@ -2915,7 +2921,7 @@ function setSub(sub, open) {
 function setMenu(open, focusFirst = false) {
   $("#settingsMenu").hidden = !open;
   $("#settingsBtn").setAttribute("aria-expanded", String(open));
-  if (open) setSub($(`#settingsMenu .menu-sub[data-sub="${document.body.dataset.pq === "1" ? "queue" : "floor"}"]`), true);
+  if (open) setSub($(`#settingsMenu .menu-sub[data-sub="${curMode()}"]`), true);
   else setSub(null, false);
   if (open && focusFirst) $("#settingsMenu .menu-sub.open .submenu [role=menuitem]:not([hidden])")?.focus();
 }
@@ -3150,6 +3156,7 @@ function applyTheme(t) {
     const on = b.dataset.themePick === (t || "auto");
     b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-pressed", String(on));
   });
+  window.pfShell?.theme();          // apps shown inside PrintFloor follow along
 }
 let savedTheme = "auto";
 try { savedTheme = localStorage.getItem("theme") || "auto"; } catch (_) { /* private mode */ }
