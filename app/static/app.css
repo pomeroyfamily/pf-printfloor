@@ -882,3 +882,49 @@ body[data-app]:not([data-app=""]) main { padding: 0; }
 .apps { margin: 0; }
 .app-frame { display: block; width: 100%; height: calc(100dvh - var(--toph, 72px)); border: 0; background: var(--bg); }
 .app-frame[hidden] { display: none; }
+
+/* ------------------------------------------------------------------ Browse (control panel: file to print) */
+.fb-modal { width: min(620px, calc(100vw - 24px)); }
+.fb-dlg { width: min(860px, calc(100vw - 24px)); }
+.fb-dlg .modal-head { gap: 10px; }
+.fb-dlg .modal-head h2 { flex: 1; }
+.fb-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 0 20px 8px; font-size: 14px; color: var(--muted); }
+.fb-crumbs button { border: 0; background: transparent; padding: 3px 6px; border-radius: 6px; cursor: pointer; color: var(--ink); font: inherit; }
+.fb-crumbs button:hover { background: var(--surface-2); }
+.fb-crumbs button:last-child { font-weight: 600; }
+.fb-body { height: min(60vh, 560px); overflow-y: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.fb-item { border: 0; background: transparent; cursor: pointer; border-radius: 8px; color: inherit; font: inherit; text-align: left; }
+.fb-item:hover, .fb-item:focus-visible { background: var(--surface-2); }
+.fb-name { overflow-wrap: anywhere; }
+.fb-ico { display: grid; place-items: center; color: var(--muted); font-size: 11px; font-weight: 700; flex: none; }
+.fb-ico svg { width: 100%; height: 100%; }
+.fb-ico.folder { color: #e0b44c; }
+/* List */
+.fb-body[data-view="list"] .fb-items { display: grid; align-content: start; }
+.fb-body[data-view="list"] .fb-item { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+.fb-body[data-view="list"] .fb-ico { width: 22px; height: 22px; }
+.fb-body[data-view="list"] .fb-ico.file { width: auto; min-width: 34px; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+/* Icons */
+.fb-body[data-view="icons"] .fb-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--bsize, 160px) + 20px), 1fr)); gap: 6px; align-content: start; }
+.fb-body[data-view="icons"] .fb-item { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 8px 6px; text-align: center; font-size: 13px; }
+.fb-thumb { width: 100%; max-width: var(--bsize, 160px); aspect-ratio: 1; display: grid; place-items: center; }
+.fb-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.fb-thumb .fb-ico { width: 60%; height: 60%; }
+.fb-thumb .fb-ico.file { width: 55%; height: 70%; border: 2px solid var(--line); border-radius: 8px; font-size: 14px; }
+@media (max-width: 560px) {
+  .fb-body[data-view="icons"] .fb-items { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--bsize, 160px) + 12px), 46%), 1fr)); }
+  .fb-dlg .modal-head { flex-wrap: wrap; }
+  .fb-dlg .modal-head h2 { flex: 1 1 auto; }
+  .fb-dlg #fbBrowseSizeWrap { order: 5; flex: 1 1 100%; }
+  .fb-dlg #fbBrowseSizeWrap input { flex: 1; width: auto; }
+  .fb-crumbs { padding: 0 16px 8px; }
+.fb-size { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.fb-size[hidden] { display: none; }
+.fb-size input { width: 120px; accent-color: var(--ink); }
+.chk-cb { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.mode-seg[hidden] { display: none; }
+/* Phone: the app switch gets its own full-width row above the PrintFloor tools (it was squeezed to nothing) */
+@media (max-width: 560px) {
+  .top-actions { flex-wrap: wrap; }
+  .top-actions .mode-seg { order: -1; flex: 1 1 100%; }
+}

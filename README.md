@@ -212,10 +212,10 @@ Environment variables:
 | `PRINTER_DASH_LOG` | `INFO` | Log level. |
 | `PRINTER_DASH_ALLOWED_HOSTS` | *(empty)* | Extra names the dashboard answers to, comma-separated, e.g. `printfloor.example.com` or `*.example.com`. **Needed when you reach it by a public domain name** (Cloudflare Tunnel, reverse proxy). IP addresses, `localhost`, single-word names (`truenas`) and `.local` / `.lan` / `.home.arpa` / `.internal` names always work. See [Remote access and security](#remote-access-and-security). |
 | `TZ` | `UTC` | Time zone; used for the automatic power cycle if none is set in the app. |
-| `PQ_PATHS` | *(empty)* | Print queue: how your computers show a model folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. A pasted path under one of these gets plate pictures, and **Browse** (in New and Edit) shows them as drives, e.g. `Y:\`, with List or Icons view; anything else is kept as typed. Mount the folder read-only (`- /path/to/models:/models:ro`). |
+| `PF_PATHS` | *(empty)* | Your model folders, for **Browse** in a printer's control panel (start a file from your drive): how your computers show a folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. Browse shows them as drives (`Y:\`) with List or Icons view. Mount the folder read-only (`- /path/to/models:/models:ro`). The older name `PQ_PATHS` works too. |
 | `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
-Everything else is configured in the app (gear menu; PrintFloor and PrintQueue each have their own part):
+Everything else is configured in the app (gear menu):
 
 - **Add printer**: from your Bambu account, from a network search (U1 / Klipper / CC), or by IP.
 - **Bambu account**: sign in (email code or authenticator app). The token is stored server-side only.
@@ -278,7 +278,8 @@ dashboard later doesn't rename an icon already on the home screen; remove it and
 
 ### Your own apps
 
-`PF_APPS` adds your own web apps to the app switch (PrintFloor | your apps). Each one opens under PrintFloor's header
+`PF_APPS` adds your own web apps to the app switch (PrintFloor | your apps). A bare `floor` entry sets where
+PrintFloor's own button goes, e.g. `'queue|Queue|http://…;floor;notes|Notes|http://…'` gives Queue | PrintFloor | Notes. Each one opens under PrintFloor's header
 in the same tab and keeps its place when you switch away and back. The gear menu gets a flyout per app with
 **Reload** and **Open on its own**.
 
@@ -416,7 +417,7 @@ These are deliberate rules or printer quirks that can look odd.
   Developer Mode accepts. A command that goes through wins over the report until the printer reconnects.
 - **Control panel** (shown only when the printer takes commands):
   - **Start a print**: a file already on the printer (Bambu: SD card and its cache folder; Klipper: its G-code
-    files), or one from a mapped drive (Browse; needs `PQ_PATHS`), which is copied to the printer first. Bambu needs a
+    files), or one from a mapped drive (Browse; needs `PF_PATHS`), which is copied to the printer first. Bambu needs a
     *sliced* 3MF (in the slicer: Export plate sliced file); Klipper needs G-code. Pick the plate and, on Bambu, which
     AMS slot prints each filament (filled in by matching material and color). Start asks first.
   - **Light** and **speed** (Silent / Standard / Sport / Ludicrous) on Bambu; speed % on Klipper.
@@ -567,6 +568,7 @@ app/
   notify.py              notifications: events, who gets what, sending through Apprise
   mcp.py                 AI connector: read-only MCP server at /mcp, token handling
   shell.py               your own apps inside PrintFloor (PF_APPS): pass-through at /<key>/
+  files.py               file locations (PF_PATHS): Browse in the control panel
   cloud/bambu.py         optional Bambu account link (covers, devices, cloud MQTT login)
   drivers/
     base.py              lifecycle, reconnect/backoff, live vs poll mode

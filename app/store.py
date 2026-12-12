@@ -139,6 +139,17 @@ class PrinterStore:
                                  [(i, pid) for i, pid in enumerate(ordered_ids)])
             self._db.commit()
 
+    def export_tables(self, prefix: str) -> dict[str, Any]:
+        """Every table whose name starts with `prefix`, as columns + rows (PrintQueue's one-time move)."""
+        out: dict[str, Any] = {}
+        with self._lock:
+            names = [r[0] for r in self._db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                     if r[0].startswith(prefix) and r[0].replace("_", "").isalnum()]
+            for n in names:
+                cur = self._db.execute(f"SELECT * FROM {n}")
+                out[n] = {"columns": [d[0] for d in cur.description], "rows": [list(r) for r in cur.fetchall()]}
+        return {"tables": out}
+
     # ------------------------------------------------------------------ app settings
     def get_app_setting(self, key: str) -> Optional[Any]:
         with self._lock:
