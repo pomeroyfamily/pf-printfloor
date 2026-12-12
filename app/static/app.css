@@ -928,3 +928,4 @@ body[data-app]:not([data-app=""]) main { padding: 0; }
   .top-actions { flex-wrap: wrap; }
   .top-actions .mode-seg { order: -1; flex: 1 1 100%; }
 }
+.meta.warn { color: var(--paused); font-weight: 600; }

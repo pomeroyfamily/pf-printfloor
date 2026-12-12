@@ -30,7 +30,7 @@ def test_hierarchy_matches_spec():
 
 
 def test_families_one_per_protocol():
-    assert {f.family for f in families()} == {"bambu", "klipper", "sdcp"}
+    assert {f.family for f in families()} == {"anycubic", "bambu", "klipper", "sdcp"}
 
 
 def test_catalog_for_add_form():

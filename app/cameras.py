@@ -371,16 +371,7 @@ class BambuRtsps(Source):
         from fractions import Fraction
         if not self.cfg.host:
             raise CameraUnavailable("the printer's address isn't known")
-        try:
-            container = av.open(self._url(), timeout=(10, 10), options={
-                "rtsp_transport": "tcp", "tls_verify": "0", "timeout": "10000000"})
-        except av.error.HTTPUnauthorizedError:
-            raise CameraUnavailable("the printer refused the access code for its camera")
-        except (av.error.ConnectionRefusedError, ConnectionRefusedError):
-            raise CameraUnavailable('camera port closed: turn on "LAN Mode Liveview" on the printer '
-                                    "(Settings > Network), and restart it if that doesn't help")
-        except Exception as e:  # noqa: BLE001 - re-raise without the URL (it holds the access code)
-            raise ConnectionError(self._clean(e)) from None
+        container = self._open(av)
         self._container = container
         try:
             stream = container.streams.video[0]
@@ -410,6 +401,18 @@ class BambuRtsps(Source):
         finally:
             self.close()
 
+    def _open(self, av):
+        try:
+            return av.open(self._url(), timeout=(10, 10), options={
+                "rtsp_transport": "tcp", "tls_verify": "0", "timeout": "10000000"})
+        except av.error.HTTPUnauthorizedError:
+            raise CameraUnavailable("the printer refused the access code for its camera")
+        except (av.error.ConnectionRefusedError, ConnectionRefusedError):
+            raise CameraUnavailable('camera port closed: turn on "LAN Mode Liveview" on the printer '
+                                    "(Settings > Network), and restart it if that doesn't help")
+        except Exception as e:  # noqa: BLE001 - re-raise without the URL (it holds the access code)
+            raise ConnectionError(self._clean(e)) from None
+
     def close(self):
         c, self._container = getattr(self, "_container", None), None
         if c is not None:
@@ -417,6 +420,34 @@ class BambuRtsps(Source):
                 c.close()
             except Exception:  # noqa: BLE001
                 pass
+
+
+class AnycubicFlv(BambuRtsps):
+    """Anycubic Kobra (LAN Mode): the printer starts an HTTP-FLV stream (port 18088) when asked over MQTT.
+    Same decoding as the X1's stream (H.264 -> JPEG frames). No secret in the URL."""
+    label = "Anycubic camera"
+
+    def _url(self) -> str:
+        from .drivers.anycubic import live_driver
+        drv = live_driver(self.cfg.id)
+        url = drv.camera_url() if drv else None
+        if not url:
+            raise CameraUnavailable("the printer isn't connected right now")
+        time.sleep(1.5)                     # give the printer a moment to start the stream it was just asked for
+        return url
+
+    def _clean(self, e: Exception) -> str:
+        return str(e)
+
+    def _open(self, av):
+        try:
+            return av.open(self._url(), timeout=(10, 10), options={"timeout": "10000000"})
+        except CameraUnavailable:
+            raise
+        except (av.error.ConnectionRefusedError, ConnectionRefusedError):
+            raise CameraUnavailable("the printer's camera port (18088) is closed")
+        except Exception as e:  # noqa: BLE001
+            raise ConnectionError(self._clean(e)) from None
 
 
 def source_for(cfg: PrinterConfig) -> Optional[Source]:
@@ -439,6 +470,8 @@ def source_for(cfg: PrinterConfig) -> Optional[Source]:
         return U1Auto(cfg)
     if d.startswith("elegoo.") and cfg.serial:
         return CentauriCmd386(cfg)
+    if d in ("anycubic.kobra_s1", "anycubic.kobra_s1_max", "anycubic.other_kobra"):
+        return AnycubicFlv(cfg)
     return None
 
 

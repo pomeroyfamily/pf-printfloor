@@ -91,12 +91,13 @@ things it can switch are a printer's **smart plug** (Govee) and the printer's **
 | [Snapmaker U1](docs/printers/snapmaker-u1.md) | `snapmaker.u1` | Moonraker HTTP (local only) | Yes; smooth video with [extended firmware](docs/printers/snapmaker-u1.md#camera-stock-firmware-vs-extended-firmware) | Yes | Real uptime |
 | [Generic Klipper](docs/printers/klipper.md) | `klipper.generic` | Moonraker HTTP (local only) | External URL | Yes (if reported) | Real uptime |
 | [Elegoo Centauri Carbon](docs/printers/elegoo-centauri-carbon.md) | `elegoo.cc1` | SDCP WebSocket (local only) | Yes (MJPEG, [viewer limit](docs/printers/elegoo-centauri-carbon.md#camera)) | No (shown as "Paused") | Reboot detection |
+| [Anycubic Kobra S1 / S1 Max](docs/printers/anycubic.md) (experimental) | `anycubic.kobra_s1`, `anycubic.kobra_s1_max`, `anycubic.other_kobra` | Printer's LAN Mode (MQTT, local only) | Yes (FLV video) | Error code if reported | No |
+| [Anycubic Kobra with Rinkhals](docs/printers/anycubic.md#rinkhals-community-firmware) (experimental) | `anycubic.rinkhals` | Moonraker HTTP (local only) | External URL | Yes (if reported) | Real uptime |
 
 **Printer notes** (cameras, quirks, what each one can and can't report): click a printer above, or
 [Bambu Lab](docs/printers/bambu-lab.md) · [Snapmaker U1](docs/printers/snapmaker-u1.md) ·
-[Elegoo Centauri Carbon](docs/printers/elegoo-centauri-carbon.md) · [Generic Klipper](docs/printers/klipper.md).
-
-Anycubic Kobra 3 is planned, not built.
+[Elegoo Centauri Carbon](docs/printers/elegoo-centauri-carbon.md) · [Generic Klipper](docs/printers/klipper.md) ·
+[Anycubic Kobra](docs/printers/anycubic.md) (LAN Mode has no password and turns off the Anycubic app: read it first).
 
 ## Requirements
 

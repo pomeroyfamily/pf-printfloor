@@ -2335,6 +2335,9 @@ const HOW = {
   "Klipper (generic)": [
     ["network", "Find on my network", "Lists Klipper printers (Moonraker) on your network."],
     ["manual", "Enter it myself", "Type the printer's IP address."]],
+  "Anycubic": [
+    ["network", "Find on my network", "Lists Kobra printers and says how each one can connect: LAN Mode on or off, or Rinkhals."],
+    ["manual", "Enter it myself", "Type the printer's IP address."]],
 };
 
 function renderHow() {
@@ -2369,6 +2372,7 @@ const NET = {
   "Snapmaker": { what: "U1s", match: (p) => p.driver === "snapmaker.u1" },
   "Elegoo": { what: "Elegoo printers", match: (p) => (p.driver || "").startsWith("elegoo.") },
   "Klipper (generic)": { what: "Klipper printers", match: (p) => p.driver === "klipper.generic" },
+  "Anycubic": { what: "Anycubic printers", match: (p) => (p.driver || "").startsWith("anycubic.") },
 };
 function netWhat() { return (NET[$("#addMaker").value] || NET["Klipper (generic)"]).what; }
 function netMatch(p) { return (NET[$("#addMaker").value] || NET["Klipper (generic)"]).match(p); }
@@ -2402,7 +2406,7 @@ function renderNetworkPicker() {
     const checked = can && !net.unchecked.has(p.host);
     return `<li class="${can ? "" : "off"}" data-host="${esc(p.host)}">
       <input type="checkbox" data-pick="${esc(p.host)}" ${checked ? "checked" : ""} ${can ? "" : "disabled"} aria-label="Add ${esc(name)}">
-      <span><b>${esc(name)}</b><br><span class="meta">${esc([p.model, p.host, p.firmware ? `firmware ${p.firmware}` : ""].filter(Boolean).join(", "))}</span></span>
+      <span><b>${esc(name)}</b><br><span class="meta">${esc([p.model, p.host, p.firmware ? `firmware ${p.firmware}` : ""].filter(Boolean).join(", "))}</span>${p.note ? `<br><span class="meta ${p.lan_mode === false && !p.rinkhals ? "warn" : ""}">${esc(p.note)}</span>` : ""}</span>
       <span class="tag ${p.added_id ? "added" : ""}">${p.added_id ? "Added" : supported ? "Not added" : "Not supported yet"}</span>
     </li>`;
   }).join("");
