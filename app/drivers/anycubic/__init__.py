@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import logging
@@ -210,7 +211,13 @@ class AnycubicPrinter(PrinterBase):
         return int(self.setting("info_port") or INFO_PORT)
 
     # ------------------------------------------------------------------ session
+    @property
+    def _cloud(self) -> bool:
+        return self.setting("connection") == "cloud"
+
     async def _session(self) -> None:
+        if self._cloud:
+            return await self._cloud_session()
         if not self.config.host:
             raise DriverError("the printer's IP address isn't set")
         try:
@@ -292,8 +299,48 @@ class AnycubicPrinter(PrinterBase):
             if self._state.merge(msg, kind):
                 await self._publish(self._state.status(self.config.id))
 
+    async def _cloud_session(self) -> None:
+        """Read-only, through the Anycubic cloud with the person's own Slicer Next credentials (cloud.py)."""
+        from . import cloud
+        key, mid = self.setting("cloud_key"), str(self.setting("cloud_model") or "")
+        if not key or not mid:
+            raise DriverError("this printer's Anycubic cloud id is missing - add it again from the cloud list")
+        if not cloud.creds().complete:
+            raise AuthFailed("Anycubic cloud isn't set up (Add printer > Anycubic > From my Anycubic cloud)")
+        q: asyncio.Queue = asyncio.Queue(maxsize=500)
+
+        def listener(topic: str, msg: dict) -> None:
+            if q.full():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    q.get_nowait()
+            q.put_nowait((topic, msg))
+        lk = cloud.link()
+        lk.add(key, mid, listener)
+        self._state = parse.State()
+        await self._set_conn(ConnState.CONNECTING, "waiting for the printer's first report from the Anycubic cloud")
+        try:
+            while True:
+                try:
+                    topic, msg = await asyncio.wait_for(q.get(), 25 * 60)
+                except asyncio.TimeoutError:
+                    raise PrinterUnreachable("no report from the Anycubic cloud for 25 minutes") from None
+                if "__error__" in msg:
+                    raise msg["__error__"]
+                kind = msg.get("type")
+                if kind is None:
+                    parts = topic.split("/")
+                    kind = parts[-2] if parts[-1] == "report" and len(parts) > 1 else parts[-1]
+                if isinstance(kind, str) and kind and self._state.merge(msg, kind):
+                    st = self._state.status(self.config.id)
+                    st.link = "cloud"
+                    await self._publish(st)
+        finally:
+            lk.remove(key)
+
     # ------------------------------------------------------------------ control
     def control_blocked(self) -> Optional[str]:
+        if self._cloud:
+            return "Read-only through the Anycubic cloud: PrintFloor can't control it this way."
         if self.status.connection != ConnState.ONLINE or self._conn is None:
             return "Not connected to the printer right now."
         return None
@@ -333,8 +380,8 @@ class AnycubicPrinter(PrinterBase):
 
     # ------------------------------------------------------------------ camera
     def camera_url(self) -> Optional[str]:
-        """HTTP-FLV stream; asks the printer to start it first (cameras.AnycubicFlv)."""
-        if self._conn is None:
+        """HTTP-FLV stream; asks the printer to start it first (cameras.AnycubicFlv). LAN Mode only."""
+        if self._conn is None or self._cloud:
             return None
         try:
             self._publish_msg("video", "startCapture")
@@ -376,3 +423,7 @@ class KobraLan(AnycubicPrinter):
 
 
 MODEL_DRIVERS = {"20025": "anycubic.kobra_s1", "20029": "anycubic.kobra_s1_max"}
+
+
+def driver_for_model(model_id: str) -> str:
+    return MODEL_DRIVERS.get(str(model_id), "anycubic.other_kobra")

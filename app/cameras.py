@@ -470,7 +470,8 @@ def source_for(cfg: PrinterConfig) -> Optional[Source]:
         return U1Auto(cfg)
     if d.startswith("elegoo.") and cfg.serial:
         return CentauriCmd386(cfg)
-    if d in ("anycubic.kobra_s1", "anycubic.kobra_s1_max", "anycubic.other_kobra"):
+    if d in ("anycubic.kobra_s1", "anycubic.kobra_s1_max", "anycubic.other_kobra") \
+            and cfg.settings.get("connection") != "cloud":            # the cloud route has no camera
         return AnycubicFlv(cfg)
     return None
 

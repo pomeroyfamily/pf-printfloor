@@ -10,7 +10,7 @@ tells you which one fits:
 |---|---|---|
 | Rinkhals installed | **Kobra with Rinkhals** | The Klipper driver: status, job, temperatures, pause / resume / stop |
 | LAN Mode on | **Kobra S1 / S1 Max / Other Kobra (LAN Mode)** | Status, job, temperatures, fans, ACE slots, pause / resume / stop, camera |
-| LAN Mode off | (nothing yet) | The search says how to turn LAN Mode on |
+| LAN Mode off | Turn LAN Mode on, or **From my Anycubic cloud** (unofficial, read-only) | The search says how to turn LAN Mode on |
 
 ## LAN Mode (stock firmware)
 
@@ -40,7 +40,25 @@ Kobra OS. With it, PrintFloor uses its Klipper driver; LAN Mode isn't needed and
 Know before you install it: it's unofficial firmware from the community, only for the firmware versions it lists,
 installed at your own risk; a new Anycubic firmware has to wait for Rinkhals to support it.
 
+## Anycubic cloud
+
+For a printer with LAN Mode off and no Rinkhals: **Add printer → Anycubic → From my Anycubic cloud (unofficial)**.
+
+Anycubic has no public API. Its cloud only accepts what Anycubic Slicer Next sends: Slicer Next's app ID, version and
+secret, its TLS client certificate and key, the CA certificate, and your account token. **PrintFloor ships none of
+these.** You paste your own, from your own Slicer Next, into PrintFloor.
+
+Know before you use it:
+
+- **It's unofficial.** Copying those values out of Slicer Next may be against Anycubic's terms of use. Your call.
+- **It can stop working any day.** Anycubic can change its cloud or revoke those values.
+- **Your account token is stored on the PrintFloor server** (never sent back to the browser). Anyone who can read
+  the server's data folder could use it. Remove it any time (same screen → Remove the cloud login).
+- **Read-only.** Status only: no pause / stop, no camera. For control use LAN Mode or Rinkhals.
+- **One login, one connection:** all your cloud printers share one connection. Running other tools that use the same
+  Slicer Next login at the same time may knock each other off.
+- Not tested on a real account yet.
+
 ## Not supported
 
 - Kobra 2 and older (no LAN Mode protocol).
-- The Anycubic cloud (LAN Mode off, no Rinkhals) — see the cloud section once it lands.
