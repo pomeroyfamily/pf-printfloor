@@ -1969,16 +1969,16 @@ function setWall(on) {
   wall.on = on;
   document.body.dataset.wall = on ? "1" : "";
   $("#wall").hidden = !on;
-  $("#grid").hidden = on || document.body.dataset.pq === "1";
+  $("#grid").hidden = on || !!document.body.dataset.app;
   syncMode();
   if (on) { renderWall(); } else { if (wall.fit) setFit(false); stopWall(); }
 }
-// PrintQueue / PrintFloor: one switch, one button per app. The camera wall is part of PrintFloor: its own Cameras
+// PrintFloor and your own apps (PF_APPS, shell.js): one switch, one button per app. The camera wall is part of PrintFloor: its own Cameras
 // button next to Full / Compact / List. Those PrintFloor tools stay in place (just hidden) in the other apps so
 // nothing in the header moves.
 function curMode() {
   if (document.body.dataset.app) return "app:" + document.body.dataset.app;      // one of your own apps (shell.js)
-  return document.body.dataset.pq === "1" ? "queue" : "floor";
+  return "floor";
 }
 function syncMode() {
   const m = curMode();
@@ -1993,12 +1993,10 @@ $("#modeSeg").addEventListener("click", (e) => {
   if (!b) return;
   if (b.dataset.mode.startsWith("app:")) { window.pfShell?.open(b.dataset.mode.slice(4)); return; }
   window.pfShell?.hide();
-  if (b.dataset.mode === "queue") { if (window.pqShow) window.pqShow(true); }
-  else if (window.pqShow) window.pqShow(false);
   syncMode();
 });
 $("#wallBtn").addEventListener("click", () => {
-  if (document.body.dataset.pq === "1") return;
+  if (document.body.dataset.app) return;
   setWall(!wall.on);
 });
 document.addEventListener("visibilitychange", () => {          // background tab: stop pulling camera frames
@@ -2864,7 +2862,6 @@ function connect() {
     if (!liveOk) setLive(true); else if (first) renderLiveRead();
     const ev = JSON.parse(m.data);
     if (ev.type === "ping") return;
-    try { window.pqOnEvent?.(ev); } catch (_) { /* the queue must never break live status */ }
     if (ev.type === "printers") applyPrinters(ev.printers, ev.layout);
     else if (ev.type === "status") {
       const p = state.printers.find((x) => x.id === ev.id);
@@ -2909,7 +2906,7 @@ for (const dlg of document.querySelectorAll("dialog")) {
 }
 $("#detailsDlg").addEventListener("close", () => { state.detailsId = null; });
 // Settings menu (gear): Add printer, Bambu account
-// One flyout per app (PrintFloor, PrintQueue, later PrintLibrary): opens to the left of the menu on a wide screen,
+// One flyout per app (PrintFloor, then each of your own apps): opens to the left of the menu on a wide screen,
 // in place on a phone. The app on screen opens its own flyout when the menu opens.
 function setSub(sub, open) {
   document.querySelectorAll("#settingsMenu .menu-sub").forEach((s) => {

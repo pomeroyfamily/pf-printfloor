@@ -17,7 +17,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <link rel="stylesheet" href="/static/app.css">
-<link rel="stylesheet" href="/static/pq.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%231D6FD1' stroke-width='5' stroke-dasharray='55 100' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -48,16 +47,6 @@
       </div>
       <span class="group-chips" id="filterChips"></span>
     </div>
-    <div class="tools pq-bar" id="pqBar" hidden>
-      <button type="button" class="btn tool-btn pq-new" id="pqNewBtn">+ New</button>
-      <button type="button" class="btn ghost tool-btn" id="pqInboxBtn" hidden>Inbox</button>
-      <button type="button" class="btn ghost tool-btn pq-tagbtn" id="pqTagBtn" aria-haspopup="true" hidden>Tags</button>
-      <datalist id="pqTagList"></datalist><datalist id="pqCustList"></datalist><datalist id="pqSrcList"></datalist>
-      <button type="button" class="btn ghost tool-btn" id="pqMenuBtn" aria-haspopup="menu" aria-label="More: done list and customers" title="Done list, customers">⋯</button>
-      <label class="pq-bsize pq-tsize" title="Picture size on the cards"><span aria-hidden="true">▫</span>
-        <input type="range" id="pqTicketSize" min="40" max="200" step="8" value="96" aria-label="Picture size on the cards">
-        <span aria-hidden="true">◻</span></label>
-    </div>
   </div>
   <div class="top-actions" id="topActions">
     <!-- PrintFloor only: card size + camera wall (kept in place, just hidden, in other apps so nothing moves) -->
@@ -69,9 +58,8 @@
       </div>
       <button type="button" class="btn ghost cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
     </div>
-    <!-- one switch per app: PrintQueue | PrintFloor (| PrintLibrary later) -->
-    <div class="seg mode-seg" id="modeSeg" role="group" aria-label="App">
-      <button type="button" data-mode="queue" id="pqBtn" aria-pressed="false" hidden><span>PrintQueue</span><b class="pq-badge" id="pqBadge" hidden></b></button>
+    <!-- one switch per app: PrintFloor + your own apps (PF_APPS); hidden when there are none -->
+    <div class="seg mode-seg" id="modeSeg" role="group" aria-label="App" hidden>
       <button type="button" data-mode="floor" aria-pressed="true">PrintFloor</button>
     </div>
     <div class="menu-wrap">
@@ -96,13 +84,7 @@
             <button type="button" role="menuitem" id="reloadBtn" hidden>Reload</button>
           </div>
         </div>
-        <div class="menu-sub" data-sub="queue">
-          <button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false">PrintQueue</button>
-          <div class="submenu" role="menu" aria-label="PrintQueue settings">
-            <button type="button" role="menuitem" id="pqSettingsMenu">Queue settings</button>
-          </div>
-        </div>
-        <button type="button" role="menuitem" id="aboutBtn">About</button>
+                <button type="button" role="menuitem" id="aboutBtn">About</button>
         <div class="menu-row" role="group" aria-label="Appearance">
           <span>Appearance</span>
           <div class="seg mini" id="themeSeg">
@@ -121,21 +103,6 @@
 <main>
   <section class="grid" id="grid" aria-label="Printers"></section>
   <section class="apps" id="appsHost" aria-label="App" hidden></section>
-  <section class="pq" id="pq" aria-label="Print queue" hidden>
-    <div class="seg pq-pane-seg" id="pqPaneSeg" role="group" aria-label="Show">
-      <button type="button" data-pane="cats" aria-pressed="true">Categories</button>
-      <button type="button" data-pane="printers" aria-pressed="false">Printers</button>
-    </div>
-    <div class="pq-board">
-      <div class="pq-cols" id="pqCols"></div>
-      <div class="pq-split" id="pqSplit" role="separator" aria-orientation="vertical" tabindex="0"
-        aria-label="Resize categories and printers" title="Drag to resize · double-click to reset"></div>
-      <div class="pq-prwrap">
-        <div class="pq-prbar" id="pqPrBar"></div>
-        <aside class="pq-printers" id="pqPrinters" aria-label="Printers"></aside>
-      </div>
-    </div>
-  </section>
   <section class="wall" id="wall" aria-label="Camera wall" hidden>
     <div class="wall-tools">
       <button type="button" class="btn" id="fitBtn" title="Selected cameras fill the whole screen, for showing at events">Fit to screen</button>
@@ -368,106 +335,25 @@
 </dialog>
 
 <!-- Print queue -->
-<div class="pq-toast" id="pqToast" role="status" hidden></div>
-<dialog class="modal pq-modal" id="pqNewDlg" data-sticky aria-labelledby="pqNewTitle">
-  <form id="pqNewForm" method="dialog" novalidate>
-    <div class="modal-head"><h2 id="pqNewTitle">New</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-    <div class="modal-body">
-      <div class="pq-new-top">
-        <div class="pq-new-fields">
-          <label class="field"><span>Name</span><input id="pqNewName" maxlength="120" placeholder="e.g. Christmas minis"></label>
-          <div class="field"><span>Path</span><div class="pq-pathrow">
-            <input id="pqNewPath" aria-label="Path" maxlength="500" placeholder="Paste a file or folder path (optional)" autocomplete="off" spellcheck="false">
-            <button type="button" class="btn" data-browse="pqNewPath">Browse</button></div></div>
-          <p class="note" id="pqNewPathNote"></p>
-        </div>
-        <div class="pq-new-pic" id="pqNewPic" hidden></div>
-      </div>
-      <div id="pqRows"></div>
-      <label class="field"><span>Category</span><select id="pqNewCat"></select></label>
-      <label class="field"><span>Tags</span><input id="pqNewTags" maxlength="400" list="pqTagList" autocomplete="off"
-        placeholder="Comma between tags, e.g. Holiday, Etsy"></label>
-      <details id="pqNewMore"><summary>Due date, customer, notes</summary>
-        <div class="pq-row">
-          <label><span>Due</span><input type="date" id="pqNewDue"></label>
-          <label><span>Customer</span><input id="pqNewCustomer" maxlength="80" list="pqCustList" autocomplete="off"></label>
-          <label><span>Order #</span><input id="pqNewOrder" maxlength="40"></label>
-        </div>
-        <label class="field"><span>Notes</span><textarea id="pqNewNotes" rows="3" maxlength="2000"></textarea></label>
-      </details>
-      <p class="form-error" id="pqNewError" role="alert"></p>
-    </div>
-    <div class="modal-foot">
-      <button type="button" class="btn ghost" data-close>Cancel</button>
-      <button type="submit" class="btn primary">Add</button>
-    </div>
-  </form>
-</dialog>
-<dialog class="modal pq-modal" id="pqEditDlg" data-sticky aria-labelledby="pqEditTitle">
-  <form id="pqEditForm" method="dialog" novalidate>
-    <div class="modal-head"><h2 id="pqEditTitle">Edit</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-    <div class="modal-body" id="pqEditBody"></div>
-    <div class="modal-body"><p class="form-error" id="pqEditError" role="alert"></p></div>
-    <div class="modal-foot">
-      <button type="button" class="btn ghost" id="pqEditDup">Duplicate</button>
-      <button type="button" class="btn ghost" id="pqEditDupPlates" hidden title="One ticket per plate; tickets already made for this file are linked into the same project">Duplicate per plate</button>
-      <button type="button" class="btn ghost" id="pqEditRequeue" hidden>Back to the queue</button>
-      <span class="pq-foot-gap"></span>
-      <button type="button" class="btn ghost" data-close>Cancel</button>
-      <button type="submit" class="btn primary">Save</button>
-    </div>
-  </form>
-</dialog>
-<dialog class="modal pq-modal pq-browse-dlg" id="pqBrowseDlg" aria-labelledby="pqBrowseTitle">
-  <div class="modal-head"><h2 id="pqBrowseTitle">Browse</h2>
-    <label class="pq-bsize" id="pqBrowseSizeWrap" title="Icon size"><span aria-hidden="true">▫</span>
-      <input type="range" id="pqBrowseSize" min="80" max="320" step="10" value="160" aria-label="Icon size">
+<dialog class="modal fb-modal fb-dlg" id="fbBrowseDlg" aria-labelledby="fbBrowseTitle">
+  <div class="modal-head"><h2 id="fbBrowseTitle">Browse</h2>
+    <label class="fb-size" id="fbBrowseSizeWrap" title="Icon size"><span aria-hidden="true">▫</span>
+      <input type="range" id="fbBrowseSize" min="80" max="320" step="10" value="160" aria-label="Icon size">
       <span aria-hidden="true">◻</span></label>
-    <div class="seg mini" id="pqBrowseView" role="group" aria-label="View">
+    <div class="seg mini" id="fbBrowseView" role="group" aria-label="View">
       <button type="button" data-v="list" aria-pressed="false">List</button>
       <button type="button" data-v="icons" aria-pressed="true">Icons</button></div>
     <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-  <nav class="pq-crumbs" id="pqCrumbs" aria-label="Folder"></nav>
-  <div class="modal-body pq-bbody" id="pqBrowseBody"></div>
+  <nav class="fb-crumbs" id="fbCrumbs" aria-label="Folder"></nav>
+  <div class="modal-body fb-body" id="fbBrowseBody"></div>
   <div class="modal-foot">
     <button type="button" class="btn ghost" data-close>Cancel</button>
-    <button type="button" class="btn" id="pqBrowseDir">Use this folder</button>
+    <button type="button" class="btn" id="fbBrowseDir">Use this folder</button>
   </div>
-</dialog>
-<dialog class="modal pq-modal pq-cust-dlg" id="pqCustDlg" aria-labelledby="pqCustTitle">
-  <div class="modal-head"><h2 id="pqCustTitle">Customers</h2>
-    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-  <div class="modal-body" id="pqCustBody"></div>
-</dialog>
-<dialog class="modal pq-modal" id="pqInboxDlg" aria-labelledby="pqInboxTitle">
-  <div class="modal-head"><h2 id="pqInboxTitle">Inbox</h2>
-    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-  <div class="modal-body" id="pqInboxBody"></div>
-  <div class="modal-foot"><button type="button" class="btn" data-close>Close</button></div>
-</dialog>
-<dialog class="modal pq-modal" id="pqDoneDlg" aria-labelledby="pqDoneTitle">
-  <div class="modal-head"><h2 id="pqDoneTitle">Done</h2>
-    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-  <div class="modal-body" id="pqDoneBody"></div>
-  <div class="modal-foot"><button type="button" class="btn" data-close>Close</button></div>
-</dialog>
-<dialog class="modal pq-modal" id="pqSettingsDlg" data-sticky aria-labelledby="pqSettingsTitle">
-  <form id="pqSettingsForm" method="dialog" novalidate>
-    <div class="modal-head"><h2 id="pqSettingsTitle">Print queue</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
-    <div class="modal-body" id="pqSettingsBody"></div>
-    <div class="modal-body"><p class="form-error" id="pqSettingsError" role="alert"></p></div>
-    <div class="modal-foot">
-      <button type="button" class="btn ghost" data-close>Cancel</button>
-      <button type="submit" class="btn primary">Save</button>
-    </div>
-  </form>
 </dialog>
 
 <script src="/static/app.js"></script>
-<script src="/static/pq.js"></script>
+<script src="/static/files.js"></script>
 <script src="/static/panel.js"></script>
 <script src="/static/shell.js"></script>
 </body>

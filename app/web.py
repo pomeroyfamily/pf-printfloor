@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, config, pq_web, shell
+from . import __version__, config, files, shell
 from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
@@ -203,16 +203,49 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     def mgr(request: Request) -> Manager:
         return request.app.state.mgr
 
-    pq_web.register(app, mgr)
+    # ------------------------------------------------------------------ file locations (PF_PATHS): Browse
+    def _files(fn, *a):
+        try:
+            return fn(*a)
+        except files.FilesError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/files/browse")
+    async def files_browse(loc: Optional[str] = None, path: str = "", kinds: str = "print"):
+        return await asyncio.to_thread(_files, files.browse, loc, path, kinds)
+
+    @app.get("/api/files/image")
+    async def files_image(loc: str, path: str = "", v: Optional[str] = None):
+        p = _files(files.resolve, loc, path)
+        if p.is_dir():
+            p = files.first_3mf(p)
+        if not p or p.suffix.lower() != ".3mf":
+            raise HTTPException(404, "no picture")
+        data = await asyncio.to_thread(files.cached_plate_image, p, None, config.THUMB_DIR / "browse")
+        if not data:
+            raise HTTPException(404, "no picture")
+        cache = "private, max-age=604800, immutable" if v else "private, max-age=300"
+        return Response(data, media_type=files.image_type(data), headers={"Cache-Control": cache})
+
+    # ------------------------------------------------------------------ PrintQueue's one-time move (0.10.0)
+    # PrintQueue used to live inside PrintFloor; it's its own app now. Its old data stays in this database
+    # untouched; the new app copies it from here once. Answers 404 when there is nothing to hand over.
+    @app.get("/api/pq/export")
+    async def pq_export(request: Request):
+        out = await asyncio.to_thread(mgr(request).store.export_tables, "pq_")
+        if not out["tables"].get("pq_tickets", {}).get("rows"):
+            raise HTTPException(404, "no print queue here")
+        out["settings"] = {"print_queue": mgr(request).store.get_app_setting("print_queue")}
+        return out
 
     # ------------------------------------------------------------------ page
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js", "panel.js", "shell.js"))).hexdigest()[:10]
+    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "files.js", "panel.js", "shell.js"))).hexdigest()[:10]
     _page = (STATIC / "index.html").read_text().replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
         .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
-        .replace('href="/static/pq.css"', f'href="/static/pq.css?v={_ver}"').replace('src="/static/pq.js"', f'src="/static/pq.js?v={_ver}"') \
+        .replace('src="/static/files.js"', f'src="/static/files.js?v={_ver}"') \
         .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')\
         .replace('src="/static/shell.js"', f'src="/static/shell.js?v={_ver}"')
     # your own apps at /<key>/ (PF_APPS); the guard wraps them too
@@ -222,9 +255,11 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     app.add_middleware(Guard, page_csp=csp(script_hashes(_page)), extra_hosts=allowed_hosts_from_env(),
                        framed=[a.key for a in apps])
 
+    switch = shell.switch_from_env()
+
     @app.get("/api/shell/apps")
     async def shell_apps():
-        return [a.public() for a in apps]
+        return switch
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index(request: Request):
@@ -485,7 +520,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         drv = _drv(request, pid)
         m = mgr(request)
         try:
-            p = m.pq.resolve(str(body.get("loc") or ""), str(body.get("path") or ""))
+            p = files.resolve(str(body.get("loc") or ""), str(body.get("path") or ""))
         except Exception as e:  # noqa: BLE001 - unknown location / outside it
             raise HTTPException(400, str(e))
         if not p.is_file():

@@ -62,6 +62,16 @@ def test_parse_apps_skips_bad_entries():
     assert shell.parse_apps("") == []
 
 
+def test_switch_order(monkeypatch):
+    monkeypatch.setenv("PF_APPS", "queue|PrintQueue|http://q.test;floor;hub|PrintHub|http://h.test")
+    assert [a["key"] for a in shell.switch_from_env()] == ["queue", "floor", "hub"]
+    monkeypatch.setenv("PF_APPS", "queue|PrintQueue|http://q.test;hub|PrintHub|http://h.test")
+    assert [a["key"] for a in shell.switch_from_env()] == ["floor", "queue", "hub"]      # PrintFloor first
+    monkeypatch.setenv("PF_APPS", "")
+    assert shell.switch_from_env() == []
+    assert [a.key for a in shell.parse_apps("floor;queue|Q|http://q.test")] == ["queue"]
+
+
 def test_cookie_and_location_rewrites():
     app = shell.ShellApp("hub", "Hub", "http://dummy.test")
     assert shell._rewrite_cookie("sid=1; Path=/; HttpOnly", "/hub") == "sid=1; Path=/hub/; HttpOnly"
@@ -91,7 +101,8 @@ def test_no_apps_by_default(tmp_path, monkeypatch):
 
 
 def test_apps_listed_without_addresses(client):
-    assert client.get("/api/shell/apps").json() == [{"key": "hub", "name": "PrintHub"}]
+    assert client.get("/api/shell/apps").json() == [{"key": "floor", "name": "PrintFloor"},
+                                                    {"key": "hub", "name": "PrintHub"}]
 
 
 def test_pass_through(client):

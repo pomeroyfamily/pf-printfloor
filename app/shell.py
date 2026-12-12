@@ -69,6 +69,28 @@ def apps_from_env() -> list[ShellApp]:
     return parse_apps(os.environ.get("PF_APPS", ""))
 
 
+def floor_position(raw: str) -> int:
+    """Where PrintFloor's own button goes among the apps: a bare `floor` entry in PF_APPS marks it
+    (`queue|PrintQueue|http://…;floor;hub|PrintHub|http://…`). Without one, PrintFloor comes first."""
+    n = 0
+    for part in (raw or "").split(";"):
+        part = part.strip()
+        if part.lower() == "floor":
+            return n
+        if part and parse_apps(part):
+            n += 1
+    return 0
+
+
+def switch_from_env() -> list[dict]:
+    """The app switch in order: PrintFloor's place plus your apps (no addresses)."""
+    raw = os.environ.get("PF_APPS", "")
+    out = [a.public() for a in parse_apps(raw)]
+    if out:
+        out.insert(floor_position(raw), {"key": "floor", "name": "PrintFloor"})
+    return out
+
+
 def _rewrite_location(loc: str, app: ShellApp, prefix: str) -> str:
     if loc.startswith(app.url + "/") or loc == app.url:
         loc = loc[len(app.url):] or "/"
