@@ -851,7 +851,8 @@ function setBar(min) {
   document.body.dataset.bar = min ? "min" : "";
   const b = $("#barToggle");
   b.setAttribute("aria-expanded", String(!min));
-  b.title = min ? "Show the toolbar" : "Hide the toolbar";
+  const side = matchMedia("(min-width: 900px)").matches;     // desktop: the toolbar is the sidebar
+  b.title = side ? (min ? "Expand the sidebar" : "Collapse the sidebar") : (min ? "Show the toolbar" : "Hide the toolbar");
   b.setAttribute("aria-label", b.title);
   try { localStorage.setItem("bar", min ? "min" : ""); } catch { /* ignore */ }
   renderBarSum();
