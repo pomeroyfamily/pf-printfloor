@@ -975,6 +975,15 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
                                                  body.location)
 
     # Network search for U1 / Klipper printers: started by the user, polled for progress.
+    @app.get("/api/anycubic/detect")
+    async def anycubic_detect(host: str):
+        """Read-only check of one address: Rinkhals (Moonraker), LAN Mode on / off, model."""
+        from .drivers.anycubic import detect
+        host = host.strip()
+        if not host or len(host) > 253 or any(c in host for c in "/?#@ "):
+            raise HTTPException(400, "enter the printer's IP address")
+        return await asyncio.to_thread(detect, host, 4)
+
     @app.post("/api/discover/network", status_code=202)
     async def discover_start(request: Request):
         old = state.get("scan")
