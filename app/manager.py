@@ -66,6 +66,8 @@ class Manager:
     def __init__(self, store: PrinterStore, ssdp: Optional[BambuSSDP] = None):
         self.store = store
         self.history = History(store._db, store._lock)
+        from .drivers.anycubic import cloud as anycubic_cloud
+        anycubic_cloud.configure(store.get_app_setting)     # Anycubic cloud credentials (server-side only)
         self.ssdp = ssdp or BambuSSDP()
         self.ssdp.listeners.append(self._on_bambu_announcement)
         self.drivers: dict[str, PrinterBase] = {}

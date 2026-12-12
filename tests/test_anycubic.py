@@ -189,3 +189,161 @@ def test_camera_source_and_detect_api(tmp_path, monkeypatch):
         assert c.get("/api/anycubic/detect", params={"host": "a/b"}).status_code == 400
         r = c.get("/api/anycubic/detect", params={"host": "127.0.0.1"}).json()
         assert r["host"] == "127.0.0.1" and "lan_mode" in r
+
+
+# ---------------------------------------------------------------------- cloud (bring your own credentials)
+def _pems(tmp_path):
+    from tests.fakes.bambu_server import make_cert
+    c, k = make_cert(tmp_path, "anycubic-test")
+    return c.read_text(), k.read_text()
+
+
+def _creds(tmp_path, **kw):
+    from app.drivers.anycubic import cloud
+    cert, key = _pems(tmp_path)
+    d = {"email": "me@example.com", "token": "TOKEN123", "app_id": "aid", "app_version": "V3.0.0",
+         "app_secret": "sec", "ca_pem": cert, "cert_pem": cert, "key_pem": key, "accepted_risks": True, **kw}
+    return cloud.CloudCreds(d)
+
+
+def test_cloud_creds_validate_and_view(tmp_path):
+    from app.drivers.anycubic import cloud
+    c = _creds(tmp_path)
+    assert c.complete and c.view() == {"configured": True, "email": "me@example.com", "accepted_risks": True,
+                                       "set": {k: True for k in cloud.FIELDS}}
+    assert "TOKEN123" not in str(c.view()) and "PRIVATE" not in str(c.view())
+    body = {**c.values, "accepted_risks": True}
+    with pytest.raises(ValueError, match="risks"):
+        cloud.validate({**body, "accepted_risks": False}, cloud.CloudCreds(None))
+    with pytest.raises(ValueError, match="CA certificate"):
+        cloud.validate({**body, "ca_pem": "nope"}, cloud.CloudCreds(None))
+    kept = cloud.validate({**body, "token": "", "key_pem": ""}, c)                 # blank secrets keep the old ones
+    assert kept["token"] == "TOKEN123" and "PRIVATE KEY" in kept["key_pem"]
+
+
+def test_cloud_mqtt_login_and_tls(tmp_path):
+    import base64
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    from app.drivers.anycubic import cloud
+    c = _creds(tmp_path)
+    cid, user, pw = cloud.mqtt_login(c)
+    assert cid == hashlib.md5(b"me@example.compcf").hexdigest()
+    pre, app, email, sig = user.split("|")
+    assert (pre, app, email) == ("user", "pcf", "me@example.com")
+    assert sig == hashlib.md5((cid + pw + cid).encode()).hexdigest()
+    key = serialization.load_pem_private_key(c.key_pem.encode(), None)            # test cert: same key pair
+    assert key.decrypt(base64.b64decode(pw), padding.PKCS1v15()) == b"TOKEN123"
+    ctx = cloud.ssl_context(c)
+    assert ctx.verify_mode.name == "CERT_NONE"
+    other = tmp_path / "other"
+    other.mkdir()
+    bad = _creds(tmp_path, key_pem=_pems(other)[1])
+    with pytest.raises(cloud.AuthFailed):
+        cloud.ssl_context(bad)                                                      # key doesn't match the cert
+
+
+def test_cloud_list_printers(tmp_path):
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from app.drivers.anycubic import cloud
+    seen = {}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            seen.update(path=self.path, headers=dict(self.headers))
+            if self.headers.get("XX-Token") != "TOKEN123":
+                self.send_response(401)
+                self.end_headers()
+                return
+            body = json.dumps({"code": 1, "data": [{"id": 9, "name": "Kobra S1", "key": "abc", "machine_type": 20025,
+                                                    "model": "Anycubic Kobra S1"}, {"name": "no key"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    api = f"http://127.0.0.1:{srv.server_address[1]}/p/p/workbench/api"
+    try:
+        out = cloud.list_printers(_creds(tmp_path), api)
+        assert out == [{"name": "Kobra S1", "key": "abc", "model_id": "20025", "model": "Anycubic Kobra S1",
+                        "cloud_id": "9"}]
+        assert seen["path"] == "/p/p/workbench/api/work/printer/getPrinters"
+        h = seen["headers"]
+        assert h["Xx-Signature"] == __import__("hashlib").md5(
+            f"aid{h['Xx-Timestamp']}V3.0.0sec{h['Xx-Nonce']}aid".encode()).hexdigest()
+        with pytest.raises(cloud.AuthFailed):
+            cloud.list_printers(_creds(tmp_path, token="WRONG"), api)
+    finally:
+        srv.shutdown()
+
+
+def test_cloud_printer_reads_reports(tmp_path, monkeypatch):
+    from app.drivers.anycubic import cloud
+
+    class StubLink:
+        def __init__(self):
+            self.listeners = {}
+
+        def add(self, key, model, listener):
+            self.listeners[key] = listener
+            listener(f"anycubic/anycubicCloud/v1/printer/public/{model}/{key}/info/report",
+                     {"type": "info", "data": {"state": "busy", "version": "2.7.2.7", "project": {
+                         "print_status": 1, "progress": 30, "task_id": 5, "filename": "Owl.gcode", "remain_time": 10}}})
+
+        def remove(self, key):
+            self.listeners.pop(key, None)
+
+    stub = StubLink()
+    monkeypatch.setattr(cloud, "link", lambda: stub)
+    monkeypatch.setattr(cloud, "creds", lambda: _creds(tmp_path))
+
+    async def go():
+        cfg = PrinterConfig(id="c1", name="Kobra", driver="anycubic.kobra_s1", host="cloud",
+                            settings={"connection": "cloud", "cloud_key": "abc", "cloud_model": "20025"})
+        d = get_driver("anycubic.kobra_s1")(cfg)
+        d.start()
+        try:
+            await wait_for(lambda: d.status.connection == ConnState.ONLINE)
+            assert d.status.state == JobState.PRINTING and d.status.job.name == "Owl" and d.status.link == "cloud"
+            assert "Read-only" in d.control_blocked()
+            with pytest.raises(ControlRefused):
+                await d.control("pause")
+            assert d.camera_url() is None
+            stub.listeners["abc"]("", {"__error__": ac.AuthFailed("refused")})
+            await wait_for(lambda: d.status.connection == ConnState.AUTH_ERROR)
+        finally:
+            await d.stop()
+        assert "abc" not in stub.listeners
+    asyncio.run(go())
+
+
+def test_cloud_api_endpoints(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.drivers.anycubic import cloud
+    from app.manager import Manager
+    from app.web import create_app
+    monkeypatch.setattr(Manager, "_start", lambda self, c: None)
+    c0 = _creds(tmp_path)
+    with TestClient(create_app(tmp_path / "db.sqlite", start_drivers=False, ssdp_ports=())) as c:
+        assert c.get("/api/anycubic/cloud").json()["configured"] is False
+        assert c.get("/api/anycubic/cloud/printers").status_code == 400
+        r = c.put("/api/anycubic/cloud", json={**c0.values, "accepted_risks": True})
+        assert r.status_code == 200 and r.json()["configured"] and "TOKEN123" not in r.text
+        monkeypatch.setattr(cloud, "list_printers", lambda creds: [
+            {"name": "S1", "key": "abc", "model_id": "20029", "model": "", "cloud_id": "1"}])
+        lst = c.get("/api/anycubic/cloud/printers").json()
+        assert lst[0]["driver"] == "anycubic.kobra_s1_max" and lst[0]["model"] == "Kobra S1 Max"
+        assert lst[0]["added_id"] is None
+        assert c.delete("/api/anycubic/cloud").json()["configured"] is False

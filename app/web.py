@@ -23,7 +23,7 @@ from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
 from .discovery.bambu_ssdp import BambuSSDP
 from .drivers import catalog, get_driver
-from .errors import ControlRefused
+from .errors import ControlRefused, DriverError
 from .cameras import CameraUnavailable, FRAME_TIMEOUT_S
 from .history import usage_key
 from .plugs import GoveeAuthError, GoveeError, suggest_plugs
@@ -983,6 +983,45 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         if not host or len(host) > 253 or any(c in host for c in "/?#@ "):
             raise HTTPException(400, "enter the printer's IP address")
         return await asyncio.to_thread(detect, host, 4)
+
+    # ---- Anycubic cloud (unofficial, bring your own Slicer Next credentials; docs/printers/anycubic.md)
+    @app.get("/api/anycubic/cloud")
+    async def anycubic_cloud_get():
+        from .drivers.anycubic import cloud
+        return cloud.creds().view()
+
+    @app.put("/api/anycubic/cloud")
+    async def anycubic_cloud_put(request: Request, body: dict):
+        from .drivers.anycubic import cloud
+        try:
+            new = cloud.validate(body, cloud.creds())
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        mgr(request).store.set_app_setting(cloud.SETTING, new)
+        cloud.reset_link()
+        return cloud.creds().view()
+
+    @app.delete("/api/anycubic/cloud")
+    async def anycubic_cloud_delete(request: Request):
+        from .drivers.anycubic import cloud
+        mgr(request).store.delete_app_setting(cloud.SETTING)
+        cloud.reset_link()
+        return cloud.creds().view()
+
+    @app.get("/api/anycubic/cloud/printers")
+    async def anycubic_cloud_printers(request: Request):
+        from .drivers.anycubic import cloud, driver_for_model, parse as ac_parse
+        c = cloud.creds()
+        if not c.complete:
+            raise HTTPException(400, "Set up the Anycubic cloud first.")
+        try:
+            items = await asyncio.to_thread(cloud.list_printers, c)
+        except DriverError as e:
+            raise HTTPException(502, str(e)) from None
+        added = {(p.settings.get("cloud_key")): p.id for p in mgr(request).store.list() if p.settings.get("cloud_key")}
+        return [{**p, "driver": driver_for_model(p["model_id"]),
+                 "model": p["model"] or ac_parse.model_name(p["model_id"]), "added_id": added.get(p["key"])}
+                for p in items]
 
     @app.post("/api/discover/network", status_code=202)
     async def discover_start(request: Request):
