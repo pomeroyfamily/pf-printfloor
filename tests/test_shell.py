@@ -72,6 +72,12 @@ def test_switch_order(monkeypatch):
     assert [a.key for a in shell.parse_apps("floor;queue|Q|http://q.test")] == ["queue"]
 
 
+def test_floor_entry_is_not_warned_about(caplog):
+    with caplog.at_level("WARNING", logger="app.shell"):
+        shell.parse_apps("queue|Q|http://q.test;floor;Floor")
+    assert not caplog.records
+
+
 def test_cookie_and_location_rewrites():
     app = shell.ShellApp("hub", "Hub", "http://dummy.test")
     assert shell._rewrite_cookie("sid=1; Path=/; HttpOnly", "/hub") == "sid=1; Path=/hub/; HttpOnly"

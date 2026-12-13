@@ -46,7 +46,7 @@ def parse_apps(raw: str) -> list[ShellApp]:
     seen: set[str] = set()
     for part in (raw or "").split(";"):
         part = part.strip()
-        if not part:
+        if not part or part.lower() == "floor":      # bare `floor` = PrintFloor's place (floor_position)
             continue
         bits = [b.strip() for b in part.split("|")]
         if len(bits) != 3:
