@@ -1,6 +1,6 @@
 /* PrintFloor + PrintQueue on the Pomeroy Family 3D design system (Violet Studio).
    Tokens come from pf-printhub/design/pf-design.css; this file maps PrintFloor's own markup onto them.
-   Loaded after app.css and pq.css. */
+   Loaded after app.css. (PrintQueue moved to its own app, pf-printqueue, with its own theme.css.) */
 @font-face { font-family: "Plus Jakarta Sans"; src: url("/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 :root {
   --space-1: 4px;
@@ -123,7 +123,7 @@ h1, h2, h3 { letter-spacing: -0.02em; }
   .mode-seg button[aria-pressed="true"] { background: var(--violet-soft); color: var(--violet-ink); }
   /* view controls under the nav */
   .floor-tools { order: 2; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
-  .floor-tools::before, .tools#topTools::before, .pq-bar::before { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px; }
+  .floor-tools::before, .tools#topTools::before { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px; }
   .floor-tools::before { content: "View"; }
   .floor-tools .size-seg { display: flex; width: 100%; }
   .floor-tools .size-seg button { flex: 1; }
@@ -138,9 +138,6 @@ h1, h2, h3 { letter-spacing: -0.02em; }
   .sort-seg { display: grid; grid-template-columns: 1fr 1fr; }
   .sort-seg button { justify-content: center; }
   .group-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pq-bar { order: 3; flex-direction: column; align-items: stretch; }
-  .pq-bar::before { content: "Queue"; }
-  .pq-bar .tool-btn { width: 100%; }
   .top-actions > .menu-wrap { order: 9; margin-top: auto; }
   .top-actions > .menu-wrap .gear { width: 100%; height: 40px; border-radius: var(--radius-btn); justify-content: center; display: flex; align-items: center; gap: 8px; }
   .top-actions > .menu-wrap .gear::after { content: "Settings"; font-weight: 600; font-size: 14px; }
@@ -158,8 +155,8 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 /* ------------------------------------------------------------------ controls */
 .btn { border-radius: var(--radius-btn); font-weight: 600; min-height: 40px; }
 .btn:hover { border-color: var(--line); background: var(--surface-2); }
-.btn.primary, .pq-new { background: var(--violet); border-color: var(--violet); color: var(--on-violet); box-shadow: var(--shadow-primary); }
-.btn.primary:hover, .pq-new:hover { background: color-mix(in srgb, var(--violet) 88%, var(--ink)); opacity: 1; }
+.btn.primary { background: var(--violet); border-color: var(--violet); color: var(--on-violet); box-shadow: var(--shadow-primary); }
+.btn.primary:hover { background: color-mix(in srgb, var(--violet) 88%, var(--ink)); opacity: 1; }
 .tool-btn, .sort-seg button { min-height: 34px; border-radius: var(--radius-input); font-size: 13.5px; }
 .seg { border-radius: var(--radius-btn); background: var(--surface-2); padding: 3px; gap: 2px; border: 1px solid var(--line); }
 .seg button { border-radius: 9px; min-height: 32px; padding: 6px 12px; }
@@ -190,15 +187,6 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
 .spool.active { outline-color: var(--violet); }
 .conn-note { border-radius: var(--radius-input); }
 
-/* ------------------------------------------------------------------ PrintQueue */
-.pq-col, .pq-printer { background: var(--surface-2); border-radius: var(--radius-card); padding: 12px; }
-.pq-col-head h3, .pq-pr-head h3 { font-weight: 800; }
-.pq-ticket { background: var(--surface); border-radius: var(--radius-row); padding: 8px; box-shadow: var(--shadow-card); }
-.pq-ticket:hover { border-color: color-mix(in srgb, var(--violet) 40%, var(--line)); }
-.pq-img { border-radius: 10px; background: var(--surface-2); }
-.pq-name { font-weight: 650; }
-.pq-list.over { outline-color: var(--violet); }
-.pq-marker { background: var(--violet); }
 
 /* ------------------------------------------------------------------ fixes after first look */
 @media (min-width: 900px) {
@@ -207,14 +195,8 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   .top .mode-seg button[aria-pressed="false"] { background: transparent; }
   .top h1 { padding-right: 8px; }
 }
-.pq-bar .pq-new, .btn.pq-new { background: var(--violet); border-color: var(--violet); color: var(--on-violet); }
 .facts { grid-template-columns: 1.3fr 1fr 1fr; }
 .fact dd { font-size: 16px; font-weight: 700; }
-.pq-col-head { flex-wrap: nowrap; }
-.pq-col.has-cat { border-top-width: 0; box-shadow: inset 0 4px 0 var(--cat); }
-.pq-col.has-cat .pq-col-head { background: transparent; margin: 0 0 8px; padding: 0; }
-.pq-col.has-cat .pq-col-head h3 { color: var(--ink); }
-.pq-col.has-cat .pq-col-head h3::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--cat); margin-right: 8px; vertical-align: 1px; }
 .top .mode-seg button[aria-pressed="true"] { background: var(--violet-soft); color: var(--violet-ink); box-shadow: none; }
 
 /* ------------------------------------------------------------------ collapsible sidebar (the fold button; remembered per browser) */
@@ -238,3 +220,17 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   body[data-bar="min"] main, body[data-bar="min"] .banner { margin-left: 92px; }
   .top, main { transition: width .2s ease, margin-left .2s ease; }
 }
+
+/* ------------------------------------------------------------------ 0.10–0.12: app switch (PF_APPS), apps in frames, Browse */
+.mode-seg[hidden], .top .mode-seg[hidden] { display: none !important; }
+@media (min-width: 900px) {
+  body[data-app]:not([data-app=""]) main { padding: 0; }
+  .app-frame { height: 100dvh; border-radius: 0; }
+  body[data-app]:not([data-app=""]) .floor-tools, body[data-app]:not([data-app=""]) .tools#topTools { display: none; }  /* PrintFloor's own controls hide while another app shows */
+}
+.fb-dlg, .fb-modal { border-radius: var(--radius-shell); }
+.fb-item { border-radius: var(--radius-input); }
+.fb-crumbs button { border-radius: 8px; }
+.fb-size input { accent-color: var(--violet); }
+.fb-thumb .fb-ico.file, .fb-body[data-view="list"] .fb-ico.file { border-radius: var(--radius-xs); }
+.meta.warn { color: color-mix(in srgb, var(--paused) 60%, var(--ink)); }

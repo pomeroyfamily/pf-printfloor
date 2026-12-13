@@ -1,6 +1,6 @@
 "use strict";
 /* Control panel: start a print (from the printer or a mapped folder), light, speed, temperatures, fans, AMS slots.
-   Uses app.js globals ($, esc, api, state, morph) and pq.js's Browse (window.pqOpenBrowse). Shown only when the
+   Uses app.js globals ($, esc, api, state, morph) and files.js's Browse (openBrowse). Shown only when the
    printer allows it (Bambu: Developer Mode reported on). */
 
 const panel = { id: null, info: null, files: null, pick: null, busy: false, notes: {} };
@@ -69,7 +69,7 @@ function pnlStartHTML() {
       ${i.family === "bambu" && pl?.filaments.length ? `<div class="pnl-map"><span class="pnl-lbl">Filament → slot</span>
         ${pl.filaments.map((f) => `<label class="pnl-maprow"><i class="pnl-sw" style="background:${esc(f.color || "#888")}"></i>
           <span>${f.id}. ${esc(f.type)}</span><select data-fid="${f.id}">${pnlSlotOptions(map[f.id] ?? -1)}</select></label>`).join("")}</div>` : ""}
-      ${i.family === "bambu" ? `<label class="pq-cb"><input type="checkbox" id="pnlLevel" checked> Bed leveling first</label>` : ""}
+      ${i.family === "bambu" ? `<label class="chk-cb"><input type="checkbox" id="pnlLevel" checked> Bed leveling first</label>` : ""}
       <div class="row-actions"><button type="button" class="btn ghost" data-pa="unpick">Choose another</button>
         <button type="button" class="btn primary" data-pa="start" ${busy || panel.busy ? "disabled" : ""}>Start print</button></div>
     </div>`;
@@ -189,7 +189,7 @@ $("#panelBody").addEventListener("click", async (e) => {
     catch (err) { pnlNote("start", err.message, true); }
     return;
   }
-  if (a === "browse") { $("#panelPick").value = ""; return pqOpenBrowse("panelPick", "print"); }   // Browse lives in pq.js
+  if (a === "browse") { $("#panelPick").value = ""; return openBrowse("panelPick", "print"); }   // Browse lives in files.js
   if (a === "unpick") { panel.pick = null; panel.notes.start = null; return pnlRender(); }
   if (a === "start") return pnlConfirmStart();
 });

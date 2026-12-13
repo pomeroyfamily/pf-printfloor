@@ -17,13 +17,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, config, pq_web, shell
+from . import __version__, config, files, shell
 from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
 from .discovery.bambu_ssdp import BambuSSDP
 from .drivers import catalog, get_driver
-from .errors import ControlRefused
+from .errors import ControlRefused, DriverError
 from .cameras import CameraUnavailable, FRAME_TIMEOUT_S
 from .history import usage_key
 from .plugs import GoveeAuthError, GoveeError, suggest_plugs
@@ -203,16 +203,49 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     def mgr(request: Request) -> Manager:
         return request.app.state.mgr
 
-    pq_web.register(app, mgr)
+    # ------------------------------------------------------------------ file locations (PF_PATHS): Browse
+    def _files(fn, *a):
+        try:
+            return fn(*a)
+        except files.FilesError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/files/browse")
+    async def files_browse(loc: Optional[str] = None, path: str = "", kinds: str = "print"):
+        return await asyncio.to_thread(_files, files.browse, loc, path, kinds)
+
+    @app.get("/api/files/image")
+    async def files_image(loc: str, path: str = "", v: Optional[str] = None):
+        p = _files(files.resolve, loc, path)
+        if p.is_dir():
+            p = files.first_3mf(p)
+        if not p or p.suffix.lower() != ".3mf":
+            raise HTTPException(404, "no picture")
+        data = await asyncio.to_thread(files.cached_plate_image, p, None, config.THUMB_DIR / "browse")
+        if not data:
+            raise HTTPException(404, "no picture")
+        cache = "private, max-age=604800, immutable" if v else "private, max-age=300"
+        return Response(data, media_type=files.image_type(data), headers={"Cache-Control": cache})
+
+    # ------------------------------------------------------------------ PrintQueue's one-time move (0.10.0)
+    # PrintQueue used to live inside PrintFloor; it's its own app now. Its old data stays in this database
+    # untouched; the new app copies it from here once. Answers 404 when there is nothing to hand over.
+    @app.get("/api/pq/export")
+    async def pq_export(request: Request):
+        out = await asyncio.to_thread(mgr(request).store.export_tables, "pq_")
+        if not out["tables"].get("pq_tickets", {}).get("rows"):
+            raise HTTPException(404, "no print queue here")
+        out["settings"] = {"print_queue": mgr(request).store.get_app_setting("print_queue")}
+        return out
 
     # ------------------------------------------------------------------ page
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "pq.css", "pq.js", "panel.js", "shell.js"))).hexdigest()[:10]
+    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "app.js", "files.js", "panel.js", "shell.js"))).hexdigest()[:10]
     _page = (STATIC / "index.html").read_text().replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
         .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
-        .replace('href="/static/pq.css"', f'href="/static/pq.css?v={_ver}"').replace('src="/static/pq.js"', f'src="/static/pq.js?v={_ver}"') \
+        .replace('src="/static/files.js"', f'src="/static/files.js?v={_ver}"') \
         .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')\
         .replace('src="/static/shell.js"', f'src="/static/shell.js?v={_ver}"')
     # your own apps at /<key>/ (PF_APPS); the guard wraps them too
@@ -222,9 +255,11 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     app.add_middleware(Guard, page_csp=csp(script_hashes(_page)), extra_hosts=allowed_hosts_from_env(),
                        framed=[a.key for a in apps])
 
+    switch = shell.switch_from_env()
+
     @app.get("/api/shell/apps")
     async def shell_apps():
-        return [a.public() for a in apps]
+        return switch
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index(request: Request):
@@ -485,7 +520,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         drv = _drv(request, pid)
         m = mgr(request)
         try:
-            p = m.pq.resolve(str(body.get("loc") or ""), str(body.get("path") or ""))
+            p = files.resolve(str(body.get("loc") or ""), str(body.get("path") or ""))
         except Exception as e:  # noqa: BLE001 - unknown location / outside it
             raise HTTPException(400, str(e))
         if not p.is_file():
@@ -940,6 +975,54 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
                                                  body.location)
 
     # Network search for U1 / Klipper printers: started by the user, polled for progress.
+    @app.get("/api/anycubic/detect")
+    async def anycubic_detect(host: str):
+        """Read-only check of one address: Rinkhals (Moonraker), LAN Mode on / off, model."""
+        from .drivers.anycubic import detect
+        host = host.strip()
+        if not host or len(host) > 253 or any(c in host for c in "/?#@ "):
+            raise HTTPException(400, "enter the printer's IP address")
+        return await asyncio.to_thread(detect, host, 4)
+
+    # ---- Anycubic cloud (unofficial, bring your own Slicer Next credentials; docs/printers/anycubic.md)
+    @app.get("/api/anycubic/cloud")
+    async def anycubic_cloud_get():
+        from .drivers.anycubic import cloud
+        return cloud.creds().view()
+
+    @app.put("/api/anycubic/cloud")
+    async def anycubic_cloud_put(request: Request, body: dict):
+        from .drivers.anycubic import cloud
+        try:
+            new = cloud.validate(body, cloud.creds())
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        mgr(request).store.set_app_setting(cloud.SETTING, new)
+        cloud.reset_link()
+        return cloud.creds().view()
+
+    @app.delete("/api/anycubic/cloud")
+    async def anycubic_cloud_delete(request: Request):
+        from .drivers.anycubic import cloud
+        mgr(request).store.delete_app_setting(cloud.SETTING)
+        cloud.reset_link()
+        return cloud.creds().view()
+
+    @app.get("/api/anycubic/cloud/printers")
+    async def anycubic_cloud_printers(request: Request):
+        from .drivers.anycubic import cloud, driver_for_model, parse as ac_parse
+        c = cloud.creds()
+        if not c.complete:
+            raise HTTPException(400, "Set up the Anycubic cloud first.")
+        try:
+            items = await asyncio.to_thread(cloud.list_printers, c)
+        except DriverError as e:
+            raise HTTPException(502, str(e)) from None
+        added = {(p.settings.get("cloud_key")): p.id for p in mgr(request).store.list() if p.settings.get("cloud_key")}
+        return [{**p, "driver": driver_for_model(p["model_id"]),
+                 "model": p["model"] or ac_parse.model_name(p["model_id"]), "added_id": added.get(p["key"])}
+                for p in items]
+
     @app.post("/api/discover/network", status_code=202)
     async def discover_start(request: Request):
         old = state.get("scan")

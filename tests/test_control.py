@@ -437,7 +437,7 @@ def test_api_send_from_mapped_drive(tmp_path, monkeypatch):
                                             "serial": "00M099000000008", "secrets": {"access_code": "a"}}).json()["id"]
         drv = StubPanel()
         c.app.state.mgr.drivers[pid] = drv
-        loc = c.get("/api/pq/browse").json()["entries"][0]["loc"]
+        loc = c.get("/api/files/browse").json()["entries"][0]["loc"]
         r = c.post(f"/api/printers/{pid}/send", json={"loc": loc, "path": "Raw.3mf"})
         assert r.status_code == 400 and "isn't sliced" in r.json()["detail"]
         r = c.post(f"/api/printers/{pid}/send", json={"loc": loc, "path": "Box.gcode.3mf"}).json()
@@ -445,7 +445,7 @@ def test_api_send_from_mapped_drive(tmp_path, monkeypatch):
         assert r["default"]["1"] == {"1": 0} and drv.uploaded[0][0] == "Box.gcode.3mf"
         assert c.post(f"/api/printers/{pid}/send", json={"loc": loc, "path": "../x"}).status_code == 400
         assert c.get(f"/api/printers/{pid}/panel").json()["dev_mode"] == "on"
-        pb = c.get("/api/pq/browse", params={"loc": loc, "kinds": "print"}).json()
+        pb = c.get("/api/files/browse", params={"loc": loc, "kinds": "print"}).json()
         assert [e["name"] for e in pb["entries"]] == ["Box.gcode.3mf", "Raw.3mf"]
 
 

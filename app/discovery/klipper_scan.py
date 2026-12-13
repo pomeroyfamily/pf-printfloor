@@ -170,6 +170,35 @@ def probe_host(ip: str, port: int = 80, connect_timeout: float = 0.6) -> Optiona
     return None
 
 
+def probe_anycubic(ip: str, connect_timeout: float = 0.6, info_port: int = 18910,
+                   moonraker_ports: tuple[int, ...] = (7125, 80)) -> Optional[dict]:
+    """Anycubic Kobra OS printers answer on port 18910 (LAN Mode on or off). Says how it can connect."""
+    try:
+        with socket.create_connection((ip, info_port), timeout=connect_timeout):
+            pass
+    except OSError:
+        return None
+    from ..drivers.anycubic import detect
+    try:
+        d = detect(ip, 2.5, info_port, moonraker_ports)
+    except Exception:  # noqa: BLE001 - not what we thought
+        return None
+    if not d.get("driver"):
+        return None
+    out = {"name": d.get("name"), "host": ip, "serial": d.get("serial"), "firmware": None,
+           "model": (d.get("model") or "Anycubic Kobra") + (" (Rinkhals)" if d.get("rinkhals") else ""),
+           "driver": d["driver"], "note": d.get("note"), "lan_mode": d.get("lan_mode"), "rinkhals": d.get("rinkhals"),
+           "how": "http"}
+    if d.get("rinkhals"):
+        out["port"] = d.get("moonraker_port")
+    return out
+
+
+def probe_any(ip: str) -> Optional[dict]:
+    """One address: an Anycubic Kobra first (it may also run Moonraker under Rinkhals), else U1 / Moonraker."""
+    return probe_anycubic(ip) or probe_host(ip)
+
+
 def http_sweep(subnet: Optional[str] = None, hosts: Optional[list[str]] = None,
                on_found: Optional[Callable[[dict], None]] = None,
                on_progress: Optional[Callable[[int, int], None]] = None,
@@ -182,7 +211,7 @@ def http_sweep(subnet: Optional[str] = None, hosts: Optional[list[str]] = None,
     out, done = [], 0
     ex = cf.ThreadPoolExecutor(max_workers=64)
     try:
-        futs = [ex.submit(probe_host, h) for h in hosts]
+        futs = [ex.submit(probe_any, h) for h in hosts]
         for f in cf.as_completed(futs):
             done += 1
             r = f.result()

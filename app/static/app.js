@@ -1970,16 +1970,16 @@ function setWall(on) {
   wall.on = on;
   document.body.dataset.wall = on ? "1" : "";
   $("#wall").hidden = !on;
-  $("#grid").hidden = on || document.body.dataset.pq === "1";
+  $("#grid").hidden = on || !!document.body.dataset.app;
   syncMode();
   if (on) { renderWall(); } else { if (wall.fit) setFit(false); stopWall(); }
 }
-// PrintQueue / PrintFloor: one switch, one button per app. The camera wall is part of PrintFloor: its own Cameras
+// PrintFloor and your own apps (PF_APPS, shell.js): one switch, one button per app. The camera wall is part of PrintFloor: its own Cameras
 // button next to Full / Compact / List. Those PrintFloor tools stay in place (just hidden) in the other apps so
 // nothing in the header moves.
 function curMode() {
   if (document.body.dataset.app) return "app:" + document.body.dataset.app;      // one of your own apps (shell.js)
-  return document.body.dataset.pq === "1" ? "queue" : "floor";
+  return "floor";
 }
 function syncMode() {
   const m = curMode();
@@ -1994,12 +1994,10 @@ $("#modeSeg").addEventListener("click", (e) => {
   if (!b) return;
   if (b.dataset.mode.startsWith("app:")) { window.pfShell?.open(b.dataset.mode.slice(4)); return; }
   window.pfShell?.hide();
-  if (b.dataset.mode === "queue") { if (window.pqShow) window.pqShow(true); }
-  else if (window.pqShow) window.pqShow(false);
   syncMode();
 });
 $("#wallBtn").addEventListener("click", () => {
-  if (document.body.dataset.pq === "1") return;
+  if (document.body.dataset.app) return;
   setWall(!wall.on);
 });
 document.addEventListener("visibilitychange", () => {          // background tab: stop pulling camera frames
@@ -2338,6 +2336,10 @@ const HOW = {
   "Klipper (generic)": [
     ["network", "Find on my network", "Lists Klipper printers (Moonraker) on your network."],
     ["manual", "Enter it myself", "Type the printer's IP address."]],
+  "Anycubic": [
+    ["network", "Find on my network", "Lists Kobra printers and says how each one can connect: LAN Mode on or off, or Rinkhals."],
+    ["manual", "Enter it myself", "Type the printer's IP address."],
+    ["cloud", "From my Anycubic cloud (unofficial)", "Read-only, for LAN Mode off. Needs your own Anycubic Slicer Next login and certificates. Read the risks first."]],
 };
 
 function renderHow() {
@@ -2358,9 +2360,11 @@ function applyAddMode() {
   $("#addManual").hidden = mode !== "manual";
   $("#addAccount").hidden = mode !== "account";
   $("#addNetwork").hidden = mode !== "network";
+  $("#addCloud").hidden = mode !== "cloud";
   $("#addError").textContent = "";
   if (mode === "account") renderAccountPicker();
   else if (mode === "network") renderNetworkPicker();
+  else if (mode === "cloud") renderCloudPicker();
   else { $("#addSubmit").textContent = "Add printer"; $("#addSubmit").disabled = !currentModel()?.available; }
 }
 
@@ -2372,6 +2376,7 @@ const NET = {
   "Snapmaker": { what: "U1s", match: (p) => p.driver === "snapmaker.u1" },
   "Elegoo": { what: "Elegoo printers", match: (p) => (p.driver || "").startsWith("elegoo.") },
   "Klipper (generic)": { what: "Klipper printers", match: (p) => p.driver === "klipper.generic" },
+  "Anycubic": { what: "Anycubic printers", match: (p) => (p.driver || "").startsWith("anycubic.") },
 };
 function netWhat() { return (NET[$("#addMaker").value] || NET["Klipper (generic)"]).what; }
 function netMatch(p) { return (NET[$("#addMaker").value] || NET["Klipper (generic)"]).match(p); }
@@ -2405,7 +2410,7 @@ function renderNetworkPicker() {
     const checked = can && !net.unchecked.has(p.host);
     return `<li class="${can ? "" : "off"}" data-host="${esc(p.host)}">
       <input type="checkbox" data-pick="${esc(p.host)}" ${checked ? "checked" : ""} ${can ? "" : "disabled"} aria-label="Add ${esc(name)}">
-      <span><b>${esc(name)}</b><br><span class="meta">${esc([p.model, p.host, p.firmware ? `firmware ${p.firmware}` : ""].filter(Boolean).join(", "))}</span></span>
+      <span><b>${esc(name)}</b><br><span class="meta">${esc([p.model, p.host, p.firmware ? `firmware ${p.firmware}` : ""].filter(Boolean).join(", "))}</span>${p.note ? `<br><span class="meta ${p.lan_mode === false && !p.rinkhals ? "warn" : ""}">${esc(p.note)}</span>` : ""}</span>
       <span class="tag ${p.added_id ? "added" : ""}">${p.added_id ? "Added" : supported ? "Not added" : "Not supported yet"}</span>
     </li>`;
   }).join("");
@@ -2608,8 +2613,106 @@ async function openAdd() {
   $("#addDlg").showModal();
 }
 
+// ---------------------------------------------------------------- Anycubic cloud (unofficial, bring your own)
+// The cloud only accepts Anycubic Slicer Next's own app values, TLS certificate and an account token. PrintFloor ships
+// none of them: the person pastes their own after reading the risks. Secrets go to the server and never come back.
+const AC_FIELDS = [
+  ["email", "Anycubic account email", "text"], ["token", "Slicer Next token", "secret"],
+  ["app_id", "App ID", "text"], ["app_version", "App version", "text"], ["app_secret", "App secret", "secret"],
+  ["ca_pem", "CA certificate (PEM)", "pem"], ["cert_pem", "Client certificate (PEM)", "pem"],
+  ["key_pem", "Client private key (PEM)", "pempriv"]];
+const AC_RISKS = `<div class="note warn"><b>Unofficial, at your own risk.</b><ul class="risk-list">
+  <li>Anycubic has no public API. This uses the same requests as Anycubic Slicer Next, with <b>your own</b> copy of its values and certificate. Copying them out of Slicer Next may be against Anycubic's terms.</li>
+  <li>Anycubic can change or revoke them at any time; then this stops working.</li>
+  <li>Your account token is stored on this PrintFloor server (never shown again). Anyone with access to the server's data could use it.</li>
+  <li>Read-only: status only. No pause, stop or camera this way. For control, use LAN Mode or Rinkhals.</li>
+  <li>Not yet tested on a real printer.</li></ul>
+  <a href="https://github.com/pomeroyfamily/pf-printfloor/blob/main/docs/printers/anycubic.md#anycubic-cloud" target="_blank" rel="noopener">Read more</a></div>`;
+
+async function renderCloudPicker(err) {
+  const box = $("#addCloud");
+  const sub = $("#addSubmit");
+  sub.textContent = "Add selected printers";
+  sub.disabled = true;
+  let v;
+  try { v = await api("GET", "/api/anycubic/cloud"); } catch (e) { box.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; return; }
+  if (!v.configured || err === "edit") {
+    box.innerHTML = AC_RISKS + `<div id="acForm">
+      ${AC_FIELDS.map(([k, label, kind]) => kind.startsWith("pem")
+        ? `<label class="field"><span>${esc(label)}</span><textarea name="${k}" rows="3" spellcheck="false" autocomplete="off" placeholder="${v.set?.[k] ? "Saved. Paste a new one to replace it." : "-----BEGIN ..."}"></textarea></label>`
+        : `<label class="field"><span>${esc(label)}</span><input name="${k}" type="${kind === "secret" ? "password" : "text"}" autocomplete="off" spellcheck="false" value="${kind === "text" && k === "email" ? esc(v.email || "") : ""}" placeholder="${v.set?.[k] && kind !== "text" ? "Saved. Type a new one to replace it." : ""}"></label>`).join("")}
+      <label class="chk-cb"><input type="checkbox" name="accepted_risks" ${v.accepted_risks ? "checked" : ""}> I've read the risks above</label>
+      <p class="form-error" id="acError" role="alert">${err && err !== "edit" ? esc(err) : ""}</p>
+      <div class="row-actions"><button class="btn primary" type="button" data-ac="save">Save</button>
+        ${v.configured ? `<button class="btn ghost" type="button" data-ac="cancel">Cancel</button>` : ""}</div></div>`;
+    box.querySelector("[data-ac=cancel]")?.addEventListener("click", () => renderCloudPicker());
+    box.querySelector("[data-ac=save]").addEventListener("click", async () => {      // inside Add printer's own form
+      const f = box.querySelector("#acForm");
+      const val = (k) => f.querySelector(`[name="${k}"]`);
+      const body = { accepted_risks: val("accepted_risks").checked };
+      for (const [k] of AC_FIELDS) body[k] = val(k).value;
+      try { await api("PUT", "/api/anycubic/cloud", body); renderCloudPicker(); }
+      catch (e2) { $("#acError").textContent = e2.message; }
+    });
+    return;
+  }
+  box.innerHTML = `<p class="note">Loading the printers on ${esc(v.email)}…</p>`;
+  let list;
+  try { list = await api("GET", "/api/anycubic/cloud/printers"); }
+  catch (e) {
+    box.innerHTML = `<p class="form-error">${esc(e.message)}</p>
+      <div class="row-actions"><button type="button" class="btn" data-ac="edit">Change the cloud login</button>
+      <button type="button" class="btn ghost" data-ac="forget">Remove it</button></div>`;
+    wireCloudButtons(box);
+    return;
+  }
+  state.cloudPrinters = list;
+  const rows = list.map((p) => {
+    const can = !p.added_id;
+    return `<li class="${can ? "" : "off"}"><input type="checkbox" data-ac-pick="${esc(p.key)}" ${can ? "checked" : "disabled"} aria-label="Add ${esc(p.name)}">
+      <span><b>${esc(p.name)}</b><br><span class="meta">${esc(p.model || "")}, read-only through the cloud</span></span>
+      <span class="tag ${p.added_id ? "added" : ""}">${p.added_id ? "Added" : "Not added"}</span></li>`;
+  }).join("");
+  box.innerHTML = (list.length ? `<p class="note">Printers on ${esc(v.email)} (Anycubic cloud, read-only).</p><ul class="pick-list">${rows}</ul>`
+    : `<p class="note">No printers on ${esc(v.email)}.</p>`) +
+    `<div class="row-actions"><button type="button" class="link-btn" data-ac="edit">Change the cloud login</button>
+     <button type="button" class="link-btn" data-ac="forget">Remove the cloud login</button></div>`;
+  wireCloudButtons(box);
+  const update = () => {
+    const n = box.querySelectorAll("[data-ac-pick]:checked").length;
+    sub.disabled = n === 0;
+    sub.textContent = n === 1 ? "Add 1 printer" : `Add ${n} printers`;
+  };
+  box.querySelectorAll("[data-ac-pick]").forEach((c) => c.addEventListener("change", update));
+  update();
+}
+function wireCloudButtons(box) {
+  box.querySelector("[data-ac=edit]")?.addEventListener("click", () => renderCloudPicker("edit"));
+  box.querySelector("[data-ac=forget]")?.addEventListener("click", async () => {
+    try { await api("DELETE", "/api/anycubic/cloud"); } catch (_) { /* shown on the next render */ }
+    renderCloudPicker();
+  });
+}
+async function submitCloudAdd() {
+  const byKey = Object.fromEntries((state.cloudPrinters || []).map((p) => [p.key, p]));
+  const picks = [...$("#addCloud").querySelectorAll("[data-ac-pick]:checked")].map((c) => byKey[c.dataset.acPick]).filter(Boolean);
+  if (!picks.length) return;
+  $("#addSubmit").disabled = true;
+  const failed = [];
+  for (const p of picks) {
+    try {
+      await api("POST", "/api/printers", { driver: p.driver, name: p.name || null, host: "cloud", serial: null,
+        settings: { connection: "cloud", cloud_key: p.key, cloud_model: p.model_id }, secrets: {}, location: $("#addLoc").value || null });
+    } catch (err) { failed.push(`${p.name}: ${err.message}`); }
+  }
+  if (!failed.length) { $("#addDlg").close(); return; }
+  $("#addError").textContent = failed.join("; ");
+  renderCloudPicker();
+}
+
 async function submitAdd(e) {
   e.preventDefault();
+  if (addMode() === "cloud") { submitCloudAdd(); return; }
   if (addMode() === "account") { submitAccountImport(); return; }
   if (addMode() === "network") { submitNetworkAdd(); return; }
   const mo = currentModel();
@@ -2865,7 +2968,6 @@ function connect() {
     if (!liveOk) setLive(true); else if (first) renderLiveRead();
     const ev = JSON.parse(m.data);
     if (ev.type === "ping") return;
-    try { window.pqOnEvent?.(ev); } catch (_) { /* the queue must never break live status */ }
     if (ev.type === "printers") applyPrinters(ev.printers, ev.layout);
     else if (ev.type === "status") {
       const p = state.printers.find((x) => x.id === ev.id);
@@ -2910,7 +3012,7 @@ for (const dlg of document.querySelectorAll("dialog")) {
 }
 $("#detailsDlg").addEventListener("close", () => { state.detailsId = null; });
 // Settings menu (gear): Add printer, Bambu account
-// One flyout per app (PrintFloor, PrintQueue, later PrintLibrary): opens to the left of the menu on a wide screen,
+// One flyout per app (PrintFloor, then each of your own apps): opens to the left of the menu on a wide screen,
 // in place on a phone. The app on screen opens its own flyout when the menu opens.
 function setSub(sub, open) {
   document.querySelectorAll("#settingsMenu .menu-sub").forEach((s) => {

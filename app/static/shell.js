@@ -50,7 +50,6 @@
   function show(key, route, push = true) {
     const a = apps.get(key);
     if (!a) return false;
-    if (window.pqShow && document.body.dataset.pq === "1") window.pqShow(false);
     if (window.setWall && document.body.dataset.wall === "1") window.setWall(false);
     const existed = !!a.frame;
     const f = frameFor(a, route);
@@ -63,7 +62,6 @@
     host.hidden = false;
     document.getElementById("grid").hidden = true;
     document.getElementById("topTools").hidden = true;
-    document.getElementById("pqBar").hidden = true;
     window.scrollTo(0, 0);
     syncAddress(push);
     window.syncMode?.();
@@ -84,7 +82,6 @@
   window.pfShell = {
     open(key, route) {
       if (key === "floor") { hide(); return true; }
-      if (key === "queue" && !apps.has("queue") && window.pqShow) { hide(); window.pqShow(true); return true; }
       return show(key, route);
     },
     current: () => current,
@@ -138,8 +135,14 @@
   fetch("/api/shell/apps", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : []))
     .then((list) => {
-      list.forEach(addApp);
-      if (list.length) fromAddress(false);
+      if (!list.length) return;                // no apps of your own: no switch, just PrintFloor
+      const floorBtn = seg.querySelector('[data-mode="floor"]');
+      for (const a of list) {
+        if (a.key === "floor") seg.appendChild(floorBtn);       // PrintFloor's place in the switch
+        else addApp(a);
+      }
+      seg.hidden = false;
+      fromAddress(false);
     })
     .catch(() => { /* no apps */ });
 })();

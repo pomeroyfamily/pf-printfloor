@@ -424,3 +424,17 @@ class SnapmakerU1(KlipperPrinter):
 
     def _fallback_name(self, static: dict) -> Optional[str]:
         return None                     # every U1 reports hostname "lava": not a useful name
+
+
+@register
+class AnycubicRinkhals(KlipperPrinter):
+    """Anycubic Kobra (S1, S1 Max, 3, 3 Max, 3 V2) with Rinkhals: community firmware that keeps the stock features and
+    adds Moonraker (usually port 7125). No LAN Mode needed; the Anycubic app keeps working. Not yet checked on a real
+    printer by this project."""
+    driver_key = "anycubic.rinkhals"
+    maker = "Anycubic"
+    model_name = "Kobra with Rinkhals"
+    default_ports = (7125, 80)
+    fields = [_KLIPPER_FIELDS[0],
+              FieldSpec(key="port", label="Port", kind="int", required=False, help="Leave blank to try 7125, then 80"),
+              _KLIPPER_FIELDS[2]]
