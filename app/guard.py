@@ -62,8 +62,8 @@ def csp(hashes: list[str]) -> str:
     return "; ".join([
         "default-src 'self'",
         "script-src 'self' " + " ".join(hashes),
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src https://fonts.gstatic.com",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self'",
         "img-src 'self' data: blob:",
         "connect-src 'self'",
         "frame-src http: https:",              # U1 extended firmware "Smooth video" player on the printer itself
