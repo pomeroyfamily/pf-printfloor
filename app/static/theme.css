@@ -234,3 +234,21 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
 .fb-size input { accent-color: var(--violet); }
 .fb-thumb .fb-ico.file, .fb-body[data-view="list"] .fb-ico.file { border-radius: var(--radius-xs); }
 .meta.warn { color: color-mix(in srgb, var(--paused) 60%, var(--ink)); }
+
+/* ------------------------------------------------------------------ sidebar folds when not in use; hover opens it over the page; lock keeps it open */
+.lock-ico svg { width: 15px; height: 15px; display: block; }
+.lock-ico .shut, .lock-ico[aria-pressed="true"] .open { display: none; }
+.lock-ico[aria-pressed="true"] .shut { display: inline; }
+@media (min-width: 900px) {
+  html .lock-ico.lock-ico[aria-pressed="true"] { color: var(--violet-ink); background: var(--violet-soft); }
+  body[data-peek="1"] main { margin-left: 92px; }
+  body[data-peek="1"] .top { z-index: 60; box-shadow: var(--shadow-shell), 0 18px 48px -12px rgba(27,22,49,0.28); }
+}
+.side-lock { display: none; }
+@media (min-width: 900px) {
+  .top .bar-toggle { display: none; }
+  .top .side-lock { display: grid; place-items: center; position: absolute; top: 22px; right: 12px; width: 30px; height: 30px; border: 0;
+    border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; z-index: 2; }
+  .top .side-lock:hover { background: var(--surface-2); color: var(--ink); }
+  body[data-bar="min"] .top .side-lock { display: none; }
+}
