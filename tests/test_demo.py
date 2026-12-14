@@ -56,3 +56,15 @@ def test_demo_fills_an_empty_dashboard(tmp_path):
 def test_without_pf_demo_nothing_is_added(tmp_path):
     r = run(tmp_path, "")
     assert not r["enabled"] and r["added"] == 0 and r["statuses"] == {}
+
+
+def test_every_demo_job_has_its_model_picture():
+    from app import demo
+    jobs = [sc for _, _, sc in demo.PRINTERS if sc.get("job")]
+    assert jobs and all(sc.get("model") for sc in jobs)
+    for sc in jobs:
+        png = demo.plate_png(sc)
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+        assert png == (demo.MODELS_DIR / f"{sc['model']}.png").read_bytes()
+    assert demo.plate_png({"colors": ["#123456"]})[:8] == b"\x89PNG\r\n\x1a\n"     # no model: plain block
+    assert demo.plate_png({"model": "../x", "colors": ["#123456"]}) == demo.model_png("#123456")

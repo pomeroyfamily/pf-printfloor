@@ -12,6 +12,7 @@ import os
 import struct
 import time
 import zlib
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from typing import ClassVar, Optional
 
@@ -25,21 +26,23 @@ log = logging.getLogger(__name__)
 ENABLED = (os.environ.get("PF_DEMO") or "").strip().lower() in ("1", "true", "yes", "on")
 FAMILY = "demo"
 
-# name, driver, scenario. Scenario: state, job, progress start (0-1), length (minutes), colors, reason
+MODELS_DIR = Path(__file__).resolve().parent / "demo_models"   # plate pictures, drawn by tools/make_demo_models.py
+
+# name, driver, scenario. Scenario: state, job, model picture, progress start (0-1), length (minutes), colors, reason
 PRINTERS = [
-    ("X1C", "demo.x1c", dict(state="printing", job="Articulated dragon", start=0.53, minutes=310,
+    ("X1C", "demo.x1c", dict(state="printing", job="Planetary gears", model="gears", start=0.53, minutes=310,
                              colors=["#1F1F1F", "#E8E8E8", "#C0392B", "#2E86DE"], active=2, chamber=True)),
-    ("P1S", "demo.p1s", dict(state="printing", job="Planter, plate 2", start=0.27, minutes=420,
+    ("P1S", "demo.p1s", dict(state="printing", job="Planter, plate 2", model="planter", start=0.27, minutes=420,
                              colors=["#3E8E41", "#F4F1EA", "#8E6E53", "#FFFFFF"], active=0, chamber=True)),
-    ("A1", "demo.a1", dict(state="printing", job="Keychains x24", start=0.76, minutes=160,
+    ("A1", "demo.a1", dict(state="printing", job="Keychains x24", model="keychains", start=0.76, minutes=160,
                            colors=["#F1C40F", "#8E44AD", "#16A085", "#FFFFFF"], active=1)),
-    ("A1 mini", "demo.a1mini", dict(state="paused", job="Flexi cat", start=0.41, minutes=95,
+    ("A1 mini", "demo.a1mini", dict(state="paused", job="Phone stand", model="stand", start=0.41, minutes=95,
                                     colors=["#E67E22", "#FFFFFF", "#000000", "#BDC3C7"], active=0,
                                     reason="Filament ran out (AMS Lite slot 1)")),
-    ("U1-1", "demo.u1", dict(state="printing", job="Multicolor sign", start=0.12, minutes=540,
+    ("U1-1", "demo.u1", dict(state="printing", job="Multicolor sign", model="sign", start=0.12, minutes=540,
                              colors=["#FFFFFF", "#D35400", "#2C3E50", "#27AE60"], active=3)),
-    ("U1-2", "demo.u1", dict(state="finished", job="Cable clips", colors=["#7F8C8D", "#FFFFFF", "#000000", "#E74C3C"])),
-    ("Centauri Carbon", "demo.cc", dict(state="failed", job="Vase, spiral mode", start=0.08, minutes=200,
+    ("U1-2", "demo.u1", dict(state="finished", job="Cable clips", model="clips", colors=["#7F8C8D", "#FFFFFF", "#000000", "#E74C3C"])),
+    ("Centauri Carbon", "demo.cc", dict(state="failed", job="Vase, spiral mode", model="vase", start=0.08, minutes=200,
                                         colors=["#9B59B6", "#ECF0F1", "#34495E", "#F39C12"],
                                         reason="First layer didn't stick")),
     ("Voron 2.4", "demo.voron", dict(state="idle", colors=["#C0392B"])),
@@ -65,7 +68,7 @@ class DemoPrinter(PrinterBase):
         self.thumb = f"/api/printers/{cfg.id}/thumbnail?k=demo"
         try:
             config.THUMB_DIR.mkdir(parents=True, exist_ok=True)
-            (config.THUMB_DIR / f"{cfg.id}.png").write_bytes(model_png((self.sc.get("colors") or ["#999999"])[0]))
+            (config.THUMB_DIR / f"{cfg.id}.png").write_bytes(plate_png(self.sc))
         except OSError as e:                      # a read-only data folder just means no picture
             log.info("demo %s: no picture (%s)", cfg.id, e)
             self.thumb = None
@@ -146,7 +149,18 @@ def seed(store) -> int:
     return len(PRINTERS)
 
 
-# ---------------------------------------------------------------------- a small picture of the "print", no imaging library
+# ---------------------------------------------------------------------- a picture of the "print", no imaging library
+def plate_png(sc: dict) -> bytes:
+    """The scenario's model picture, or a plain block in the first filament color if it has none."""
+    name = sc.get("model")
+    if name and name.isidentifier():
+        f = MODELS_DIR / f"{name}.png"
+        if f.is_file():
+            return f.read_bytes()
+    return model_png((sc.get("colors") or ["#999999"])[0])
+
+
+
 def model_png(hex_color: str, size: int = 240) -> bytes:
     """A shaded rounded block in the filament's color on a transparent background (the plate preview).
     Edges are smoothed by sampling each pixel 4 times."""
