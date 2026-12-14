@@ -42,6 +42,11 @@
       } catch (_) { /* another address: nothing to follow */ }
       if (current === a.key) syncAddress(false);
     });
+    // a reload starts a new page: its old settings items are gone until it adds them again
+    f.addEventListener("load", () => {
+      let doc = null; try { doc = f.contentDocument; } catch (_) { /* another address */ }
+      if (!a.items || a.items.doc !== doc) setItems(a, null, []);
+    });
     host.appendChild(f);
     a.frame = f;
     return f;
@@ -86,6 +91,13 @@
     },
     current: () => current,
     hide,
+    // an app adds its own settings to its flyout: pfShell.setMenu(window, [{ label: "Categories", run: () => … }])
+    setMenu(win, items) {
+      const a = [...apps.values()].find((x) => x.frame && x.frame.contentWindow === win);
+      if (!a) return false;
+      setItems(a, win, Array.isArray(items) ? items : []);
+      return true;
+    },
     apps: () => [...apps.values()].map(({ key, name }) => ({ key, name })),
     theme() { for (const a of apps.values()) if (a.frame) themeInto(a.frame); },
   };
@@ -105,6 +117,34 @@
     if (e.key === "theme" && window.applyTheme) window.applyTheme(e.newValue || "auto");
   });
 
+  // the app's own settings, above Reload
+  function setItems(a, win, items) {
+    const list = a.sub.querySelector(".submenu"), first = list.querySelector("[data-app-reload]");
+    list.querySelectorAll("[data-app-item], .menu-sep").forEach((x) => x.remove());
+    let doc = null; try { doc = win?.document || null; } catch (_) { /* another address */ }
+    a.items = { doc, n: 0 };
+    for (const it of items) {
+      if (!it || typeof it.run !== "function") continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.dataset.appItem = "";
+      b.textContent = String(it.label || "Settings");
+      b.addEventListener("click", () => {
+        if (current !== a.key) show(a.key);
+        try { it.run(); } catch (err) { console.error(err); }
+      });
+      list.insertBefore(b, first);
+      a.items.n++;
+    }
+    if (a.items.n) {
+      const sep = document.createElement("div");
+      sep.className = "menu-sep";
+      sep.setAttribute("role", "separator");
+      list.insertBefore(sep, first);
+    }
+  }
+
   function addApp(a) {
     const b = document.createElement("button");
     b.type = "button";
@@ -117,19 +157,15 @@
     sub.className = "menu-sub";
     sub.dataset.sub = "app:" + a.key;
     sub.innerHTML = `<button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false"></button>
-      <div class="submenu" role="menu"><button type="button" role="menuitem" data-app-reload>Reload</button>
-      <button type="button" role="menuitem" data-app-open>Open on its own</button></div>`;
+      <div class="submenu" role="menu"><button type="button" role="menuitem" data-app-reload>Reload</button></div>`;
     sub.querySelector(".sub-btn").textContent = a.name;
     sub.querySelector(".submenu").setAttribute("aria-label", `${a.name} settings`);
     sub.querySelector("[data-app-reload]").addEventListener("click", () => {
       if (!a.frame) return show(a.key);
       try { a.frame.contentWindow.location.reload(); } catch (_) { a.frame.src = a.frame.src; }
     });
-    sub.querySelector("[data-app-open]").addEventListener("click", () => {
-      window.open(`/${a.key}/${routeOf(a.frame || {})}`, "_blank", "noopener");
-    });
     menuAnchor.parentNode.insertBefore(sub, menuAnchor);
-    apps.set(a.key, { ...a, frame: null });
+    apps.set(a.key, { ...a, frame: null, sub, items: null });
   }
 
   fetch("/api/shell/apps", { cache: "no-store" })

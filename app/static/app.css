@@ -868,6 +868,7 @@ html { scrollbar-gutter: stable; }
 .submenu { display: none; position: absolute; right: calc(100% + 10px); top: -7px; min-width: 220px; padding: 6px; gap: 2px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(10 14 18 / .18); }
 .menu-sub.open > .submenu { display: grid; }
+.submenu .menu-sep { height: 1px; margin: 4px 2px; background: var(--line); }
 @media (max-width: 560px) {
   .menu .sub-btn::after { content: "▾"; }
   .menu-sub.open > .sub-btn::after { content: "▴"; }
