@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.14.6
+
+- **Demo mode** shows real-looking model pictures (gears, planter, keychains, phone stand, sign, cable clips, vase)
+  instead of plain coloured squares. New README screenshots, taken from it.
+
 ## 0.14.5
 
 - **Fix:** the Settings menu opens beside the sidebar instead of inside it. It was cut off at the sidebar's edge:
