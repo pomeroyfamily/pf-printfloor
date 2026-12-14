@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, config, files, shell
+from . import __version__, config, demo, files, shell
 from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
@@ -201,6 +201,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store = PrinterStore(db_path or config.DB_PATH)
+        demo.seed(store)                       # PF_DEMO=1 on an empty dashboard: pretend printers to try it out
         mgr = Manager(store, BambuSSDP(ssdp_ports) if ssdp_ports is not None else None)
         app.state.mgr = mgr
         app.state.connector = mcp_server.Connector(store)

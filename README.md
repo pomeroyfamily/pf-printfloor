@@ -17,6 +17,7 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
 - [Features](#features)
 - [Supported printers](#supported-printers)
 - [Requirements](#requirements)
+- [Try it without a printer](#try-it-without-a-printer)
 - [Installation](#installation)
   - [Docker (recommended)](#docker-recommended)
   - [Command line (Windows, Mac, Linux)](#command-line-windows-mac-linux)
@@ -67,20 +68,19 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
 
 ### Screenshots
 
+Taken from [demo mode](#try-it-without-a-printer), with pretend printers.
+
 | | |
 |---|---|
-| ![Camera wall](docs/screenshots/camera-wall.jpg) **Camera wall**: every camera at once, streaming only while open | ![Single camera](docs/screenshots/camera-single.jpg) **One printer's camera** from its card |
-| ![List view](docs/screenshots/list-view.png) **List view**, sortable by any column | ![Compact view](docs/screenshots/compact-expanded.png) **Compact view**, a card expanded |
-| ![Details panel](docs/screenshots/details-panel.png) **Details**: job, print hours, average per job, history | ![Smart plug](docs/screenshots/smart-plug.png) **Smart plug**: on/off and an optional daily power cycle |
-| ![Job history](docs/screenshots/job-history.png) **Job history** for the whole fleet, with CSV export (light theme) | ![Govee plugs](docs/screenshots/govee-plugs.png) **Govee plugs**: which plug powers which printer, daily power cycle, offline plugs, request budget |
-| ![Manage tags](docs/screenshots/manage-tags.png) **Manage tags**: add tags and pick which printers have each one | ![About](docs/screenshots/about.png) **About**: version and project links |
-| ![Add printer](docs/screenshots/add-printer.png) **Add printer**: from your Bambu account, a network search, or by address, with notes for each maker | |
+| ![Light theme](docs/screenshots/dashboard-light.png) **Light theme** (Settings → Appearance: Light, Dark or Auto) | ![Sidebar open](docs/screenshots/sidebar-open.png) **Sidebar**: view, filters, groups, sort, Add printer and Settings |
+| ![Compact view](docs/screenshots/compact-view.png) **Compact view**: more printers on one screen | ![List view](docs/screenshots/list-view.png) **List view**, sortable by any column |
+| ![Details panel](docs/screenshots/details-panel.png) **Details**: job, progress, print hours and history | ![Add printer](docs/screenshots/add-printer.png) **Add printer**: from your Bambu account, a network search, or by address |
 
 **On a phone**, light or dark:
 
-| | | |
-|---|---|---|
-| ![Phone, cameras, light theme](docs/screenshots/phone-light-cameras.png) | ![Phone, compact view, light theme](docs/screenshots/phone-light-compact.png) | ![Phone, full card, dark theme](docs/screenshots/phone-dark-full.png) |
+| | |
+|---|---|
+| ![Phone, light theme](docs/screenshots/phone-light.png) | ![Phone, dark theme](docs/screenshots/phone-dark.png) |
 
 ## Supported printers
 
@@ -108,6 +108,20 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
   so in Docker it needs **host networking**. Without it you can still add printers by IP address.
 - Optional: a Bambu Lab account (cover images for cloud prints, print hours, cloud connection for remote
   printers, automatic access-code recovery) and a Govee API key (smart plugs).
+
+## Try it without a printer
+
+Demo mode fills an empty dashboard with pretend printers (printing, paused, finished, failed, idle, offline), so you
+can look around before adding real ones. Nothing is sent to any printer, and the demo printers never appear in Add
+printer.
+
+```sh
+docker run --rm -p 8765:8765 -e PF_DEMO=1 ghcr.io/pomeroyfamily/pf-printfloor:latest
+```
+
+Then open `http://localhost:8765`. Without a volume nothing is kept: stop it (Ctrl+C) and it's gone. From the command
+line: `PF_DEMO=1 .venv/bin/python -m app` with an empty data folder. Demo printers are only added when the dashboard
+has no printers, so turning it on for a real setup changes nothing.
 
 ## Installation
 
@@ -217,6 +231,7 @@ Environment variables:
 | `PRINTER_DASH_ALLOWED_HOSTS` | *(empty)* | Extra names the dashboard answers to, comma-separated, e.g. `printfloor.example.com` or `*.example.com`. **Needed when you reach it by a public domain name** (Cloudflare Tunnel, reverse proxy). IP addresses, `localhost`, single-word names (`truenas`) and `.local` / `.lan` / `.home.arpa` / `.internal` names always work. See [Remote access and security](#remote-access-and-security). |
 | `TZ` | `UTC` | Time zone; used for the automatic power cycle if none is set in the app. |
 | `PF_PATHS` | *(empty)* | Your model folders, for **Browse** in a printer's control panel (start a file from your drive): how your computers show a folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. Browse shows them as drives (`Y:\`) with List or Icons view. Mount the folder read-only (`- /path/to/models:/models:ro`). The older name `PQ_PATHS` works too. |
+| `PF_DEMO` | *(off)* | `1` fills an **empty** dashboard with pretend printers to try it out ([Try it without a printer](#try-it-without-a-printer)). |
 | `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
 Everything else is configured in the app, under **Settings** → PrintFloor:
@@ -577,6 +592,7 @@ app/
   notify.py              notifications: events, who gets what, sending through Apprise
   mcp.py                 AI connector: read-only MCP server at /mcp, token handling
   shell.py               your own apps inside PrintFloor (PF_APPS): pass-through at /<key>/
+  demo.py                demo mode (PF_DEMO=1): pretend printers for trying it out and for screenshots
   files.py               file locations (PF_PATHS): Browse in the control panel
   cloud/bambu.py         optional Bambu account link (covers, devices, cloud MQTT login)
   drivers/
