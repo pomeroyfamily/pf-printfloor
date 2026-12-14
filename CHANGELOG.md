@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.15.0
+
+- **Your own apps can put their settings in PrintFloor's Settings menu** (`pfShell.setMenu`, see "Your own apps" in
+  the README). They show in the app's flyout, above **Reload**.
+- The app flyouts no longer have **Open on its own**.
+
 ## 0.14.6
 
 - **Demo mode** shows real-looking model pictures (gears, planter, keychains, phone stand, sign, cable clips, vase)

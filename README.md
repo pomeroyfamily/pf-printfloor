@@ -303,7 +303,7 @@ dashboard later doesn't rename an icon already on the home screen; remove it and
 `PF_APPS` adds your own web apps to the app switch (PrintFloor | your apps). A bare `floor` entry sets where
 PrintFloor's own button goes, e.g. `'queue|Queue|http://…;floor;notes|Notes|http://…'` gives Queue | PrintFloor | Notes. Each one opens under PrintFloor's header
 in the same tab and keeps its place when you switch away and back. Settings gets a flyout per app with
-**Reload** and **Open on its own**.
+**Reload**, plus any settings the app adds itself (below).
 
 What an app needs to look right inside PrintFloor:
 
@@ -314,6 +314,10 @@ What an app needs to look right inside PrintFloor:
 - Optional: read the theme from `localStorage["theme"]` (`light`, `dark`, anything else = follow the system).
   PrintFloor also sets `data-theme` on the app's `<html>` when you change it.
 - Optional link to another app: `window.top.pfShell?.open("notes", "#/page")`.
+- Optional: put the app's settings in PrintFloor's Settings menu instead of its own toolbar:
+  `window.top.pfShell?.setMenu?.(window, [{ label: "Categories", run: () => openCategories() }])`. The items show
+  in the app's flyout above **Reload**; picking one switches to the app and calls `run`. Call it again to change
+  the list; a reload clears it until the app adds it again. Returns `false` when PrintFloor doesn't know the page.
 
 PrintFloor's request checks (names it answers to, cross-site writes) apply to the apps too. Logins stay the app's own.
 
