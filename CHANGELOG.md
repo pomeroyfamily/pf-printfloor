@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.14.5
+
+- **Fix:** the Settings menu opens beside the sidebar instead of inside it. It was cut off at the sidebar's edge:
+  Appearance was clipped, and the app flyouts (PrintFloor, PrintQueue, …) were hidden, so clicking them seemed to do
+  nothing.
+
 ## 0.14.4
 
 - The folded sidebar keeps **+** (Add printer) and **Settings** visible; **Add printer** also sits at the bottom of the
