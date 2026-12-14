@@ -180,6 +180,20 @@ class ImportBambu(BaseModel):
     location: Optional[str] = Field(default=None, max_length=40)
 
 
+class RevalidatedStatic(StaticFiles):
+    """Static files with Cache-Control: no-cache.
+
+    Without it the browser guesses how long to keep CSS/JS and, after an update,
+    can pair the new page with an old cached stylesheet. no-cache makes it ask each
+    time; an unchanged file costs a 304 (ETag), so it's cheap on the LAN.
+    """
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
                ssdp_ports: Optional[tuple[int, ...]] = None, app_transport=None) -> FastAPI:
     state: dict[str, Any] = {"pending_login": None}
@@ -286,7 +300,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
                              "icons": icons}, media_type="application/manifest+json",
                             headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", RevalidatedStatic(directory=STATIC), name="static")
 
     # ------------------------------------------------------------------ data
     @app.get("/api/catalog")
