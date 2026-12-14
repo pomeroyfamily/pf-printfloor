@@ -201,7 +201,7 @@ database by itself when it starts.
 If the page looks unchanged afterwards, reload it once (Ctrl+F5).
 
 To stay on one version, use a version tag instead of `latest`, e.g. `ghcr.io/pomeroyfamily/pf-printfloor:0.14.2`
-(or `0.14` for the newest fix of that version). Every release, with what changed, is listed on the
+(or `0.14` for the newest fix of that version). What changed in each release: [CHANGELOG.md](CHANGELOG.md); every release is on the
 [Releases](https://github.com/pomeroyfamily/pf-printfloor/releases) page.
 
 ## Configuration
@@ -546,7 +546,7 @@ python -m venv .venv
 ```
 
 Releasing: set the version in `pyproject.toml` and `app/__init__.py`, then publish a GitHub release with a new tag
-`vX.Y.Z` and press **Generate release notes** (merged pull requests are sorted into sections by label, see
+`vX.Y.Z` and add the release's section of `CHANGELOG.md`, or press **Generate release notes** (merged pull requests are sorted into sections by label, see
 `.github/release.yml`). GitHub runs the tests, starts the
 built container once as a check, and only then publishes the image (`X.Y.Z`, `X.Y` and `latest`). If the release
 changes the database, first add an upgrade fixture with `tools/make_upgrade_fixture.py`, so
