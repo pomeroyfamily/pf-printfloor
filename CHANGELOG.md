@@ -1,0 +1,41 @@
+# Changelog
+
+What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
+
+## 0.14.3
+
+- **Add printer** opens on the maker you used last here, or Bambu Lab, instead of the experimental Anycubic option.
+- README matches what PrintFloor does now (pause / stop / start, smart plugs) and the new Settings location.
+- New `SECURITY.md` (report security problems privately) and `CONTRIBUTING.md`.
+
+## 0.14.2
+
+- **Fix:** Dark picked in Settings now gets the Violet Studio colours (it brought back the old grey dark theme).
+
+## 0.14.1
+
+- **Fix:** no more half-updated pages after an update. The browser checks for new styles and scripts on every load,
+  so a new version never shows with an old cached stylesheet (a huge lock icon, old colours). After updating to this
+  version, clear the browser's cached files once (or Ctrl+F5); from then on it takes care of itself.
+
+## 0.14.0
+
+- **The sidebar folds away** when you're not using it and opens when you point at it (tap it on a touch screen).
+  The padlock keeps it open (remembered per browser).
+
+## 0.13.0
+
+- **New look: Violet Studio**, with light and dark themes and a sidebar for the view, filter, group and sort buttons;
+  Settings is at the bottom of the sidebar.
+- **Fix:** `PF_APPS` no longer warns about the bare `floor` entry.
+
+## 0.12.0
+
+- **Your own apps inside PrintFloor** (`PF_APPS`): other web apps as buttons in an app switch, opened in the same tab.
+- **Anycubic Kobra (experimental)**: LAN Mode, Rinkhals community firmware, detection of which one a printer uses,
+  and an unofficial, read-only Anycubic cloud connection with your own credentials. Read
+  [the Anycubic notes](docs/printers/anycubic.md) first.
+- The print queue moved out of PrintFloor into a separate app.
+
+Older releases: see the [Releases](https://github.com/pomeroyfamily/pf-printfloor/releases) page and the merged
+pull requests.

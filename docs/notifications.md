@@ -15,10 +15,10 @@ common ones are below.
 
 1. Install the **ntfy** app ([iPhone](https://apps.apple.com/us/app/ntfy/id1625396347),
    [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)).
-2. Make up a **long, random topic name**, e.g. `pf-danny-8f3k2q9xa1`. Anyone who knows the name can read the alerts,
+2. Make up a **long, random topic name**, e.g. `pf-sam-8f3k2q9xa1`. Anyone who knows the name can read the alerts,
    so treat it like a password.
 3. In the app: **+** → enter the topic → **Subscribe**.
-4. Your address is `ntfy://` + the topic: `ntfy://pf-danny-8f3k2q9xa1`
+4. Your address is `ntfy://` + the topic: `ntfy://pf-sam-8f3k2q9xa1`
 
 Using your own ntfy server instead: `ntfys://ntfy.example.com/your-topic` (add `token@` before the host if your
 server needs an access token: `ntfys://tk_xxxxxxxx@ntfy.example.com/your-topic`).
@@ -60,7 +60,7 @@ webhook).
 
 ## 2. Add people in the dashboard
 
-Gear menu → **Notifications**.
+**Settings** (bottom of the sidebar; ⚙ at the top on a phone) → PrintFloor → **Notifications**.
 
 1. **Defaults** (top): which events a new person gets. Out of the box: Finished, Paused, Failed and Offline
    mid-print on; Started off.
@@ -90,7 +90,7 @@ All printers            ☑        ☑       ☑       ☑        ☐      <- th
 - **All** / **None** set a whole row; **Reset** makes a changed row follow again.
 
 Examples:
-- *Bethany only wants to know when the A1 mini-2 is done or paused:* her **All printers** row → **None**; A1 mini-2 row →
+- *Sam only wants to know when the A1 mini-2 is done or paused:* Sam's **All printers** row → **None**; A1 mini-2 row →
   tick Finished and Paused.
 - *You don't want to hear about the A1 mini-2 at all:* your A1 mini-2 row → **None**.
 - *"Started" only for the X1C:* leave Started off in your All printers row, tick it in the X1C row.

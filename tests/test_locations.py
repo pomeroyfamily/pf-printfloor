@@ -31,18 +31,18 @@ def test_locations_edit_move_delete(tmp_path):
                                                     {"ref": "n1", "name": "Second Shop"}], "default": "n1"})
         assert r.status_code == 200, r.text
         locs = r.json()
-        garage, beth = locs["items"]
-        assert garage == {"id": home["id"], "name": "Garage"} and beth["name"] == "Second Shop"
-        assert locs["default"] == beth["id"]                     # new one picked as default by its ref
+        garage, shop2 = locs["items"]
+        assert garage == {"id": home["id"], "name": "Garage"} and shop2["name"] == "Second Shop"
+        assert locs["default"] == shop2["id"]                     # new one picked as default by its ref
         p = add(c, "U1-A", "10.0.0.5", location=garage["id"])
         q = add(c, "U1-B", "10.0.0.6")
-        assert p["location"] == garage["id"] and q["location"] == beth["id"]
+        assert p["location"] == garage["id"] and q["location"] == shop2["id"]
         r = c.patch(f"/api/printers/{q['id']}", json={"location": garage["id"]})
         assert r.json()["location"] == garage["id"]
         assert c.patch(f"/api/printers/{q['id']}", json={"location": "nope"}).status_code == 400
         # delete Garage: its printers move to the default
-        c.put("/api/locations", json={"items": [{"id": beth["id"], "name": "Second Shop"}], "default": beth["id"]})
-        assert {x["location"] for x in c.get("/api/printers").json()} == {beth["id"]}
+        c.put("/api/locations", json={"items": [{"id": shop2["id"], "name": "Second Shop"}], "default": shop2["id"]})
+        assert {x["location"] for x in c.get("/api/printers").json()} == {shop2["id"]}
         assert c.put("/api/locations", json={"items": [{"name": "A"}, {"name": "a"}]}).status_code == 400
         assert c.put("/api/locations", json={"items": [{"name": "  "}]}).status_code == 400
 

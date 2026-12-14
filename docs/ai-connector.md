@@ -23,7 +23,7 @@ Printer addresses, serial numbers, access codes, API keys and camera URLs are ne
 
 ## 1. Turn it on
 
-**Settings (gear) → AI connector (MCP) → Turn on.** You get a **Connector URL**, which looks like
+**Settings → PrintFloor → AI connector (MCP) → Turn on.** (Settings is at the bottom of the sidebar; ⚙ at the top on a phone.) You get a **Connector URL**, which looks like
 `https://printfloor.example.com/mcp/pfp_…`. Copy it straight away: the token at the end isn't shown again. If
 you lose it, press **New token** (the old one stops working at once).
 

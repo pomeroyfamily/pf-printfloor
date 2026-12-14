@@ -1,6 +1,6 @@
 """Other apps inside PrintFloor (one tab, one address).
 
-PF_APPS lists your own web apps, e.g. ``hub|PrintHub|http://192.168.1.10:8095;library|PrintLibrary|http://...``.
+PF_APPS lists your own web apps, e.g. ``notes|Notes|http://192.168.0.20:8080;wiki|Wiki|http://...``.
 Each one gets a button in the app switch and is passed through at ``/<key>/`` on PrintFloor's own address, so the
 apps share one origin: one theme, one browser tab, links between them. Nothing set = no extra apps.
 
