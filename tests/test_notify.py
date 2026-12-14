@@ -40,9 +40,9 @@ def st(pid, state, conn=ConnState.ONLINE, job="Benchy", reason=None):
 
 
 def people(n):
-    n.save_person(None, "Danny", [{"url": NTFY}], {}, {"a1m2": {e: False for e in N.EVENTS}, "x1c": {"started": True}},
+    n.save_person(None, "Sam", [{"url": NTFY}], {}, {"a1m2": {e: False for e in N.EVENTS}, "x1c": {"started": True}},
                   {"a1m2", "x1c"})
-    n.save_person(None, "Bethany", [{"url": NTFY2}], {e: False for e in N.EVENTS},
+    n.save_person(None, "Alex", [{"url": NTFY2}], {e: False for e in N.EVENTS},
                   {"a1m2": {"finished": True, "paused": True}}, {"a1m2", "x1c"})
 
 
@@ -50,19 +50,19 @@ def test_layers_defaults_person_printer():
     n = notifier()
     people(n)
     c = n.config()
-    danny, beth = c["people"]
-    # Danny: follows defaults, nothing from the A1 mini-2, plus "started" on the X1C only
-    assert N.effective(c, danny, "x1c", "finished") and N.effective(c, danny, "x1c", "started")
-    assert not any(N.effective(c, danny, "a1m2", e) for e in N.EVENTS)
-    assert not N.effective(c, danny, "p1", "started")
-    # Bethany: only finished + paused on the A1 mini-2
-    assert N.effective(c, beth, "a1m2", "finished") and N.effective(c, beth, "a1m2", "paused")
-    assert not N.effective(c, beth, "a1m2", "failed") and not N.effective(c, beth, "x1c", "finished")
+    sam, alex = c["people"]
+    # Sam: follows defaults, nothing from the A1 mini-2, plus "started" on the X1C only
+    assert N.effective(c, sam, "x1c", "finished") and N.effective(c, sam, "x1c", "started")
+    assert not any(N.effective(c, sam, "a1m2", e) for e in N.EVENTS)
+    assert not N.effective(c, sam, "p1", "started")
+    # Alex: only finished + paused on the A1 mini-2
+    assert N.effective(c, alex, "a1m2", "finished") and N.effective(c, alex, "a1m2", "paused")
+    assert not N.effective(c, alex, "a1m2", "failed") and not N.effective(c, alex, "x1c", "finished")
     # changing a default reaches people who didn't change that box
     n.set_defaults({**N.DEFAULTS, "started": True})
     c = n.config()
-    assert N.effective(c, c["people"][0], "p1", "started")         # Danny follows the default
-    assert not N.effective(c, c["people"][1], "p1", "started")     # Bethany unticked it for herself
+    assert N.effective(c, c["people"][0], "p1", "started")         # Sam follows the default
+    assert not N.effective(c, c["people"][1], "p1", "started")     # Alex unticked it for herself
 
 
 def test_routing_one_alert_per_change_and_no_repeats():
@@ -79,7 +79,7 @@ def test_routing_one_alert_per_change_and_no_repeats():
     n.on_job_event({"type": "job_ended", "printer_id": "a1m2", "result": "finished", "job": "Benchy",
                     "print_seconds": 4500})
     ev = [(e, sorted(u)) for e, _, _, _, u in n.sent]
-    assert ev == [("paused", [NTFY2]), ("paused", [NTFY2]), ("finished", [NTFY2])]   # only Bethany, started off
+    assert ev == [("paused", [NTFY2]), ("paused", [NTFY2]), ("finished", [NTFY2])]   # only Alex, started off
     title, body = n.sent[0][2], n.sent[0][3]
     assert title == "A1 mini-2: Paused" and "Filament ran out" in body and "Benchy" in body and "Shop" in body
     assert "Print time 1h 15m" in n.sent[2][3]
@@ -172,7 +172,7 @@ def test_api_never_returns_addresses(client, monkeypatch):
         sent.append((title, urls))
         return True, None
     monkeypatch.setattr(N.Notifier, "send_now", fake_send)
-    v = client.post("/api/notify/people", json={"name": "Danny", "urls": [{"url": NTFY}], "all": {"started": True}}).json()
+    v = client.post("/api/notify/people", json={"name": "Sam", "urls": [{"url": NTFY}], "all": {"started": True}}).json()
     assert NTFY not in str(v) and "8f3k2q9" not in str(v)
     pid, uid = v["people"][0]["id"], v["people"][0]["urls"][0]["id"]
     assert client.get("/api/notify").text.find("8f3k2q9") == -1
@@ -194,7 +194,7 @@ def test_manager_wiring_job_and_pause_reach_people(tmp_path):
     m = Manager(store)
     sent = []
     m.notifier._enqueue = lambda title, body, urls, event, pid: sent.append((event, title, urls))
-    m.notifier.save_person(None, "Danny", [{"url": NTFY}], {"started": True}, {}, {cfg.id})
+    m.notifier.save_person(None, "Sam", [{"url": NTFY}], {"started": True}, {}, {cfg.id})
 
     def upd(state, job="Dragon.3mf", conn=ConnState.ONLINE):
         asyncio.run(m._on_update(PrinterStatus(printer_id=cfg.id, connection=conn, state=state,
@@ -267,7 +267,7 @@ def test_failed_alert_carries_the_printers_reason(tmp_path):
     m = Manager(store)
     sent = []
     m.notifier._enqueue = lambda title, body, urls, event, pid: sent.append((event, title, body))
-    m.notifier.save_person(None, "Danny", [{"url": NTFY}], {}, {}, {cfg.id})
+    m.notifier.save_person(None, "Sam", [{"url": NTFY}], {}, {}, {cfg.id})
 
     def upd(state, reason=None):
         asyncio.run(m._on_update(PrinterStatus(printer_id=cfg.id, connection=ConnState.ONLINE, state=state,

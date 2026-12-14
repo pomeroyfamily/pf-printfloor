@@ -3,8 +3,9 @@
 **Pomeroy Family PrintFloor**: a self-hosted web dashboard that shows the live status of a mixed 3D-printer
 fleet (Bambu Lab, Snapmaker U1 / Klipper and Elegoo Centauri Carbon) on one page.
 
-It is **status-only**: it never starts, pauses, cancels or changes anything on a printer. The only
-things it can switch are a printer's **smart plug** (Govee) and the printer's **camera stream**.
+It shows status, cameras and job history for every printer, and can also **pause, resume and stop** prints,
+**start** a file and adjust a running printer (light, speed, temperatures, fans) where the printer allows it,
+and switch a printer's **smart plug** (Govee). Anything that stops a print or cuts power asks first.
 
 ![PF PrintFloor dashboard, full cards](docs/screenshots/dashboard-full.png)
 
@@ -110,7 +111,8 @@ things it can switch are a printer's **smart plug** (Govee) and the printer's **
 
 ## Installation
 
-After installing, open `http://<that computer's IP>:8765` and add printers from the gear menu (⚙ → PrintFloor → Add printer).
+After installing, open `http://<that computer's IP>:8765` and press **Add printer**. Later you'll find it under
+**Settings** (bottom of the sidebar; ⚙ at the top on a phone) → PrintFloor → Add printer.
 Everything you set up is kept in one data folder; updates never touch it.
 
 ### Docker (recommended)
@@ -198,8 +200,9 @@ database by itself when it starts.
 
 If the page looks unchanged afterwards, reload it once (Ctrl+F5).
 
-To stay on one version, use a version tag instead of `latest`, e.g. `ghcr.io/pomeroyfamily/pf-printfloor:0.1.0`.
-Releases are listed on the [Releases](https://github.com/pomeroyfamily/pf-printfloor/releases) page.
+To stay on one version, use a version tag instead of `latest`, e.g. `ghcr.io/pomeroyfamily/pf-printfloor:0.14.2`
+(or `0.14` for the newest fix of that version). Every release, with what changed, is listed on the
+[Releases](https://github.com/pomeroyfamily/pf-printfloor/releases) page.
 
 ## Configuration
 
@@ -216,7 +219,7 @@ Environment variables:
 | `PF_PATHS` | *(empty)* | Your model folders, for **Browse** in a printer's control panel (start a file from your drive): how your computers show a folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. Browse shows them as drives (`Y:\`) with List or Icons view. Mount the folder read-only (`- /path/to/models:/models:ro`). The older name `PQ_PATHS` works too. |
 | `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
-Everything else is configured in the app (gear menu):
+Everything else is configured in the app, under **Settings** → PrintFloor:
 
 - **Add printer**: from your Bambu account, from a network search (U1 / Klipper / CC), or by IP.
 - **Bambu account**: sign in (email code or authenticator app). The token is stored server-side only.
@@ -241,9 +244,11 @@ Everything else is configured in the app (gear menu):
   the same menu, ▲/▼ move a lane (e.g. Paused first, or Snapmaker above Bambu Lab); remembered per browser. Grouped by status,
   printers move lanes on their own as their status changes. Sorting and dragging cards work within a lane; move
   a printer to another location in Details.
-- **Fold the toolbar**: the small arrow at the top right hides the buttons for more room (remembered per browser);
-  while folded it shows which filters and grouping are still on.
-- **Cameras** button (next to Full / Compact / List, PrintFloor only): camera wall; it follows the current filters and lanes.
+- **Sidebar**: the view, filter, group and sort buttons and **Settings** live in the sidebar on the left. It folds
+  to a narrow strip while you're not using it and opens when you point at it (tap it on a touch screen). The
+  padlock keeps it open (remembered per browser). On a phone the same buttons are in the bar at the top; its small
+  arrow folds them away for more room.
+- **Cameras** button (in the sidebar, next to Full / Compact / List): camera wall; it follows the current filters and lanes.
   - **Fit to screen** (on the wall): the cameras you choose fill the whole screen in the best rows and columns for
     their count, with name and progress on each, for a TV at a show. **Choose cameras** picks them (remembered
     per browser). The buttons and mouse pointer hide after 3 seconds; move the mouse or tap to bring them back.
@@ -253,9 +258,9 @@ Everything else is configured in the app (gear menu):
 - **Control** (in Details, while a print runs): **Pause**, **Resume** and **Stop**. Stop asks for confirmation.
   The answer from the printer shows next to the buttons.
 - **Power button** on a card (only when a plug is assigned): green = on, red = off, yellow = plug not online.
-- **Notifications** (gear menu): add people, paste each one's notification address, and tick which events they
+- **Notifications** (Settings → PrintFloor): add people, paste each one's notification address, and tick which events they
   get, for all printers or per printer. Step by step: [docs/notifications.md](docs/notifications.md).
-- **AI connector (MCP)** (gear menu): lets an AI assistant that supports MCP connectors (Claude, ChatGPT and others)
+- **AI connector (MCP)** (Settings → PrintFloor): lets an AI assistant that supports MCP connectors (Claude, ChatGPT and others)
   read printer status, job history, stats and camera snapshots, so you can ask it from any chat. Read-only. Step by
   step: [docs/ai-connector.md](docs/ai-connector.md).
 - **Live** (top right): shows when the page last heard from the dashboard server; double-click it to reload.
@@ -281,7 +286,7 @@ dashboard later doesn't rename an icon already on the home screen; remove it and
 
 `PF_APPS` adds your own web apps to the app switch (PrintFloor | your apps). A bare `floor` entry sets where
 PrintFloor's own button goes, e.g. `'queue|Queue|http://…;floor;notes|Notes|http://…'` gives Queue | PrintFloor | Notes. Each one opens under PrintFloor's header
-in the same tab and keeps its place when you switch away and back. The gear menu gets a flyout per app with
+in the same tab and keeps its place when you switch away and back. Settings gets a flyout per app with
 **Reload** and **Open on its own**.
 
 What an app needs to look right inside PrintFloor:
@@ -385,7 +390,7 @@ These are deliberate rules or printer quirks that can look odd.
 ### Bambu account sign-in
 
 - When Bambu stops accepting the saved sign-in (anywhere: cover images, cloud connection, access-code recovery,
-  Add printer), the dashboard **remembers it**, also across restarts: the gear gets an orange dot and Settings →
+  Add printer), the dashboard **remembers it**, also across restarts: the Settings button gets an orange dot and Settings →
   Bambu account says to sign in again. Until then those cloud features are off. Signing in again clears it.
 
 ### Bambu cloud connection (remote printers)
@@ -508,7 +513,7 @@ Other details:
 
 - **Firmware update available** is shown for Bambu printers only (confirmed on the X1C). It is a notice; updates
   are applied on the printer.
-- **New-printer alerts** (a "!" on the gear when a new printer is found) are designed but not built yet.
+- **New-printer alerts** (a "!" on Settings when a new printer is found) are designed but not built yet.
 
 ## Diagnostic tools
 
@@ -540,7 +545,9 @@ python -m venv .venv
 .venv/bin/python -m app                            # http://localhost:8765
 ```
 
-Releasing: set the version in `pyproject.toml`, then publish a GitHub release with a new tag `vX.Y.Z`. GitHub runs the tests, starts the
+Releasing: set the version in `pyproject.toml` and `app/__init__.py`, then publish a GitHub release with a new tag
+`vX.Y.Z` and press **Generate release notes** (merged pull requests are sorted into sections by label, see
+`.github/release.yml`). GitHub runs the tests, starts the
 built container once as a check, and only then publishes the image (`X.Y.Z`, `X.Y` and `latest`). If the release
 changes the database, first add an upgrade fixture with `tools/make_upgrade_fixture.py`, so
 `tests/test_upgrade.py` proves older data still opens.
@@ -592,11 +599,8 @@ Class rule: printers that share a **protocol** get a family base class with a ch
 ## Contributing
 
 Bug reports and ideas: open an [issue](https://github.com/pomeroyfamily/pf-printfloor/issues). Include the
-printer model and firmware, and what the card showed.
-
-Code changes: fork the repo, make your change on a branch, run the tests (`python -m pytest -q`; they use
-built-in fake printers, no real printers needed), and open a pull request. Every pull request is reviewed
-before it is merged.
+printer model and firmware, and what the card showed. Code changes: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Security problems: please report them privately, see [SECURITY.md](SECURITY.md).
 
 Never include access codes, tokens, API keys, serial numbers or IP addresses from your own setup in issues,
 logs or test files.

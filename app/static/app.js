@@ -1191,7 +1191,7 @@ function renderNotifyDlg() {
           ${nMsg(p.id)}
         </div>`;
       }).join("")}
-      <form class="nrow" data-naddperson><input name="name" maxlength="40" placeholder="Name, e.g. Danny" aria-label="New person's name">
+      <form class="nrow" data-naddperson><input name="name" maxlength="40" placeholder="Name, e.g. Sam" aria-label="New person's name">
         <button type="submit" class="btn primary">Add person</button></form>
       ${nMsg("_")}
     </section>
@@ -2646,7 +2646,10 @@ async function openAdd() {
   if (!state.catalog.length) state.catalog = await api("GET", "/api/catalog");
   const makers = state.catalog.filter((m) => m.models.some((x) => x.available)).concat(state.catalog.filter((m) => !m.models.some((x) => x.available)));
   $("#addMaker").innerHTML = makers.map((m) => `<option ${m.models.some((x) => x.available) ? "" : "disabled"}>${esc(m.maker)}</option>`).join("");
-  $("#addMaker").value = makers[0]?.maker;
+  // Open on the last maker used here, else Bambu Lab (the most common), never on an experimental one by accident
+  const ok = (name) => makers.some((m) => m.maker === name && m.models.some((x) => x.available));
+  let last = null; try { last = localStorage.getItem("addMaker"); } catch { /* storage off */ }
+  $("#addMaker").value = ok(last) ? last : ok("Bambu Lab") ? "Bambu Lab" : makers[0]?.maker;
   fillModels();
   $("#addName").value = "";
   $("#addError").textContent = "";
@@ -3094,7 +3097,7 @@ $("#settingsMenu").addEventListener("keydown", (e) => {
 });
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu-wrap")) setMenu(false); });
 $("#addBtn").addEventListener("click", openAdd);
-$("#addMaker").addEventListener("change", fillModels);
+$("#addMaker").addEventListener("change", () => { try { localStorage.setItem("addMaker", $("#addMaker").value); } catch { /* storage off */ } fillModels(); });
 $("#addModel").addEventListener("change", () => { renderAddHelp(); fillFields(); });
 $("#addHow").addEventListener("change", applyAddMode);
 $("#addForm").addEventListener("submit", submitAdd);
