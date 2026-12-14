@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.14.4
+
+- The folded sidebar keeps **+** (Add printer) and **Settings** visible; **Add printer** also sits at the bottom of the
+  open sidebar, right above Settings.
+- **Demo mode** (`PF_DEMO=1`): an empty dashboard gets pretend printers, so you can try PrintFloor before adding a real
+  one. New README screenshots, taken from it.
+
 ## 0.14.3
 
 - **Add printer** opens on the maker you used last here, or Bambu Lab, instead of the experimental Anycubic option.

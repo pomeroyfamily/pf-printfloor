@@ -23,6 +23,11 @@
     <span class="bar-sum" id="barSum"></span>
     <button type="button" class="bar-toggle" id="barToggle" aria-expanded="true" aria-controls="topTools topActions" title="Hide the toolbar"><i class="chev" aria-hidden="true"></i></button>
     <button type="button" class="side-lock lock-ico" id="sideLock" aria-pressed="false" title="Lock the sidebar open" aria-label="Lock the sidebar open"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="2" fill="currentColor"/><path class="shut" d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/><path class="open" d="M5.2 7V5.2a2.8 2.8 0 0 1 5.4-1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button>
+    <!-- folded sidebar (wide screens): the main action and Settings stay visible as icons -->
+    <div class="rail" id="rail">
+      <button type="button" class="icon-btn rail-add" id="railAdd" aria-label="Add printer" title="Add printer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button type="button" class="icon-btn rail-gear" id="railSettings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="gear-dot" id="railDot" hidden></span></button>
+    </div>
     <button type="button" class="live-read" id="liveRead" title="Double-click to reload"><i aria-hidden="true"></i><span id="liveText">Connecting…</span></button>
   </div>
   <div class="top-title">
@@ -57,6 +62,8 @@
       </div>
       <button type="button" class="btn ghost cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
     </div>
+    <!-- the main action, at the bottom of the open sidebar (PrintFloor only) -->
+    <button type="button" class="btn primary side-add" id="sideAdd"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add printer</span></button>
     <!-- one switch per app: PrintFloor + your own apps (PF_APPS); hidden when there are none -->
     <div class="seg mode-seg" id="modeSeg" role="group" aria-label="App" hidden>
       <button type="button" data-mode="floor" aria-pressed="true">PrintFloor</button>

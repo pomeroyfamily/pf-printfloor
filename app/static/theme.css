@@ -253,3 +253,23 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   .top .side-lock:hover { background: var(--surface-2); color: var(--ink); }
   body[data-bar="min"] .top .side-lock { display: none; }
 }
+
+/* ------------------------------------------------------------------ 0.14.4: folded sidebar keeps + (Add printer) and Settings; Add printer at the bottom of the open one */
+.rail { display: none; }
+.side-add { display: none; }
+@media (min-width: 900px) {
+  /* + and the gear sit exactly where Add printer and Settings are in the open sidebar, so a click lands on the same thing */
+  body[data-bar="min"] .top .rail { display: flex; flex-direction: column; align-items: center; gap: 18px; order: 10; margin-top: 14px; }
+  body[data-bar="min"] .top .live-read { order: 9; margin-top: auto; }
+  body[data-bar="min"] .top { padding-bottom: 14px; }       /* same bottom edge as the open sidebar */
+  .rail .icon-btn { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-btn, 12px); }
+  .rail .rail-add { background: var(--violet); color: var(--on-violet); border: 0; box-shadow: var(--shadow-primary); }
+  .rail .rail-gear { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .rail .rail-gear:hover { color: var(--ink); background: var(--surface-2); }
+  .rail .gear-dot { position: absolute; top: 6px; right: 6px; }
+  .top .side-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; order: 9; margin-top: auto; }
+  .top .side-add ~ .menu-wrap { margin-top: 0; }   /* Add printer sits right above Settings, both at the bottom */
+  .top-actions > .menu-wrap { order: 10; }
+  .top .side-add svg { width: 18px; height: 18px; }
+  body[data-app]:not([data-app=""]) .rail-add, body[data-app]:not([data-app=""]) .top .side-add { display: none; }
+}

@@ -56,6 +56,8 @@ def catalog() -> list[dict]:
     """Maker -> models -> fields, for the add-printer UI."""
     makers: dict[str, list[dict]] = {}
     for key, cls in sorted(_DRIVERS.items()):
+        if cls.family == "demo":                # PF_DEMO's pretend printers are never offered in Add printer
+            continue
         makers.setdefault(cls.maker, []).append({
             "driver": key,
             "model": cls.model_name,
