@@ -70,7 +70,8 @@
   --shadow-shell: 0 12px 32px -18px rgba(0,0,0,0.6);
   --shadow-primary: none;
 } }
-[data-theme="dark"] { color-scheme: dark;
+/* :root[...] so it outranks app.css's old :root[data-theme="dark"] block (same weight, loads later) */
+:root[data-theme="dark"] { color-scheme: dark;
   --bg: #100D1C;
   --surface: #19152A;
   --surface-2: #211C36;
