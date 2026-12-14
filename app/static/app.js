@@ -854,7 +854,7 @@ function setBar(min) {
   const side = matchMedia("(min-width: 900px)").matches;     // desktop: the toolbar is the sidebar
   b.title = side ? (min ? "Expand the sidebar" : "Collapse the sidebar") : (min ? "Show the toolbar" : "Hide the toolbar");
   b.setAttribute("aria-label", b.title);
-  try { localStorage.setItem("bar", min ? "min" : ""); } catch { /* ignore */ }
+  if (!matchMedia("(min-width: 900px)").matches) try { localStorage.setItem("bar", min ? "min" : ""); } catch { /* ignore */ }
   renderBarSum();
 }
 function renderBarSum() {          // folded: say what's still in effect, so a filtered screen isn't a surprise
@@ -863,12 +863,52 @@ function renderBarSum() {          // folded: say what's still in effect, so a f
   $("#barSum").textContent = [n ? `Filters (${n})` : "", grouped() ? `Group: ${g[1]}` : ""].filter(Boolean).join(" · ");
 }
 function setupBar() {
-  let min = false;
-  try { min = localStorage.getItem("bar") === "min"; } catch { /* ignore */ }
-  setBar(min);
+  // phone / narrow: the toolbar folds with its button (remembered). Desktop: the sidebar folds by itself unless locked (sideAuto).
+  const narrowMin = () => { try { return localStorage.getItem("bar") === "min"; } catch { return false; } };
   $("#barToggle").addEventListener("click", () => setBar(document.body.dataset.bar !== "min"));
   $("#barSum").addEventListener("click", () => setBar(false));
+  sideAuto({ side: $(".top"), lock: $("#sideLock"), key: "sideLock", attr: "bar", whenOff: () => setBar(narrowMin()) });
 }
+// ---------------------------------------------------------------- sidebar: folds to the rail when not in use; hovering opens it
+// over the page; the lock keeps it open (remembered in this browser). Desktop (≥900px) only.
+function sideAuto({ side, lock, key, attr, active = () => true, whenOff = () => { document.body.dataset[attr] = ""; } }) {
+  const b = document.body, wide = matchMedia("(min-width: 900px)");
+  let locked = false; try { locked = localStorage.getItem(key) === "1"; } catch (_) { /* private mode */ }
+  let peek = false, timer = 0;
+  const on = () => wide.matches && active();
+  const render = () => {
+    b.dataset.peek = on() && peek && !locked ? "1" : "";
+    if (!on()) whenOff(); else b.dataset[attr] = locked || peek ? "" : "min";
+    const t = locked ? "Unlock: fold the sidebar away when not in use" : "Lock the sidebar open";
+    lock.setAttribute("aria-pressed", String(locked)); lock.title = t; lock.setAttribute("aria-label", t);
+  };
+  // stay open while something in the sidebar is in use: pointer over it, typing in it, a menu of it open, a dialog open
+  const busy = () => {
+    const a = document.activeElement;
+    return side.matches(":hover") || (a && side.contains(a) && a.matches("input, select, textarea")) ||
+      !!side.querySelector('[aria-expanded="true"]:not(.bar-toggle)') || !!document.querySelector("dialog[open]");
+  };
+  const fold = (soon = 300) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!peek) return; if (busy()) return fold(400); peek = false; render(); }, soon);
+  };
+  const open = () => { clearTimeout(timer); if (!peek && on() && !locked) { peek = true; render(); } };
+  side.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(); });
+  side.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && peek) fold(); });
+  side.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") open(); });       // touch: tap the rail
+  document.addEventListener("pointerdown", (e) => { if (peek && e.pointerType !== "mouse" && !side.contains(e.target)) fold(0); });
+  side.addEventListener("focusin", open);                                                          // keyboard
+  side.addEventListener("focusout", () => { if (peek) fold(); });
+  lock.addEventListener("click", () => {
+    locked = !locked; peek = !locked;            // unlocking with the pointer on it: stays open until the pointer leaves
+    try { localStorage.setItem(key, locked ? "1" : ""); } catch (_) { /* private mode */ }
+    render();
+  });
+  wide.addEventListener("change", render);
+  render();
+  return { render };
+}
+
 
 // ---------------------------------------------------------------- Group: one lane per status / maker / model / location
 function renderGroupBtn() {
