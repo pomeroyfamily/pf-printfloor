@@ -273,3 +273,13 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   .top .side-add svg { width: 18px; height: 18px; }
   body[data-app]:not([data-app=""]) .rail-add, body[data-app]:not([data-app=""]) .top .side-add { display: none; }
 }
+
+/* ------------------------------------------------------------------ 0.14.5: the Settings menu opens beside the sidebar, not inside it.
+   The sidebar scrolls (overflow-y: auto), which cut off anything wider than it: the menu's right side (Appearance) and the
+   app flyouts (PrintFloor, PrintQueue…), which open sideways. Fixed position takes the menu out of that clipping. */
+@media (min-width: 900px) {
+  .top-actions > .menu-wrap .menu { position: fixed; left: 260px; right: auto; top: auto; bottom: 28px; margin: 0;
+    overflow: visible; z-index: 80; }
+  .top-actions > .menu-wrap .menu .submenu { right: auto; left: calc(100% + 10px); top: auto; bottom: -7px; }
+  .top-actions > .menu-wrap .menu .sub-btn::after { content: "›"; }          /* flyouts open to the right now */
+}
