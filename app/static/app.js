@@ -2793,6 +2793,7 @@ async function loadAccount() {
   const note = !a?.linked ? "Not linked" : a.state === "linked" ? "Linked" : "Sign in again";
   btn.innerHTML = `<span class="dot" style="background:${color}"></span>Bambu account<small>${esc(note)}</small>`;
   $("#settingsDot").hidden = !(a?.linked && a.state !== "linked");      // needs attention
+  $("#railDot").hidden = $("#settingsDot").hidden;
   $("#settingsBtn").title = $("#settingsDot").hidden ? "Settings" : "Settings: Bambu account needs you to sign in again";
   if ($("#accountDlg").open && !$("#accountBody").querySelector("[data-codeform]")) renderAccount();
   if (state.detailsId) renderDetails();
@@ -3097,6 +3098,10 @@ $("#settingsMenu").addEventListener("keydown", (e) => {
 });
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu-wrap")) setMenu(false); });
 $("#addBtn").addEventListener("click", openAdd);
+$("#sideAdd").addEventListener("click", openAdd);
+$("#railAdd").addEventListener("click", openAdd);
+// The rail's gear opens the sidebar (pointer over it / tap) and then its Settings menu
+$("#railSettings").addEventListener("click", () => setTimeout(() => $("#settingsBtn").click(), 0));
 $("#addMaker").addEventListener("change", () => { try { localStorage.setItem("addMaker", $("#addMaker").value); } catch { /* storage off */ } fillModels(); });
 $("#addModel").addEventListener("change", () => { renderAddHelp(); fillFields(); });
 $("#addHow").addEventListener("change", applyAddMode);

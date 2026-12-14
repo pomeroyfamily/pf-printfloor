@@ -111,8 +111,8 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
 
 ## Installation
 
-After installing, open `http://<that computer's IP>:8765` and press **Add printer**. Later you'll find it under
-**Settings** (bottom of the sidebar; ⚙ at the top on a phone) → PrintFloor → Add printer.
+After installing, open `http://<that computer's IP>:8765` and press **Add printer**. Later you'll find it at the
+bottom of the sidebar (the **+**), or under **Settings** (⚙ at the top on a phone) → PrintFloor → Add printer.
 Everything you set up is kept in one data folder; updates never touch it.
 
 ### Docker (recommended)
@@ -245,7 +245,8 @@ Everything else is configured in the app, under **Settings** → PrintFloor:
   printers move lanes on their own as their status changes. Sorting and dragging cards work within a lane; move
   a printer to another location in Details.
 - **Sidebar**: the view, filter, group and sort buttons and **Settings** live in the sidebar on the left. It folds
-  to a narrow strip while you're not using it and opens when you point at it (tap it on a touch screen). The
+  to a narrow strip (with **+** Add printer and **Settings** still showing) while you're not using it and opens when
+  you point at it (tap it on a touch screen). The
   padlock keeps it open (remembered per browser). On a phone the same buttons are in the bar at the top; its small
   arrow folds them away for more room.
 - **Cameras** button (in the sidebar, next to Full / Compact / List): camera wall; it follows the current filters and lanes.
