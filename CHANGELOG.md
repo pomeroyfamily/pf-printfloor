@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.15.1
+
+- **Fix:** in a medium-size window (between phone and sidebar width) the header no longer squeezes the dashboard
+  name to a letter per line and stacks Filters / Group / Sort down the side. The name, the buttons and the toolbar
+  now each get their own row.
+
 ## 0.15.0
 
 - **Your own apps can put their settings in PrintFloor's Settings menu** (`pfShell.setMenu`, see "Your own apps" in
