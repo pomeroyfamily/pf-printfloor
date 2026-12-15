@@ -283,3 +283,16 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   .top-actions > .menu-wrap .menu .submenu { right: auto; left: calc(100% + 10px); top: auto; bottom: -7px; }
   .top-actions > .menu-wrap .menu .sub-btn::after { content: "›"; }          /* flyouts open to the right now */
 }
+
+/* ------------------------------------------------------------------ medium windows (561–899px), 0.15.1
+   The title, the buttons on the right and the app switch didn't fit on one row once PF_APPS added apps:
+   the title was squeezed to a letter per line and Filters / Group / Sort stacked down the side.
+   Here the header stacks instead: name, then the buttons (they wrap), then the toolbar. */
+@media (min-width: 561px) and (max-width: 899px) {
+  .top { flex-wrap: wrap; align-items: flex-start; row-gap: 10px; }
+  .top-title { display: contents; }
+  .top h1 { order: 0; flex: 1 1 100%; padding-right: 90px; }       /* clear of the Live readout */
+  .top-actions, .top-title:has(> #dashName[hidden]) + .top-actions { order: 1; flex: 1 1 100%; flex-wrap: wrap; margin-top: 0; align-self: auto; }
+  .tools { order: 2; flex: 1 1 100%; margin-top: 0; }
+  .sort { flex-wrap: wrap; }
+}
