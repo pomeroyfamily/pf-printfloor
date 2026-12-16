@@ -20,6 +20,7 @@
       const root = frame.contentDocument?.documentElement;
       if (!root) return;
       if (t === "light" || t === "dark") root.dataset.theme = t; else delete root.dataset.theme;
+      if (document.documentElement.dataset.look) root.dataset.look = document.documentElement.dataset.look; else delete root.dataset.look;
     } catch (_) { /* not loaded yet */ }
   }
   function syncAddress(push) {

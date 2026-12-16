@@ -3318,6 +3318,20 @@ $("#themeSeg").addEventListener("click", (e) => {
   try { localStorage.setItem("theme", b.dataset.themePick); } catch (_) { /* ignore */ }
   applyTheme(b.dataset.themePick);
 });
+// Labs: "Try the new look" (design B). Per browser; the default look stays until someone turns it on.
+function applyLook(on) {
+  if (on) document.documentElement.dataset.look = "b"; else delete document.documentElement.dataset.look;
+  $("#lookB")?.setAttribute("aria-checked", String(on));
+  window.pfShell?.theme();
+}
+let lookOn = false;
+try { lookOn = localStorage.getItem("look") === "b"; } catch (_) { /* private mode */ }
+applyLook(lookOn);
+$("#lookB")?.addEventListener("click", () => {
+  lookOn = !lookOn;
+  try { if (lookOn) localStorage.setItem("look", "b"); else localStorage.removeItem("look"); } catch (_) { /* ignore */ }
+  applyLook(lookOn);
+});
 loadView();
 applyView();
 loadFilter();

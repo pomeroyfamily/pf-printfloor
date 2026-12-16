@@ -1,0 +1,86 @@
+/* Labs: "Try the new look" (design B, Calm). Off by default; turned on per browser in Settings > Labs,
+   which sets <html data-look="b">. Everything here is scoped to that attribute, so the default look is untouched.
+   Loaded last, so equal-weight rules here win over theme.css. */
+@font-face { font-family: "Inter"; src: url("/static/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Inter Tight"; src: url("/static/fonts/inter-tight-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root[data-look="b"] { color-scheme: light;
+  --font-sans: "Inter", system-ui, "Segoe UI", sans-serif;
+  --font: var(--font-sans);
+  --font-num: "Inter Tight", "Inter", system-ui, sans-serif;
+  --radius-card: 20px; --radius: 20px; --radius-shell: 22px; --radius-btn: 11px; --radius-row: 14px;
+  --bg: #F2F2F5;
+  --surface: #FFFFFF;
+  --surface-2: #F5F5F7;
+  --ink: #1D1D1F;
+  --muted: #6E6E73;
+  --line: #E3E3E8;
+  --track: #ECECF0;
+  --violet: #0A66D6;
+  --violet-soft: #E6F0FC;
+  --violet-ink: #0A58BA;
+  --on-violet: #FFFFFF;
+  --printing: #0A66D6;
+  --done: #1E9E5A;
+  --paused: #C27A0A;
+  --fail: #D7263D;
+  --idle: #8E8E93;
+  --denied: #8E8E93;
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.05);
+  --shadow-shell: 0 1px 2px rgba(0,0,0,0.04), 0 12px 32px -18px rgba(0,0,0,0.18);
+  --shadow-primary: 0 6px 16px -8px rgba(10,102,214,0.6);
+}
+@media (prefers-color-scheme: dark) { :root[data-look="b"]:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #0E0E11;
+  --surface: #1A1A1F;
+  --surface-2: #1F1F25;
+  --ink: #F5F5F7;
+  --muted: #A1A1AA;
+  --line: #2A2A31;
+  --track: #2C2C33;
+  --violet: #3B8EFF;
+  --violet-soft: #16253D;
+  --violet-ink: #8DBBFF;
+  --on-violet: #0E0E11;
+  --printing: #3B8EFF;
+  --done: #34D07F;
+  --paused: #FFB340;
+  --fail: #FF5A66;
+  --idle: #8E8E96;
+  --denied: #8E8E96;
+  --shadow-card: none;
+  --shadow-shell: 0 12px 32px -18px rgba(0,0,0,0.6);
+  --shadow-primary: none;
+} }
+:root[data-look="b"][data-theme="dark"] { color-scheme: dark;
+  --bg: #0E0E11;
+  --surface: #1A1A1F;
+  --surface-2: #1F1F25;
+  --ink: #F5F5F7;
+  --muted: #A1A1AA;
+  --line: #2A2A31;
+  --track: #2C2C33;
+  --violet: #3B8EFF;
+  --violet-soft: #16253D;
+  --violet-ink: #8DBBFF;
+  --on-violet: #0E0E11;
+  --printing: #3B8EFF;
+  --done: #34D07F;
+  --paused: #FFB340;
+  --fail: #FF5A66;
+  --idle: #8E8E96;
+  --denied: #8E8E96;
+  --shadow-card: none;
+  --shadow-shell: 0 12px 32px -18px rgba(0,0,0,0.6);
+  --shadow-primary: none;
+}
+:root[data-look="b"] body { font-feature-settings: normal; }
+:root[data-look="b"] h1, :root[data-look="b"] h2, :root[data-look="b"] h3 { font-family: var(--font-num); letter-spacing: -0.02em; }
+
+/* the Labs switch in Settings */
+.menu .labs-btn { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 0; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.menu .labs-btn:hover { background: var(--surface-2); }
+.menu .labs-btn .labs-sw { margin-left: auto; width: 34px; height: 20px; border-radius: 999px; background: var(--track); position: relative; flex: none; transition: background .15s; }
+.menu .labs-btn .labs-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: translate .15s; }
+.menu .labs-btn[aria-checked="true"] .labs-sw { background: var(--violet); }
+.menu .labs-btn[aria-checked="true"] .labs-sw::after { translate: 14px 0; }

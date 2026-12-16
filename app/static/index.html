@@ -12,9 +12,10 @@
 <meta name="theme-color" content="#F3F2F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#100D1C" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
-<script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
+<script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; if (localStorage.getItem("look") === "b") document.documentElement.dataset.look = "b"; } catch (_) {}</script>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/look-b.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%236A3DF0' stroke-width='5' stroke-dasharray='55 100' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -98,6 +99,11 @@
             <button type="button" role="menuitemradio" data-theme-pick="light" aria-checked="false">Light</button>
             <button type="button" role="menuitemradio" data-theme-pick="dark" aria-checked="false">Dark</button>
           </div>
+        </div>
+        <div class="menu-row" role="group" aria-label="Labs">
+          <span>Labs</span>
+          <button type="button" class="labs-btn" role="menuitemcheckbox" id="lookB" aria-checked="false"
+                  title="Preview the new design in this browser. Turn it off to go back.">Try the new look<span class="labs-sw" aria-hidden="true"></span></button>
         </div>
       </div>
     </div>

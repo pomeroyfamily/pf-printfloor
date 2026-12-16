@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.16.0
+
+- **Labs: Try the new look.** Settings → Labs has a switch that previews the next PrintFloor design (calmer
+  colors, blue accents, the Inter typeface) in this browser only. It's off unless you turn it on; turn it off to go
+  back. More of the new design (lanes, card buttons, overlays) arrives behind the same switch in later releases.
+- **Fix:** an update now always reloads the theme stylesheet too, so no more Shift+F5 after updating.
+
 ## 0.15.1
 
 - **Fix:** in a medium-size window (between phone and sidebar width) the header no longer squeezes the dashboard

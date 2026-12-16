@@ -1,0 +1,29 @@
+"""Labs: 'Try the new look' (design B) stays hidden unless turned on, and its CSS only applies under data-look="b"."""
+import re
+from pathlib import Path
+
+STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
+
+
+def test_look_b_css_is_scoped():
+    css = (STATIC / "look-b.css").read_text(encoding="utf-8")
+    body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules = [r.strip() for r in re.findall(r"([^{}@]+)\{", body)]
+    for sel in rules:
+        if sel in ("font-face", "media (prefers-color-scheme: dark)") or sel.startswith(("from", "to")):
+            continue
+        if sel.startswith(".menu .labs-btn"):          # the switch itself lives in the default look too
+            continue
+        assert '[data-look="b"]' in sel, f"unscoped rule in look-b.css: {sel}"
+
+
+def test_page_loads_look_b_last_and_starts_off():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert html.index("/static/theme.css") < html.index("/static/look-b.css")
+    assert 'id="lookB"' in html and 'aria-checked="false"' in html.split('id="lookB"')[1][:40]
+    assert 'localStorage.getItem("look") === "b"' in html
+
+
+def test_fonts_ship_with_their_license():
+    for f in ("inter-latin-wght-normal.woff2", "inter-tight-latin-wght-normal.woff2", "Inter-OFL.txt", "InterTight-OFL.txt"):
+        assert (STATIC / "fonts" / f).exists(), f
