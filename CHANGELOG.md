@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.17.0
+
+- **Labs (new look): Lanes view.** With Try the new look on, the view switch gets **Lanes**: one horizontal lane
+  per status (or per maker / model / location if you group by those), printers side by side, every lane the same
+  height. Each card shows the picture, job, percent, time left and a bar in the filament color, with Camera,
+  Controls and Plug buttons down its end. A problem (filament ran out, first layer failed) shows as a chip you can
+  click for Details; clicking the card opens Details too. Fold a lane with its arrow.
+
 ## 0.16.0
 
 - **Labs: Try the new look.** Settings → Labs has a switch that previews the next PrintFloor design (calmer
