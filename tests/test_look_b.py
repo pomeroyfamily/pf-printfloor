@@ -10,7 +10,7 @@ def test_look_b_css_is_scoped():
     body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     rules = [r.strip() for r in re.findall(r"([^{}@]+)\{", body)]
     for sel in rules:
-        if sel in ("font-face", "media (prefers-color-scheme: dark)") or sel.startswith(("from", "to")):
+        if sel == "font-face" or sel.startswith(("media ", "from", "to")):
             continue
         if sel.startswith(".menu .labs-btn"):          # the switch itself lives in the default look too
             continue
@@ -35,3 +35,10 @@ def test_lanes_view_is_new_look_only():
     assert '"lanes"' in js and "function laneHTML" in js
     assert 'state.view === "lanes" && document.documentElement.dataset.look !== "b"' in js   # saved Lanes, look off -> Full
     assert ':root:not([data-look="b"]) .size-seg [data-view="lanes"] { display: none; }' in css
+
+
+def test_new_look_uses_a_top_bar_on_wide_screens():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "look-b.css").read_text(encoding="utf-8")
+    assert "active: () => !newTop()" in js                       # the sidebar doesn't auto-fold under the new look
+    assert ':root[data-look="b"] main, :root[data-look="b"] .banner { margin-left: 0; }' in css

@@ -118,3 +118,40 @@
   background: color-mix(in srgb, var(--fail) 16%, transparent); color: var(--fail); }
 :root[data-look="b"] .card.ln .ln-btns { display: flex; flex-direction: column; gap: 4px; align-self: stretch; justify-content: center; }
 :root[data-look="b"] .card.ln .ln-btns .icon-btn { width: 30px; height: 30px; border-radius: 9px; }
+
+/* ---------------------------------------------------------------- wide screens: a top bar instead of the sidebar */
+@media (min-width: 900px) {
+  :root[data-look="b"] .top { position: sticky; top: 0; inset: auto; width: auto; z-index: 30;
+    flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 12px 28px;
+    border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; overflow: visible;
+    background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: saturate(1.6) blur(14px); }
+  :root[data-look="b"] main, :root[data-look="b"] .banner { margin-left: 0; }
+  :root[data-look="b"] main { padding: 20px 28px 40px; }
+  :root[data-look="b"] .top h1 { order: 0; font-size: 18px; padding: 0 0 0 34px; white-space: nowrap; }
+  :root[data-look="b"] .top h1::before { width: 22px; height: 22px; left: 0; border-radius: 7px; }
+  :root[data-look="b"] .top-corner { position: static; order: 1; display: flex; align-items: center; }
+  :root[data-look="b"] .top-corner > :not(.live-read) { display: none !important; }
+  :root[data-look="b"] .top .mode-seg { order: 2; flex-direction: row; margin: 0 auto; gap: 4px; padding: 4px;
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; }
+  :root[data-look="b"] .top .mode-seg button { border-radius: 999px; padding: 7px 18px; font-size: 14px; font-weight: 600; }
+  :root[data-look="b"] .top .mode-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  :root[data-look="b"] .top .side-add { order: 3; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; justify-content: center; margin: 0; }
+  :root[data-look="b"] .top .side-add span { display: none; }
+  :root[data-look="b"] .top-actions > .menu-wrap { order: 4; margin: 0; }
+  :root[data-look="b"] .top-actions > .menu-wrap .gear { width: 40px; height: 40px; border-radius: 50%; padding: 0; }
+  :root[data-look="b"] .top-actions > .menu-wrap .gear::after { content: none; }
+  :root[data-look="b"] .top-actions > .menu-wrap .menu { top: calc(100% + 8px); bottom: auto; right: 0; left: auto; margin: 0; }
+  :root[data-look="b"] .top::after { content: ""; order: 5; flex-basis: 100%; height: 0; }   /* second row: the view tools */
+  :root[data-look="b"] .tools { order: 6; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+  :root[data-look="b"] .tools#topTools::before, :root[data-look="b"] .floor-tools::before { content: none; }
+  :root[data-look="b"] .tools .menu-wrap > .tool-btn { width: auto; }
+  :root[data-look="b"] .tools .menu.pop { left: 0; top: calc(100% + 8px); }
+  :root[data-look="b"] .sort { flex-direction: row; align-items: center; gap: 8px; }
+  :root[data-look="b"] .sort-seg { display: flex; }
+  :root[data-look="b"] .floor-tools { order: 7; flex-direction: row; align-items: center; gap: 8px; margin-left: auto; border: 0; padding: 0; }
+  :root[data-look="b"] .floor-tools .size-seg { width: auto; }
+  :root[data-look="b"] .floor-tools .cam-btn { width: auto; }
+}
+@media (min-width: 900px) {
+  :root[data-look="b"] .top-actions:has(> .mode-seg[hidden]) .side-add { margin-left: auto; }
+}
