@@ -2,6 +2,18 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.19.0
+
+New look only (Settings → Labs → Try the new look):
+- **Details is a centered card**, not a side panel. What needs you comes first: a banner with the problem
+  (filament ran out, first layer failed) and where it stopped. Then the job and the controls side by side, this
+  printer's usage and recent jobs, temperatures, fans and filament; settings (connection, camera, location, tags,
+  remove) at the bottom.
+- **Camera popup:** bigger, with ‹ › arrows (or the arrow keys) to step to the next printer's camera without
+  closing it. Pause / Stop stay under the picture.
+- **Lanes cards:** the Controls button opens Details (controls at the top).
+- **List:** grouped by status by default, so the Status column is gone.
+
 ## 0.18.0
 
 - **New look: a top bar instead of the sidebar** on wide screens. The logo, the app switch (PrintFloor, PrintQueue,

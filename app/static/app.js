@@ -467,7 +467,7 @@ function laneHTML(p) {
       <span class="bar" aria-hidden="true"><i style="width:${pct == null ? 0 : Math.min(100, Math.max(0, pct)).toFixed(1)}%;${color ? ` background:${esc(color)}` : ""}"></i></span>
       ${problem ? `<button type="button" class="ln-problem" data-details title="${esc(problem)}">${esc(problem)}</button>` : ""}
     </div>
-    <div class="ln-btns">${camBtn(p)}${screenBtn(p)}${window.panelBtn ? window.panelBtn(p) : ""}<button type="button" class="icon-btn" data-size="expand" aria-label="Controls: ${esc(p.name)}" title="Controls">${CTL_SVG}</button>${pwrBtn(p)}</div>`;
+    <div class="ln-btns">${camBtn(p)}${screenBtn(p)}${window.panelBtn ? window.panelBtn(p) : ""}<button type="button" class="icon-btn" data-details aria-label="Controls and details: ${esc(p.name)}" title="Controls and details">${CTL_SVG}</button>${pwrBtn(p)}</div>`;
 }
 
 // ---------------------------------------------------------------- list view (one row per printer)
@@ -601,7 +601,8 @@ function locMatch(p) { return !state.locs.size || state.locs.has(locOf(p)); }
 // ---------------------------------------------------------------- lanes (Group: None / Status / Maker / Model / Location)
 const GROUP_BYS = [["none", "None"], ["status", "Status"], ["maker", "Maker"], ["model", "Model"], ["location", "Location"]];
 // Lanes view (new look) always shows lanes: by status unless you picked another grouping.
-const gb = () => (state.view === "lanes" && state.groupBy === "none" ? "status" : state.groupBy);
+const newLook = () => document.documentElement.dataset.look === "b";
+const gb = () => ((state.view === "lanes" || (state.view === "list" && newLook())) && state.groupBy === "none" ? "status" : state.groupBy);
 const grouped = () => gb() !== "none";
 function laneOf(p) {
   switch (gb()) {
@@ -736,7 +737,7 @@ function applyOrder() {
   placeNodes(grid, nodes);
   updateHeads(grid);
   document.body.dataset.sort = state.sort;
-  document.body.dataset.groupBy = state.groupBy;
+  document.body.dataset.groupBy = gb();
   if (wall && wall.on) renderWall();
 }
 
@@ -903,7 +904,7 @@ function setBar(min) {
 }
 function renderBarSum() {          // folded: say what's still in effect, so a filtered screen isn't a surprise
   const n = activeFilters().length;
-  const g = GROUP_BYS.find((x) => x[0] === state.groupBy);
+  const g = GROUP_BYS.find((x) => x[0] === gb());
   $("#barSum").textContent = [n ? `Filters (${n})` : "", grouped() ? `Group: ${g[1]}` : ""].filter(Boolean).join(" · ");
 }
 let sideCtl = null;
@@ -960,7 +961,7 @@ function sideAuto({ side, lock, key, attr, active = () => true, whenOff = () => 
 
 // ---------------------------------------------------------------- Group: one lane per status / maker / model / location
 function renderGroupBtn() {
-  const g = GROUP_BYS.find((x) => x[0] === state.groupBy);
+  const g = GROUP_BYS.find((x) => x[0] === gb());
   $("#groupBtn").textContent = grouped() ? `Group: ${g[1]}` : "Group";
   if (!$("#groupPop").hidden) renderGroupPop();
 }
@@ -1904,6 +1905,18 @@ function openCamera(id) {
     } catch (_) { /* ignore */ }
   }, 2500);
 }
+// new look: step through the cameras (same order as the dashboard) without closing the popup
+function camStep(dir) {
+  const list = sortedPrinters().filter((p) => p.camera?.kind && shown(p) && !(viaCloud(p) && p.camera.kind === "builtin"));
+  const i = list.findIndex((p) => p.id === $("#camDlg").dataset.for);
+  if (list.length < 2 || i < 0) return;
+  closeCameraStream();
+  openCamera(list[(i + dir + list.length) % list.length].id);
+}
+$("#camDlg").addEventListener("click", (e) => { const b = e.target.closest("[data-cam-step]"); if (b) camStep(Number(b.dataset.camStep)); });
+$("#camDlg").addEventListener("keydown", (e) => {
+  if (newLook() && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); camStep(e.key === "ArrowLeft" ? -1 : 1); }
+});
 function setSmooth(on) {
   const id = $("#camDlg").dataset.for, img = $("#camImg"), fr = $("#camFrame");
   $("#camSmooth").setAttribute("aria-pressed", String(on));
@@ -2126,8 +2139,10 @@ function renderDetails() {
   const secretFields = (p.fields || []).filter((f) => f.kind === "secret");
 
   const armed = state.removeArmed === p.id;
+  const problem = p.power?.on === false ? "" : st.reason && ["paused", "failed", "error"].includes(st.state) ? withState(st.state, st.reason) : "";
   const html = `
-    <section class="sec">
+    ${problem ? `<section class="sec det-problem" data-sec="problem" data-kind="${esc(st.state)}"><b>${esc(problem)}</b><span class="muted">${esc(job.name || "")}${job.layer != null && job.total_layers ? ` · stopped at layer ${job.layer} of ${job.total_layers}` : ""}</span></section>` : ""}
+    <section class="sec" data-sec="job">
       <h3>Job</h3>
       <div style="display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap">
         ${thumbEl(p, true)}
@@ -2146,25 +2161,25 @@ function renderDetails() {
         ["Preview from", esc(job.thumbnail_source === "cloud" ? "Bambu cloud" : job.thumbnail_source === "printer" ? "The printer" : "")],
       ])}
     </section>
-    ${p.control?.supported ? `<section class="sec" id="ctlSec"><h3>Control</h3>${ctlHTML(p, "details")}</section>` : ""}
-    <section class="sec" id="usageSec">${usageHTML(p)}</section>
-    <section class="sec">
+    ${p.control?.supported ? `<section class="sec" id="ctlSec" data-sec="control"><h3>Control</h3>${ctlHTML(p, "details")}</section>` : ""}
+    <section class="sec" id="usageSec" data-sec="usage">${usageHTML(p)}</section>
+    <section class="sec" data-sec="temps">
       <h3>Temperatures</h3>
       ${kv(tempsFor(st).concat((st.temps || []).slice(3)).map((t) => [t.label, fmtTemp(t)]))}
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="fans">
       <h3>Fans</h3>
       ${kv((st.fans || []).map((f) => [f.label, f.percent != null ? `${f.percent}%` : ""]))}
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="filament">
       <h3>Filament</h3>
       ${units || `<p class="muted">${p.family === "sdcp" ? "Canvas filament is read while the printer is idle, then kept until the next idle moment." : "No filament data."}</p>`}
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="errors">
       <h3>Errors</h3>
       ${(st.errors || []).length ? `<ul class="err-list">${st.errors.map((e) => `<li><b>${esc(e.message || "No description for this code")}</b><br><span class="sub">${esc(e.code)}</span></li>`).join("")}</ul>` : `<p class="muted">None reported.</p>`}
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="conn">
       <h3>Connection</h3>
       ${kv([
         ["State", esc(st.connection ? (CONN_LABEL[st.connection] || "Online") : "")],
@@ -2176,7 +2191,7 @@ function renderDetails() {
         ["Up", st.booted_at && st.connection === "online" ? `${esc(fmtUp(st.booted_at))} <span class="sub">(since ${esc(fmtWhen(st.booted_at))})</span>` : ""],
       ])}
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="edit">
       <h3>Edit</h3>
       <form id="editForm" class="modal-body" style="padding:0" novalidate>
         <label class="field"><span>Name on the dashboard</span><input name="name" value="${esc(p.name)}" maxlength="60" required ${p.follow_name ? "readonly" : ""}></label>
@@ -2189,7 +2204,7 @@ function renderDetails() {
       </form>
     </section>
     ${powerHTML(p)}
-    <section class="sec">
+    <section class="sec" data-sec="camera">
       <h3>Camera</h3>
       <p class="note">${p.camera?.kind === "external" ? "Using the external camera below." : p.camera?.kind === "builtin" ? "Using the printer's built-in camera." : "No built-in camera the dashboard can show yet. Add an external camera below."}</p>
       ${p.camera?.kind ? `<div class="row-actions" style="margin:8px 0"><button class="btn" type="button" data-camera-open>Open camera</button></div>` : ""}
@@ -2203,7 +2218,7 @@ function renderDetails() {
         <div class="row-actions"><button class="btn" type="submit">Save camera</button></div>
       </form>
     </section>
-    ${p.family === "bambu" ? `<section class="sec">
+    ${p.family === "bambu" ? `<section class="sec" data-sec="bambu">
       <h3>Connection</h3>
       <label class="field"><span>How the dashboard reaches this printer</span>
         <select id="connSelect">${[["auto", "Automatic: this network, Bambu cloud when away"], ["local", "This network only"], ["cloud", "Bambu cloud only"]]
@@ -2211,13 +2226,13 @@ function renderDetails() {
       <p class="note">${st.connection === "online" ? (st.link === "cloud" ? "Now: through the Bambu cloud (no camera or file previews from the printer this way)." : "Now: on this network.") : ""}
         Cloud needs the printer on the linked Bambu account (Settings → Bambu account).</p>
     </section>` : ""}
-    <section class="sec">
+    <section class="sec" data-sec="location">
       <h3>Location</h3>
       <label class="field"><span>Where this printer is</span>
         <select id="locSelect">${locItems().map((l) => `<option value="${esc(l.id)}" ${l.id === locOf(p) ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
       <p class="note">Changes right away. Add or rename locations under Settings → Dashboard &amp; locations.</p>
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="tags">
       <h3>Tags</h3>
       <div class="tag-edit">
         ${(p.tags || []).map((t) => `<span class="tag-pill">${esc(t)}<button type="button" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">✕</button></span>`).join("")}
@@ -2226,7 +2241,7 @@ function renderDetails() {
       </div>
       <p class="note">Press Enter to add. Tags show up under Groups at the top.</p>
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="position">
       <h3>Card position</h3>
       ${state.sort !== "manual" ? `<p class="note">Cards are sorted by ${esc(SORT_LABEL[state.sort])}. Switch Sort to My order to move cards.</p>` : ""}
       <div class="row-actions">
@@ -2234,7 +2249,7 @@ function renderDetails() {
         <button class="btn" type="button" data-move="1" ${idx >= peers.length - 1 || state.sort !== "manual" ? "disabled" : ""}>Move later</button>
       </div>
     </section>
-    <section class="sec">
+    <section class="sec" data-sec="remove">
       <h3>Remove</h3>
       <p class="note" style="margin-bottom:8px">Stops watching this printer and removes its card. Nothing on the printer changes.</p>
       <button class="btn danger${armed ? " armed" : ""}" type="button" id="removeBtn">${armed ? `Click again to remove ${esc(p.name)}` : `Remove ${esc(p.name)}`}</button>
