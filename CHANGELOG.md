@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.19.2
+
+- **Fix (phones):** with another app open (PrintQueue, PrintHub, …) the top bar kept an empty space where
+  PrintFloor's View row was, and Settings sat alone on its own line. The empty space is gone and Settings sits
+  next to the app switch.
+
 ## 0.19.1
 
 - **Fix (phones):** the Settings menu ran off the bottom of the screen and wouldn't scroll, so the bottom rows
