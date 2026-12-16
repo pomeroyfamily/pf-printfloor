@@ -906,12 +906,16 @@ function renderBarSum() {          // folded: say what's still in effect, so a f
   const g = GROUP_BYS.find((x) => x[0] === state.groupBy);
   $("#barSum").textContent = [n ? `Filters (${n})` : "", grouped() ? `Group: ${g[1]}` : ""].filter(Boolean).join(" · ");
 }
+let sideCtl = null;
 function setupBar() {
   // phone / narrow: the toolbar folds with its button (remembered). Desktop: the sidebar folds by itself unless locked (sideAuto).
   const narrowMin = () => { try { return localStorage.getItem("bar") === "min"; } catch { return false; } };
   $("#barToggle").addEventListener("click", () => setBar(document.body.dataset.bar !== "min"));
   $("#barSum").addEventListener("click", () => setBar(false));
-  sideAuto({ side: $(".top"), lock: $("#sideLock"), key: "sideLock", attr: "bar", whenOff: () => setBar(narrowMin()) });
+  // new look: no sidebar on wide screens, a top bar instead (never folds)
+  const newTop = () => document.documentElement.dataset.look === "b" && matchMedia("(min-width: 900px)").matches;
+  sideCtl = sideAuto({ side: $(".top"), lock: $("#sideLock"), key: "sideLock", attr: "bar", active: () => !newTop(),
+    whenOff: () => setBar(newTop() ? false : narrowMin()) });
 }
 // ---------------------------------------------------------------- sidebar: folds to the rail when not in use; hovering opens it
 // over the page; the lock keeps it open (remembered in this browser). Desktop (≥900px) only.
@@ -3370,6 +3374,7 @@ $("#themeSeg").addEventListener("click", (e) => {
 function applyLook(on) {
   if (on) document.documentElement.dataset.look = "b"; else delete document.documentElement.dataset.look;
   if (!on && state.view === "lanes") { state.view = "full"; saveView(); applyView(); renderAll(); }   // Lanes is new-look only
+  sideCtl?.render();                  // new look: top bar instead of the sidebar
   $("#lookB")?.setAttribute("aria-checked", String(on));
   window.pfShell?.theme();
 }

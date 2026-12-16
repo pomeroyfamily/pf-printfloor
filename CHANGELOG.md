@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.18.0
+
+- **New look: a top bar instead of the sidebar** on wide screens. The logo, the app switch (PrintFloor, PrintQueue,
+  PrintHub, PrintLibrary) in the middle, + Add printer and Settings on the right; Filters / Group / Sort and the
+  view switch (Full, Compact, Lanes, List, Cameras) on a second row. It doesn't fold away. Phones keep their own
+  layout. With the new look off, nothing changes.
+- **Fix:** the Try the new look switch was nearly invisible in dark mode when off.
+
 ## 0.17.0
 
 - **Labs (new look): Lanes view.** With Try the new look on, the view switch gets **Lanes**: one horizontal lane
@@ -9,7 +17,6 @@ What changed in each release, newest first. Updating: see [Updating](README.md#u
   height. Each card shows the picture, job, percent, time left and a bar in the filament color, with Camera,
   Controls and Plug buttons down its end. A problem (filament ran out, first layer failed) shows as a chip you can
   click for Details; clicking the card opens Details too. Fold a lane with its arrow.
-- **Fix:** the Try the new look switch was nearly invisible in dark mode when off.
 
 ## 0.16.0
 
