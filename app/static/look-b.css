@@ -155,3 +155,53 @@
 @media (min-width: 900px) {
   :root[data-look="b"] .top-actions:has(> .mode-seg[hidden]) .side-add { margin-left: auto; }
 }
+
+/* ---------------------------------------------------------------- List (new look): grouped by status, so no Status column */
+@media (min-width: 901px) {
+  :root[data-look="b"] body[data-view="list"][data-group-by="status"] { --cols: 20px 44px minmax(110px, 1fr) minmax(130px, 1.6fr) 136px 158px minmax(196px, 1.3fr) minmax(96px, .8fr) 176px; }
+  :root[data-look="b"] body[data-view="list"][data-group-by="status"] .lc-status { display: none; }
+}
+
+/* ---------------------------------------------------------------- popups (new look): centered cards, not a side panel */
+:root:not([data-look="b"]) .cam-step, :root:not([data-look="b"]) .det-problem { display: none; }
+:root[data-look="b"] dialog.sheet { margin: auto; height: auto; max-height: min(90dvh, 920px); width: min(1040px, calc(100vw - 32px));
+  border-radius: var(--radius-shell); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+:root[data-look="b"] dialog::backdrop { background: rgba(8,8,10,.55); backdrop-filter: blur(2px); }
+:root[data-look="b"] .sheet-head h2 { font-family: var(--font-num); font-size: 22px; font-weight: 800; }
+
+/* Details: what needs you on top, the job and now on the left, this printer on the right, settings at the bottom */
+:root[data-look="b"] #detailsBody .det-problem { display: flex; flex-direction: column; gap: 2px; grid-column: 1 / -1; padding: 12px 16px; border-radius: 14px;
+  background: color-mix(in srgb, var(--paused) 16%, transparent); border: 1px solid color-mix(in srgb, var(--paused) 40%, transparent); }
+:root[data-look="b"] #detailsBody .det-problem b { color: var(--paused); font-size: 15px; }
+:root[data-look="b"] #detailsBody .det-problem[data-kind="failed"], :root[data-look="b"] #detailsBody .det-problem[data-kind="error"] {
+  background: color-mix(in srgb, var(--fail) 14%, transparent); border-color: color-mix(in srgb, var(--fail) 40%, transparent); }
+:root[data-look="b"] #detailsBody .det-problem[data-kind="failed"] b, :root[data-look="b"] #detailsBody .det-problem[data-kind="error"] b { color: var(--fail); }
+@media (min-width: 900px) {
+  :root[data-look="b"] #detailsBody { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: 14px 16px; padding: 4px 22px 22px; }
+  :root[data-look="b"] #detailsBody > [data-sec] { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; align-content: start; }
+  :root[data-look="b"] #detailsBody > [data-sec="problem"] { order: 0; }
+  :root[data-look="b"] #detailsBody > [data-sec="control"] { order: 1; grid-column: 2; }
+  :root[data-look="b"] #detailsBody > [data-sec="job"] { order: 1; grid-column: 1; grid-row: span 2; }
+  :root[data-look="b"] #detailsBody > [data-sec="usage"] { order: 2; grid-column: 2; }
+  :root[data-look="b"] #detailsBody > [data-sec="temps"], :root[data-look="b"] #detailsBody > [data-sec="fans"],
+  :root[data-look="b"] #detailsBody > [data-sec="filament"] { order: 3; grid-column: 1; }
+  :root[data-look="b"] #detailsBody > [data-sec="errors"] { order: 3; grid-column: 2; }
+  :root[data-look="b"] #detailsBody > [data-sec="camera"] { order: 5; }
+  :root[data-look="b"] #detailsBody > [data-sec="conn"], :root[data-look="b"] #detailsBody > [data-sec="bambu"],
+  :root[data-look="b"] #detailsBody > [data-sec="edit"], :root[data-look="b"] #detailsBody > [data-sec="location"],
+  :root[data-look="b"] #detailsBody > [data-sec="tags"], :root[data-look="b"] #detailsBody > [data-sec="position"],
+  :root[data-look="b"] #detailsBody > [data-sec="remove"] { order: 5; }
+  :root[data-look="b"] #detailsBody > [data-sec="remove"] { grid-column: 1 / -1; background: transparent; }
+}
+
+/* Camera: big, with arrows to the next printer */
+:root[data-look="b"] #camDlg { width: min(1200px, calc(100vw - 32px)); max-height: 94dvh; border-radius: var(--radius-shell); background: #000; color: #F5F5F7; border: 1px solid #26262C; }
+:root[data-look="b"] #camDlg .sheet-head, :root[data-look="b"] #camDlg .cam-foot { background: #0E0E11; }
+:root[data-look="b"] #camDlg .cam-view { position: relative; }
+:root[data-look="b"] #camDlg .cam-step { display: grid; place-items: center; position: absolute; top: 50%; z-index: 2; translate: 0 -50%; width: 44px; height: 44px;
+  border-radius: 50%; border: 0; background: rgba(20,20,24,.7); color: #F5F5F7; font-size: 26px; line-height: 1; cursor: pointer; }
+:root[data-look="b"] #camDlg .cam-step[data-cam-step="-1"] { left: 14px; }
+:root[data-look="b"] #camDlg .cam-step[data-cam-step="1"] { right: 14px; }
+:root[data-look="b"] #camDlg.full .cam-step { display: none; }
+:root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb { width: 160px; height: 160px; border-radius: 14px; background: var(--surface); }
+:root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb img { width: 100%; height: 100%; object-fit: contain; }

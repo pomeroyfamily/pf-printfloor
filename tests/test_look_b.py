@@ -42,3 +42,10 @@ def test_new_look_uses_a_top_bar_on_wide_screens():
     css = (STATIC / "look-b.css").read_text(encoding="utf-8")
     assert "active: () => !newTop()" in js                       # the sidebar doesn't auto-fold under the new look
     assert ':root[data-look="b"] main, :root[data-look="b"] .banner { margin-left: 0; }' in css
+
+
+def test_details_sections_are_tagged_for_the_new_layout():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    for key in ("problem", "job", "control", "usage", "temps", "filament", "remove"):
+        assert f'data-sec="{key}"' in js, key
+    assert "function camStep(dir)" in js and 'data-cam-step' in (STATIC / "index.html").read_text(encoding="utf-8")
