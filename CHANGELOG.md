@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.4
+
+- List view: below 1200px wide (laptops, tablets) each printer now takes two lines, so the buttons and columns no longer run off the right edge.
+- Lanes on phones: cards fit the screen and the size slider and view switch wrap, so the page no longer scrolls sideways.
+
 ## 0.20.3
 
 - **New look: one top bar for every app.** With PrintQueue (or another app) open, PrintFloor's bar keeps its

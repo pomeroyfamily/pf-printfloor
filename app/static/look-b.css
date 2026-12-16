@@ -167,7 +167,7 @@
 }
 
 /* ---------------------------------------------------------------- List (new look): grouped by status, so no Status column */
-@media (min-width: 901px) {
+@media (min-width: 1200px) {
   :root[data-look="b"] body[data-view="list"][data-group-by="status"] { --cols: 20px 44px minmax(110px, 1fr) minmax(130px, 1.6fr) 136px 158px minmax(196px, 1.3fr) minmax(96px, .8fr) 176px; }
   :root[data-look="b"] body[data-view="list"][data-group-by="status"] .lc-status { display: none; }
 }
@@ -226,4 +226,17 @@
 @media (min-width: 900px) {
   /* keep the + in place (just hidden) so the app switch doesn't shift when another app shows */
   :root[data-look="b"] body[data-app]:not([data-app=""]) .top .side-add { display: inline-flex !important; visibility: hidden; }
+}
+@media (max-width: 1199px) {
+  :root[data-look="b"] body[data-view="list"][data-group-by="status"] .card.row .lc-status { display: none; }
+}
+
+/* phones: lane cards fit the screen; the view switch wraps instead of running off the side */
+@media (max-width: 559px) {
+  :root[data-look="b"] .card.ln { width: min(calc(400px * var(--ln)), calc(100vw - 56px)); }
+  :root[data-look="b"] .card.ln .ln-thumb { width: min(calc(124px * var(--ln)), 28vw); height: min(calc(124px * var(--ln)), 28vw); }
+  :root[data-look="b"] .card.ln .ln-thumb img { width: 100%; height: 100%; }
+  :root[data-look="b"] .floor-tools { flex-wrap: wrap; }
+  :root[data-look="b"] body[data-view="lanes"] .ln-size { flex: 1 1 100%; }
+  :root[data-look="b"] .ln-size input { flex: 1; width: auto; }
 }
