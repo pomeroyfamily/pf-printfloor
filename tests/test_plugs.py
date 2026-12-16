@@ -288,6 +288,8 @@ def test_suggestions_give_each_plug_to_its_closest_printer():
 def test_unplugged_plug_shows_offline_even_when_its_printer_is_online(env, monkeypatch):
     c, g, m, ids = env
     plugs = _setup_x1(c, m, ids)                       # X1C online; its plug is unplugged (printer on another outlet)
+    _settle(g)                                         # assigning the plug starts a read in the background: let it
+                                                       # finish first, or its "online" answer can land after ours
     g.offline.add(plugs["X1"])                         # Govee: offline, last known powerSwitch = 1
     m.plugs._state_at.clear(); m.plugs.states.clear()
     c.portal.call(m.plugs.refresh)                     # never read yet -> read even though the printer is online
