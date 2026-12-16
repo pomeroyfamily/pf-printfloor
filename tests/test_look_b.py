@@ -49,3 +49,10 @@ def test_details_sections_are_tagged_for_the_new_layout():
     for key in ("problem", "job", "control", "usage", "temps", "filament", "remove"):
         assert f'data-sec="{key}"' in js, key
     assert "function camStep(dir)" in js and 'data-cam-step' in (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_settings_menu_fits_the_screen():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "theme.css").read_text(encoding="utf-8")
+    assert "function fitMenu()" in js and "if (open) fitMenu();" in js
+    assert "#settingsMenu { overflow-y: auto;" in css

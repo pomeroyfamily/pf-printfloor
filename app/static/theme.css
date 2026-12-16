@@ -296,3 +296,6 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   .tools { order: 2; flex: 1 1 100%; margin-top: 0; }
   .sort { flex-wrap: wrap; }
 }
+
+/* Settings menu: when it's taller than the screen (phones), it scrolls inside itself (max-height set by fitMenu) */
+#settingsMenu { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
