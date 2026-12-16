@@ -573,8 +573,8 @@ body[data-group-by="location"] .lc-location { display: none; }
 body[data-view="list"] .loc-head { margin: 10px 0 0; }
 body[data-view="list"] .loc-head:first-child, body[data-view="list"] .lhead + .loc-head { margin-top: 2px; }
 
-/* list on a narrow screen: two lines per printer */
-@media (max-width: 900px) {
+/* list on a narrower screen: two lines per printer (all ten columns need about 1200px) */
+@media (max-width: 1199px) {
   .lhead { display: none; }
   .card.row {
     grid-template-columns: 18px 44px minmax(0, 1fr) auto;
