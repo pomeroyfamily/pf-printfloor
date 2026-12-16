@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.0
+
+New look, Lanes view:
+- **Bigger cards:** bigger pictures, name, job, percent and time.
+- **Card size slider** (A–A, next to the views, Lanes only): makes the cards, pictures and text bigger together,
+  up to 1.6×. Remembered per browser.
+- **Fix:** a lane only scrolls left and right; it no longer scrolls up and down too. Cards with many buttons put
+  them in two columns instead of overflowing.
+
 ## 0.19.2
 
 - **Fix (phones):** with another app open (PrintQueue, PrintHub, …) the top bar kept an empty space where

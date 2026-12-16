@@ -56,3 +56,9 @@ def test_settings_menu_fits_the_screen():
     css = (STATIC / "theme.css").read_text(encoding="utf-8")
     assert "function fitMenu()" in js and "if (open) fitMenu();" in js
     assert "#settingsMenu { overflow-y: auto;" in css
+
+
+def test_lanes_scroll_sideways_only_and_scale():
+    css = (STATIC / "look-b.css").read_text(encoding="utf-8")
+    assert "overflow-x: auto; overflow-y: hidden;" in css and "calc(400px * var(--ln))" in css
+    assert 'id="lnSize"' in (STATIC / "index.html").read_text(encoding="utf-8")
