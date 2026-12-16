@@ -216,3 +216,14 @@
 :root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb { width: 160px; height: 160px; border-radius: 14px; background: var(--surface); }
 :root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb img { width: 100%; height: 100%; object-fit: contain; }
 :root[data-look="b"] .card.ln .ln-thumb:has(img), :root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb:has(img) { background: var(--plate-bg); }
+
+/* another app showing (new look, wide): PrintFloor's bar has no bottom line; the app's own toolbar continues it
+   as the second row (same color and padding), so the two read as one bar */
+@media (min-width: 900px) {
+  :root[data-look="b"] body[data-app]:not([data-app=""]) .top { border-bottom: 0; padding-bottom: 12px; }
+  :root[data-look="b"] body[data-app]:not([data-app=""]) .top::after { content: none; }
+}
+@media (min-width: 900px) {
+  /* keep the + in place (just hidden) so the app switch doesn't shift when another app shows */
+  :root[data-look="b"] body[data-app]:not([data-app=""]) .top .side-add { display: inline-flex !important; visibility: hidden; }
+}

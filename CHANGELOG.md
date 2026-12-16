@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.3
+
+- **New look: one top bar for every app.** With PrintQueue (or another app) open, PrintFloor's bar keeps its
+  shape: the app switch doesn't move, and the app's own toolbar continues it as the second row (same color,
+  padding and line), like PrintFloor's Filters / views row.
+
 ## 0.20.2
 
 - **Preview pictures on light gray.** Dark models (black or dark gray filament) were hard to see on the dark card
