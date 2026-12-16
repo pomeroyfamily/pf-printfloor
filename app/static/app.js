@@ -3127,6 +3127,7 @@ function setSub(sub, open) {
     s.classList.toggle("open", on);
     s.querySelector(".sub-btn").setAttribute("aria-expanded", String(on));
   });
+  if (open) requestAnimationFrame(fitMenu);
 }
 function setMenu(open, focusFirst = false) {
   $("#settingsMenu").hidden = !open;
@@ -3134,7 +3135,19 @@ function setMenu(open, focusFirst = false) {
   if (open) setSub($(`#settingsMenu .menu-sub[data-sub="${curMode()}"]`), true);
   else setSub(null, false);
   if (open && focusFirst) $("#settingsMenu .menu-sub.open .submenu [role=menuitem]:not([hidden])")?.focus();
+  if (open) fitMenu();
 }
+// A long Settings menu (an app's section open on a phone) scrolls inside itself instead of running off the screen
+function fitMenu() {
+  const m = $("#settingsMenu");
+  if (m.hidden) return;
+  m.style.maxHeight = ""; m.style.translate = "";
+  const r = m.getBoundingClientRect(), vh = window.visualViewport?.height || innerHeight;
+  if (r.left < 8) m.style.translate = `${Math.ceil(8 - r.left)}px 0`;            // narrow phones: keep it on screen
+  const room = r.top >= vh / 2 && getComputedStyle(m).bottom !== "auto" ? r.bottom - 12 : vh - r.top - 12;   // opens upward from the sidebar's bottom
+  if (r.height > room) m.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
+}
+addEventListener("resize", fitMenu);
 $("#settingsBtn").addEventListener("click", (e) => setMenu($("#settingsMenu").hidden, e.detail === 0));
 $("#settingsMenu").addEventListener("click", (e) => {
   const sb = e.target.closest(".sub-btn");

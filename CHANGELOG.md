@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.19.1
+
+- **Fix (phones):** the Settings menu ran off the bottom of the screen and wouldn't scroll, so the bottom rows
+  (Appearance, Try the new look) couldn't be reached. It now fits the screen and scrolls inside itself, and stays
+  on screen on narrow phones.
+
 ## 0.19.0
 
 New look only (Settings → Labs → Try the new look):
