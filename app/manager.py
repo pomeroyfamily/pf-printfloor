@@ -162,6 +162,22 @@ class Manager:
     # placeholder "P1P at 10.0.0.189" until it reports). Typing a name in the dashboard turns it off; ticking
     # the box turns it back on. self.reported_names keeps the last name each printer reported, so ticking the
     # box can apply it at once and the edit form can show it.
+    def _keep_dev_mode(self, d, printer_id: str) -> None:
+        """Bambu Developer Mode, as a command showed: saved in the printer's settings so it survives reconnects and
+        restarts (A1 / P1 often never report it themselves)."""
+        lm = getattr(d, "learned_dev_mode", None)
+        if not lm:
+            return
+        d.learned_dev_mode = None
+        settings = {k: v for k, v in d.config.settings.items() if k != "dev_mode"}
+        if lm in ("on", "off"):
+            settings["dev_mode"] = lm
+        if settings != d.config.settings:
+            try:
+                d.config = self.store.update(printer_id, settings=settings)
+            except Exception:  # noqa: BLE001
+                log.warning("printer %s: could not save Developer Mode", printer_id)
+
     def _auto_rename(self, printer_id: str, name: Optional[str]) -> None:
         name = " ".join((name or "").split())[:60]
         if not name:
@@ -394,6 +410,8 @@ class Manager:
                 log.info("printer %s: saved the new access code", st.printer_id)
             except Exception:  # noqa: BLE001
                 log.warning("printer %s: could not save the new access code", st.printer_id)
+        if d:
+            self._keep_dev_mode(d, st.printer_id)
         if st.device_name:
             self._auto_rename(st.printer_id, st.device_name)
         if (d and st.connection == ConnState.ONLINE and st.link == "local" and d.config.driver.startswith("bambu.")

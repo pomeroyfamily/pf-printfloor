@@ -94,7 +94,11 @@ class BambuPrinter(PrinterBase):
         self._replies: dict[str, asyncio.Future] = {}  # control sequence_id -> the printer's answer
         self._ctl_seq = 0
         self._dev_report: Optional[str] = None         # Developer Mode as the report says: "on" / "off" / None
-        self._dev_learned: Optional[str] = None        # ... as a command showed (wins: the report's flag can be wrong)
+        # ... as a command showed (wins: the report's flag can be wrong). Saved in the printer's settings, so it
+        # survives reconnects and restarts (A1 / P1 often never report it, and their connection drops often)
+        saved = (self.config.settings or {}).get("dev_mode")
+        self._dev_learned: Optional[str] = saved if saved in ("on", "off") else None
+        self.learned_dev_mode: Optional[str] = None    # a new answer for the manager to save
         self._upload: Optional[dict] = None            # file being sent to the printer: {name, sent, total}
 
     # ---------------------------------------------------------------- session
@@ -210,7 +214,8 @@ class BambuPrinter(PrinterBase):
             log.info("printer %s: access code updated from the Bambu account", self.config.id)
         self._local_down_since = None
         self._link = "local"
-        self._dev_learned = None                         # may have been switched on the printer since: ask again
+        if self._dev_learned == "off":                   # may have been switched on since: ask again
+            self._learn_dev(None)
         try:
             await self._pump(conn)
         finally:
@@ -302,6 +307,11 @@ class BambuPrinter(PrinterBase):
     can_panel = True
     CONTROL_WAIT_S: ClassVar[float] = 6.0
 
+    def _learn_dev(self, value: Optional[str]) -> None:
+        if value != self._dev_learned:
+            self._dev_learned = value
+            self.learned_dev_mode = value or "unknown"   # the manager saves it (unknown = forget)
+
     @property
     def _dev_mode(self) -> Optional[str]:
         return self._dev_learned or self._dev_report
@@ -363,11 +373,11 @@ class BambuPrinter(PrinterBase):
             return None
         result = str(reply.get("result") or "").lower()
         if result in ("", "success", "ok"):
-            self._dev_learned = "on"                     # it took a command from us: Developer Mode is on
+            self._learn_dev("on")                        # it took a command from us: Developer Mode is on
             return reply
         why = str(reply.get("reason") or reply.get("result") or "no reason given")
         if "verify" in why.lower() or "sign" in why.lower():
-            self._dev_learned = "off"
+            self._learn_dev("off")
         await self._publish_state()
         raise ControlRefused(f"The printer refused it ({why}). " + DEV_MODE_HELP)
 

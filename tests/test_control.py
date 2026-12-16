@@ -467,3 +467,26 @@ def test_bambu_report_says_off_but_check_proves_on(tmp_path):
             return out
     before, msg, mode, after = asyncio.run(go())
     assert "reports Developer Mode off" in before and "Developer Mode is on" in msg and mode == "on" and after is None
+
+
+def test_bambu_remembers_developer_mode(tmp_path):
+    """A1 / P1 often never report Developer Mode and drop the connection often: once a command shows it's on, keep it
+    (saved in the printer's settings) so Details doesn't ask for Check Developer Mode every time."""
+    from app.store import PrinterStore
+    store = PrinterStore(tmp_path / "pf.db")
+    cfg = store.add("b", "bambu.x1c", "127.0.0.1", settings={}, secrets={"access_code": "x"})
+    d = get_driver("bambu.x1c")(cfg)
+    assert d._dev_mode is None
+    d._learn_dev("on")                                    # a command went through
+    m = Manager.__new__(Manager)
+    m.store = store
+    Manager._keep_dev_mode(m, d, cfg.id)
+    assert store.get(cfg.id).settings["dev_mode"] == "on" and d.learned_dev_mode is None
+    again = get_driver("bambu.x1c")(store.get(cfg.id))   # after a restart
+    assert again._dev_mode == "on"
+    again._learn_dev("off")                               # refused later: off is saved too
+    Manager._keep_dev_mode(m, again, cfg.id)
+    assert store.get(cfg.id).settings["dev_mode"] == "off"
+    again._learn_dev(None)                                # forgotten (reconnect after "off")
+    Manager._keep_dev_mode(m, again, cfg.id)
+    assert "dev_mode" not in store.get(cfg.id).settings
