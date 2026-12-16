@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.2
+
+- **Preview pictures on light gray.** Dark models (black or dark gray filament) were hard to see on the dark card
+  color. Pictures now sit on a light gray in dark mode (and a softer gray in light mode), on the cards, in Lanes,
+  in Details and in the big preview. Empty plates keep the card's own color.
+
 ## 0.20.1
 
 - **Fix (Bambu):** PrintFloor forgot that Developer Mode is on every time the printer's connection dropped (and on

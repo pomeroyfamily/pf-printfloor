@@ -308,3 +308,10 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   body[data-app]:not([data-app=""]) .top-actions > .mode-seg { flex: 1 1 auto; min-width: 0; }
   body[data-app]:not([data-app=""]) .top-actions > .menu-wrap { flex: none; margin: 0; }
 }
+
+/* Preview pictures sit on a light gray, so dark models (black PETG, dark gray) stay visible in dark mode too.
+   Only where there is a picture: the empty plate icon keeps the card's own color. */
+:root { --plate-bg: #E3E3E8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --plate-bg: #BDBDC4; } }
+:root[data-theme="dark"] { --plate-bg: #BDBDC4; }
+.thumb:has(img), .thumb-view img, .big-thumb:has(img) { background: var(--plate-bg); }
