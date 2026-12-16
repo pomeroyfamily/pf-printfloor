@@ -3406,6 +3406,17 @@ function applyLook(on) {
   $("#lookB")?.setAttribute("aria-checked", String(on));
   window.pfShell?.theme();
 }
+// Lanes: one slider makes the cards, pictures and text bigger together (per browser)
+function applyLnSize(v) {
+  v = Math.min(1.6, Math.max(1, Number(v) || 1));
+  document.documentElement.style.setProperty("--ln", String(v));
+  const el = $("#lnSize"); if (el && Number(el.value) !== v) el.value = String(v);
+}
+try { applyLnSize(localStorage.getItem("lnSize")); } catch (_) { applyLnSize(1); }
+$("#lnSize")?.addEventListener("input", (e) => {
+  applyLnSize(e.target.value);
+  try { localStorage.setItem("lnSize", e.target.value); } catch (_) { /* private mode */ }
+});
 let lookOn = false;
 try { lookOn = localStorage.getItem("look") === "b"; } catch (_) { /* private mode */ }
 applyLook(lookOn);
