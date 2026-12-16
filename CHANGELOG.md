@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.1
+
+- **Fix (Bambu):** PrintFloor forgot that Developer Mode is on every time the printer's connection dropped (and on
+  every restart), so Details kept asking you to press **Check Developer Mode**. A1 / P1 printers often never report
+  it themselves and reconnect often. Once a command (or the check) shows it's on, PrintFloor now keeps that, saved
+  with the printer. If the printer later refuses a command, it switches back to off.
+
 ## 0.20.0
 
 New look, Lanes view:
