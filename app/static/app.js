@@ -22,13 +22,14 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const state = { printers: [], catalog: [], account: null, detailsId: null, view: "full", overlayId: null,
                 filter: new Set(), locs: new Set(), groupBy: "none", collapsed: new Set(), laneOrder: {},
                 layout: { dashboard: { name: "PF PrintFloor", banner: true }, locations: { items: [], default: null } } };
-const VIEWS = ["full", "compact", "list"];
+const VIEWS = ["full", "compact", "list", "lanes"];   // lanes: Labs (new look) only
 
 // Card size: Full or Compact for every card, remembered in this browser. In Compact, Expand opens
 // one card full-size in an overlay; the grid itself stays compact.
 function loadView() {
   try { state.view = VIEWS.includes(localStorage.getItem("view")) ? localStorage.getItem("view") : "full"; }
   catch (_) { /* storage blocked: default to Full */ }
+  if (state.view === "lanes" && document.documentElement.dataset.look !== "b") state.view = "full";   // Lanes: new look only
 }
 function saveView() {
   try { localStorage.setItem("view", state.view); } catch (_) { /* ignore */ }
@@ -442,6 +443,33 @@ function compactHTML(p) {
     </div>`;
 }
 
+// ---------------------------------------------------------------- lanes view (new look): a short card, buttons down the end
+const CTL_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+function laneHTML(p) {
+  const st = p.status;
+  const job = st?.job || {};
+  const act = activeSlot(st);
+  const live = st && ACTIVE.has(st.state);
+  const color = act && act.color_hex && live ? act.color_hex : null;
+  const showJob = st && st.state !== "idle" && job.name;
+  const pct = showJob ? job.progress_pct : null;
+  const time = seenText(p) || (live ? (job.remaining_s != null ? `${fmtDur(job.remaining_s)} left` : "")
+    : st?.state === "finished" && showJob ? "Done" : pillText(st, false, p));
+  const problem = p.power?.on === false ? "" : st?.reason && ["paused", "failed", "error"].includes(st.state) ? st.reason : "";
+  const url = job.thumbnail_url;
+  const thumb = url ? `<button type="button" class="thumb-open" data-thumb-open="${esc(p.id)}" aria-label="Show preview bigger" title="Show bigger"><img src="${esc(url)}" alt="" loading="lazy"></button>` : PLATE_SVG;
+  return `
+    <div class="ln-thumb">${thumb}</div>
+    <div class="ln-main">
+      <h3>${esc(p.name)}${updDot(p)}</h3>
+      <p class="ln-job${showJob ? "" : " none"}">${showJob ? esc(job.name) : "No job running"}</p>
+      <div class="ln-num"><b class="num">${pct == null ? "–" : `${Math.round(pct)}%`}</b><small>${esc(time)}</small></div>
+      <span class="bar" aria-hidden="true"><i style="width:${pct == null ? 0 : Math.min(100, Math.max(0, pct)).toFixed(1)}%;${color ? ` background:${esc(color)}` : ""}"></i></span>
+      ${problem ? `<button type="button" class="ln-problem" data-details title="${esc(problem)}">${esc(problem)}</button>` : ""}
+    </div>
+    <div class="ln-btns">${camBtn(p)}${screenBtn(p)}${window.panelBtn ? window.panelBtn(p) : ""}<button type="button" class="icon-btn" data-size="expand" aria-label="Controls: ${esc(p.name)}" title="Controls">${CTL_SVG}</button>${pwrBtn(p)}</div>`;
+}
+
 // ---------------------------------------------------------------- list view (one row per printer)
 const GRIP = `<button type="button" class="grip" data-grip aria-label="Drag to reorder" title="Drag to reorder">
         <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true" fill="currentColor"><circle cx="4" cy="5" r="1.6"/><circle cx="10" cy="5" r="1.6"/><circle cx="4" cy="11" r="1.6"/><circle cx="10" cy="11" r="1.6"/><circle cx="4" cy="17" r="1.6"/><circle cx="10" cy="17" r="1.6"/></svg>
@@ -495,14 +523,14 @@ function rowHTML(p) {
 
 function renderCard(p, el) {
   el = el || document.createElement("article");
-  const compact = state.view === "compact", row = state.view === "list";
-  el.className = "card" + (compact ? " compact" : row ? " row" : "");
+  const compact = state.view === "compact", row = state.view === "list", lane = state.view === "lanes";
+  el.className = "card" + (compact ? " compact" : row ? " row" : lane ? " ln" : "");
   el.dataset.id = p.id;
   el.dataset.state = p.status?.state || "unknown";
   el.dataset.conn = p.status?.connection || "connecting";
   el.dataset.power = p.power?.on === false ? "off" : p.power?.starting ? "starting" : "";
   el.setAttribute("aria-label", p.name);
-  const html = compact ? compactHTML(p) : row ? rowHTML(p) : cardHTML(p);
+  const html = compact ? compactHTML(p) : row ? rowHTML(p) : lane ? laneHTML(p) : cardHTML(p);
   if (el.childNodes.length) morph(el, html); else el.innerHTML = html;
   return el;
 }
@@ -510,9 +538,9 @@ function renderCard(p, el) {
 function renderAll() {
   const grid = $("#grid");
   const ids = state.printers.map((p) => p.id);
-  for (const el of [...grid.querySelectorAll(":scope > .card")]) if (!ids.includes(el.dataset.id)) el.remove();
+  for (const el of [...grid.querySelectorAll(".card")]) if (!ids.includes(el.dataset.id)) el.remove();   // lanes: inside lane boxes
   for (const p of state.printers) {                  // applyOrder() puts everything (and section headers) in place
-    const el = grid.querySelector(`:scope > [data-id="${CSS.escape(p.id)}"]`);
+    const el = grid.querySelector(`.card[data-id="${CSS.escape(p.id)}"]`);
     const card = renderCard(p, el);
     if (!el) grid.appendChild(card);
   }
@@ -572,9 +600,11 @@ function locIndex(id) { const i = locItems().findIndex((l) => l.id === id); retu
 function locMatch(p) { return !state.locs.size || state.locs.has(locOf(p)); }
 // ---------------------------------------------------------------- lanes (Group: None / Status / Maker / Model / Location)
 const GROUP_BYS = [["none", "None"], ["status", "Status"], ["maker", "Maker"], ["model", "Model"], ["location", "Location"]];
-const grouped = () => state.groupBy !== "none";
+// Lanes view (new look) always shows lanes: by status unless you picked another grouping.
+const gb = () => (state.view === "lanes" && state.groupBy === "none" ? "status" : state.groupBy);
+const grouped = () => gb() !== "none";
 function laneOf(p) {
-  switch (state.groupBy) {
+  switch (gb()) {
     case "status": return category(p);
     case "maker": return p.maker || "Other";
     case "model": return p.model || "Other";
@@ -585,14 +615,14 @@ function laneOf(p) {
 // lanes in display order: [{id, name, color?}]. Your order from the Group menu (per kind, per browser) comes
 // first; lanes it doesn't name yet (a new maker, say) follow in their usual order.
 function lanes() {
-  const list = defaultLanes(), mine = state.laneOrder[state.groupBy];
+  const list = defaultLanes(), mine = state.laneOrder[gb()];
   if (!Array.isArray(mine) || !mine.length) return list;
   const at = new Map(mine.map((id, i) => [id, i]));
   return list.map((l, i) => [l, at.has(l.id) ? at.get(l.id) : mine.length + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
 }
 function defaultLanes() {
   const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
-  switch (state.groupBy) {
+  switch (gb()) {
     case "status": return Object.keys(STATUS_RANK).sort((a, b) => STATUS_RANK[a] - STATUS_RANK[b])
       .map((k) => { const f = FILTERS.find((x) => x[0] === k); return { id: k, name: f[1], color: f[2] }; });
     case "maker": case "model": return [...new Set(state.printers.map(laneOf))].sort(byName).map((v) => ({ id: v, name: v }));
@@ -600,7 +630,7 @@ function defaultLanes() {
     default: return [];
   }
 }
-const laneKey = (id) => `${state.groupBy}:${id}`;           // collapsed lanes are remembered per kind of grouping
+const laneKey = (id) => `${gb()}:${id}`;           // collapsed lanes are remembered per kind of grouping
 function folded(p) { return grouped() && state.collapsed.has(laneKey(laneOf(p))); }
 // [[lane or null, printers]]: one unnamed section when not grouped; else one per lane that has printers
 function sections(list) {
@@ -616,10 +646,12 @@ function laneHeadEl(box, l) {
   return el;
 }
 function updateHeads(box) {                       // count of printers the filters let through; hide empty lanes
-  for (const h of box.querySelectorAll(":scope > .loc-head")) {
+  for (const h of box.querySelectorAll(":scope > .loc-head, :scope > .lane-box > .loc-head")) {
     const n = state.printers.filter((p) => laneKey(laneOf(p)) === h.dataset.laneHead && shown(p) && (box.id !== "wallGrid" || p.camera?.kind)).length;
     h.querySelector(".n").textContent = String(n);
     if (h.hidden !== !n) h.hidden = !n;
+    const lb = h.parentElement.classList.contains("lane-box") ? h.parentElement : null;
+    if (lb && lb.hidden !== !n) lb.hidden = !n;
   }
 }
 const samePeers = (p) => (grouped() ? state.printers.filter((x) => laneOf(x) === laneOf(p)) : state.printers);
@@ -685,9 +717,21 @@ function renderSortSeg() {
 function applyOrder() {
   const grid = $("#grid");
   const nodes = state.view === "list" && state.printers.length ? [listHeadEl(grid)] : [];
+  const cardEl = (p) => grid.querySelector(`.card[data-id="${CSS.escape(p.id)}"]`);
   for (const [l, ps] of sections(sortedPrinters())) {
+    if (state.view === "lanes" && l) {            // a box per lane: its head, then its cards side by side
+      const key = laneKey(l.id);
+      let box = grid.querySelector(`:scope > [data-lane-box="${CSS.escape(key)}"]`);
+      if (!box) { box = document.createElement("section"); box.className = "lane-box"; box.dataset.laneBox = key; box.innerHTML = '<div class="lane-cards"></div>'; }
+      box.style.setProperty("--lane", l.color || "var(--line)");
+      const head = laneHeadEl(box, l);
+      if (box.firstElementChild !== head) box.insertBefore(head, box.firstElementChild);
+      placeNodes(box.querySelector(".lane-cards"), ps.map(cardEl).filter(Boolean));
+      nodes.push(box);
+      continue;
+    }
     if (l) nodes.push(laneHeadEl(grid, l));
-    for (const p of ps) { const el = grid.querySelector(`:scope > [data-id="${CSS.escape(p.id)}"]`); if (el) nodes.push(el); }
+    for (const p of ps) { const el = cardEl(p); if (el) nodes.push(el); }
   }
   placeNodes(grid, nodes);
   updateHeads(grid);
@@ -3019,7 +3063,7 @@ function connect() {
       p.status = ev.status;
       const el = $(`#grid [data-id="${CSS.escape(p.id)}"]`);
       if (el && !el.classList.contains("dragging")) renderCard(p, el);
-      if (state.sort !== "manual" || state.groupBy === "status") applyOrder();   // grouped by status: may change lane
+      if (state.sort !== "manual" || gb() === "status") applyOrder();   // grouped by status: may change lane
       renderSummary();
       if (state.overlayId === p.id) overlayCard();
       if (state.detailsId === p.id && !$("#detailsBody").contains(document.activeElement)) renderDetails();
@@ -3140,6 +3184,10 @@ $("#grid").addEventListener("click", async (e) => {
   if (!cb) return;
   try { await api("POST", `/api/printers/${cb.closest(".card").dataset.id}/autocycle/${cb.dataset.cycle}`); }
   catch (err) { console.warn(err); }
+});
+$("#grid").addEventListener("click", (e) => {        // lanes view: a click on the card (not a button) opens Details
+  const c = e.target.closest(".card.ln");
+  if (c && !e.target.closest("button, a, input, select")) openDetails(c.dataset.id);
 });
 $("#grid").addEventListener("click", (e) => {
   const b = e.target.closest("[data-size=expand]");
@@ -3321,6 +3369,7 @@ $("#themeSeg").addEventListener("click", (e) => {
 // Labs: "Try the new look" (design B). Per browser; the default look stays until someone turns it on.
 function applyLook(on) {
   if (on) document.documentElement.dataset.look = "b"; else delete document.documentElement.dataset.look;
+  if (!on && state.view === "lanes") { state.view = "full"; saveView(); applyView(); renderAll(); }   // Lanes is new-look only
   $("#lookB")?.setAttribute("aria-checked", String(on));
   window.pfShell?.theme();
 }

@@ -84,3 +84,37 @@
 .menu .labs-btn .labs-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: translate .15s; }
 .menu .labs-btn[aria-checked="true"] .labs-sw { background: var(--violet); }
 .menu .labs-btn[aria-checked="true"] .labs-sw::after { translate: 14px 0; }
+
+/* ---------------------------------------------------------------- Lanes view (new look only) */
+:root:not([data-look="b"]) .size-seg [data-view="lanes"] { display: none; }
+:root[data-look="b"] body[data-view="lanes"] #grid { display: flex; flex-direction: column; gap: 10px; }
+:root[data-look="b"] .lane-box { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 10px 8px;
+  background: color-mix(in srgb, var(--ink) 4%, var(--bg)); border-radius: var(--radius-card); border-left: 4px solid var(--lane, var(--line)); min-width: 0; }
+:root[data-look="b"] .lane-box > .loc-head { margin: 0; padding: 0; border: 0; background: none; }
+:root[data-look="b"] .lane-box > .loc-head .loc-toggle { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 2px 6px; gap: 8px; }
+:root[data-look="b"] .lane-box > .loc-head .lane-dot { display: none; }
+:root[data-look="b"] .lane-cards { display: flex; gap: 12px; overflow-x: auto; height: 140px; padding-bottom: 2px; scrollbar-width: thin; }
+:root[data-look="b"] .lane-box:has(> .loc-head [aria-expanded="false"]) .lane-cards { display: none; }
+:root[data-look="b"] .card.ln { box-sizing: border-box; flex: none; width: 310px; height: 140px; padding: 14px; display: flex; flex-direction: row; gap: 12px;
+  align-items: center; border-radius: 16px; cursor: pointer; overflow: hidden; }
+:root[data-look="b"] .card.ln::before { display: none; }
+:root[data-look="b"] .card.ln .ln-thumb { width: 84px; height: 84px; flex: none; border-radius: 12px; background: var(--surface-2);
+  display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+:root[data-look="b"] .card.ln .ln-thumb img { width: 76px; height: 76px; object-fit: contain; }
+:root[data-look="b"] .card.ln .ln-thumb svg { width: 36px; height: 36px; }
+:root[data-look="b"] .card.ln .ln-thumb .thumb-open { border: 0; background: none; padding: 0; cursor: zoom-in; display: grid; place-items: center; }
+:root[data-look="b"] .card.ln .ln-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+:root[data-look="b"] .card.ln h3 { margin: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-look="b"] .card.ln .ln-job { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-look="b"] .card.ln .ln-num { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+:root[data-look="b"] .card.ln .ln-num b { font-family: var(--font-num); font-size: 20px; font-weight: 800; }
+:root[data-look="b"] .card.ln .ln-num small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-look="b"] .card.ln .bar { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+:root[data-look="b"] .card.ln .bar i { display: block; height: 100%; border-radius: 3px; background: var(--printing); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+:root[data-look="b"] .card.ln .ln-problem { margin-top: 2px; border: 0; border-radius: 7px; padding: 3px 8px; text-align: left; cursor: pointer;
+  font: 600 11px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--paused) 18%, transparent); color: var(--paused); }
+:root[data-look="b"] .card.ln[data-state="failed"] .ln-problem, :root[data-look="b"] .card.ln[data-state="error"] .ln-problem {
+  background: color-mix(in srgb, var(--fail) 16%, transparent); color: var(--fail); }
+:root[data-look="b"] .card.ln .ln-btns { display: flex; flex-direction: column; gap: 4px; align-self: stretch; justify-content: center; }
+:root[data-look="b"] .card.ln .ln-btns .icon-btn { width: 30px; height: 30px; border-radius: 9px; }

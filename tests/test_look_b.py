@@ -27,3 +27,11 @@ def test_page_loads_look_b_last_and_starts_off():
 def test_fonts_ship_with_their_license():
     for f in ("inter-latin-wght-normal.woff2", "inter-tight-latin-wght-normal.woff2", "Inter-OFL.txt", "InterTight-OFL.txt"):
         assert (STATIC / "fonts" / f).exists(), f
+
+
+def test_lanes_view_is_new_look_only():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "look-b.css").read_text(encoding="utf-8")
+    assert '"lanes"' in js and "function laneHTML" in js
+    assert 'state.view === "lanes" && document.documentElement.dataset.look !== "b"' in js   # saved Lanes, look off -> Full
+    assert ':root:not([data-look="b"]) .size-seg [data-view="lanes"] { display: none; }' in css
