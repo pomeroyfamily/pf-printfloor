@@ -250,3 +250,40 @@
 :root[data-look="b"] .card.ln .ln-problem { color: color-mix(in srgb, var(--paused) 62%, var(--ink)); }
 :root[data-look="b"] .card.ln[data-state="failed"] .ln-problem, :root[data-look="b"] .card.ln[data-state="error"] .ln-problem {
   color: color-mix(in srgb, var(--fail) 72%, var(--ink)); }
+
+/* ---------------------------------------------------------------- shadcn/ui treatment (Danny OK'd the mockup 2026-12-17)
+   The look of shadcn/ui (as Basecoat does it) in plain CSS: outline buttons, grey tab strips for the choices, 14px cards,
+   36px square-cornered icon buttons, quieter menus. ":root:root" lifts these over the rules above without !important. */
+:root:root[data-look="b"] { --radius-card: 14px; --radius-btn: 8px; --radius-row: 10px;
+  --tab-ink: color-mix(in srgb, var(--muted) 72%, var(--ink)); --xs-shadow: 0 1px 2px rgba(0,0,0,.05); }
+/* top bar: solid, with a hairline under it */
+:root:root[data-look="b"] .top { background: var(--surface); }   /* keep its backdrop-filter: it anchors the fixed Settings menu */
+/* buttons: outline (Filters, Group, Cameras, Details…); primary stays filled; ghost closers stay plain */
+:root:root[data-look="b"] .btn:not(.primary):not(.ghost), :root:root[data-look="b"] .btn.ghost:is(.tool-btn, .cam-btn) {
+  min-height: 36px; padding: 0 14px; border-radius: var(--radius-btn); border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font-weight: 500; font-size: 14px; box-shadow: var(--xs-shadow); }
+:root:root[data-look="b"] .btn:not(.primary):not(.ghost):hover, :root:root[data-look="b"] .btn.ghost:is(.tool-btn, .cam-btn):hover { background: var(--surface-2); }
+:root:root[data-look="b"] .btn.primary { border-radius: var(--radius-btn); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+/* icon buttons (camera, settings, +): 36px, square corners, outlined; not the closers or the camera's arrows */
+:root:root[data-look="b"] .icon-btn:not([data-close]):not(.cam-step):not(#camDlg *):not(#screenDlg *) {
+  border-radius: var(--radius-btn); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--xs-shadow); }
+@media (min-width: 900px) {
+  :root:root[data-look="b"] .top .side-add { width: 36px; height: 36px; border-radius: var(--radius-btn); border: 0; background: var(--violet); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  :root:root[data-look="b"] .top-actions > .menu-wrap .gear { width: 36px; height: 36px; border-radius: var(--radius-btn); }
+  /* the app switch: a grey tab strip */
+  :root:root[data-look="b"] .top .mode-seg { padding: 3px; gap: 2px; border: 0; border-radius: 10px; background: var(--track); }
+  :root:root[data-look="b"] .top .mode-seg button { border-radius: 7px; padding: 6px 16px; font-weight: 500; color: var(--tab-ink); }
+  :root:root[data-look="b"] .top .mode-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+}
+/* Sort, card size / view, and the small choices: grey tab strips */
+:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) { gap: 2px; padding: 3px; border: 0; border-radius: 10px; background: var(--track); box-shadow: none; }
+:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--tab-ink); font-weight: 500; box-shadow: none; }
+:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) button:hover { color: var(--ink); }
+:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+/* cards: thin border, a whisper of shadow, 14px corners (the colored status line on top stays) */
+:root:root[data-look="b"] .card { border: 1px solid var(--line); box-shadow: var(--xs-shadow); }
+:root:root[data-look="b"] .card h3 { font-weight: 600; }
+/* menus: shadcn dropdowns */
+:root:root[data-look="b"] :is(.menu, .submenu) { border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 10px 30px -12px rgba(0,0,0,.25); }
+:root:root[data-look="b"] .menu :is(button, a, .menu-row) { border-radius: 6px; }

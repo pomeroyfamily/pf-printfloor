@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.21.0
+
+- New look: the shadcn/ui style. Outline buttons, grey tab strips for Sort, the views and the app switch, cards with a thin border and 14px corners, square-cornered icon buttons, quieter menus. Plain CSS; the old look is unchanged.
+
 ## 0.20.10
 
 - Demo mode: `PF_DEMO_PRINTERS=<n>` (up to 500) tries PrintFloor with a big farm: the nine demo printers repeated, one with a very long name.
