@@ -62,3 +62,11 @@ def test_lanes_scroll_sideways_only_and_scale():
     css = (STATIC / "look-b.css").read_text(encoding="utf-8")
     assert "overflow-x: auto; overflow-y: hidden;" in css and "calc(400px * var(--ln))" in css
     assert 'id="lnSize"' in (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_settings_flyouts_are_not_clipped_or_off_screen():
+    theme = (STATIC / "theme.css").read_text()
+    # the scrolling Settings menu clipped the app flyouts on wide screens: scrolling is for phones only
+    assert "@media (max-width: 560px) {\n  #settingsMenu { overflow-y: auto;" in theme
+    # new look: the menu hangs at the right edge, so flyouts open to its left
+    assert 'menu .submenu { left: auto; right: calc(100% + 10px)' in (STATIC / "look-b.css").read_text()
