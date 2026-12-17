@@ -160,13 +160,24 @@ if ENABLED:
 
 
 def seed(store) -> int:
-    """Add the demo printers to an empty dashboard. Returns how many were added."""
+    """Add the demo printers to an empty dashboard. Returns how many were added.
+    PF_DEMO_PRINTERS=<n> adds n (the nine, repeated with numbers; one with a very long name): a big farm, for trying
+    out, and for the screen tests."""
     if not ENABLED or store.list():
         return 0
-    for name, driver, sc in PRINTERS:
+    try:
+        want = max(1, min(int(os.environ.get("PF_DEMO_PRINTERS") or len(PRINTERS)), 500))
+    except ValueError:
+        want = len(PRINTERS)
+    for i in range(want):
+        name, driver, sc = PRINTERS[i % len(PRINTERS)]
+        if i >= len(PRINTERS):
+            name = f"{name} {i // len(PRINTERS) + 1}"
+        if i == len(PRINTERS):
+            name = "Big shared printer in the back room by the window " + name
         store.add(name, driver, f"demo-{len(store.list()) + 1}", settings={"demo": sc})
-    log.warning("PF_DEMO: added %d demo printers. They are pretend; nothing is sent to real printers.", len(PRINTERS))
-    return len(PRINTERS)
+    log.warning("PF_DEMO: added %d demo printers. They are pretend; nothing is sent to real printers.", want)
+    return want
 
 
 # ---------------------------------------------------------------------- a picture of the "print", no imaging library

@@ -30,10 +30,9 @@ def _free_port():
         return s.getsockname()[1]
 
 
-@pytest.fixture(scope="session")
-def pf_url(tmp_path_factory):
+def _start(tmp_path_factory, extra=None):
     port = _free_port()
-    env = {**os.environ, "PF_DEMO": "1", "PRINTER_DASH_PORT": str(port),
+    env = {**os.environ, **(extra or {}), "PF_DEMO": "1", "PRINTER_DASH_PORT": str(port),
            "PRINTER_DASH_DATA": str(tmp_path_factory.mktemp("pfdata")),
            # two of "your own apps" so the app switch and app flyouts show (nothing answers there; that's fine)
            "PF_APPS": "notes|Notes|http://127.0.0.1:9;floor;tools|Tools|http://127.0.0.1:9"}
@@ -49,6 +48,21 @@ def pf_url(tmp_path_factory):
     else:
         proc.kill()
         pytest.fail("PrintFloor didn't start")
+    return proc, url
+
+
+@pytest.fixture(scope="session")
+def pf_url(tmp_path_factory):
+    proc, url = _start(tmp_path_factory)
+    yield url
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="session")
+def big_url(tmp_path_factory):
+    """A big farm: 60 demo printers, one with a very long name."""
+    proc, url = _start(tmp_path_factory, {"PF_DEMO_PRINTERS": "60"})
     yield url
     proc.terminate()
     proc.wait(10)
@@ -109,8 +123,8 @@ class Screen:
 def screen(browser, pf_url):
     made = []
 
-    def make(*a, **k):
-        s = Screen(browser, pf_url, *a, **k)
+    def make(*a, url=None, **k):
+        s = Screen(browser, url or pf_url, *a, **k)
         made.append(s)
         return s
     yield make
