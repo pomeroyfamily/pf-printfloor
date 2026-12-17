@@ -151,6 +151,9 @@
   :root[data-look="b"] .top-actions > .menu-wrap .gear { width: 40px; height: 40px; border-radius: 50%; padding: 0; }
   :root[data-look="b"] .top-actions > .menu-wrap .gear::after { content: none; }
   :root[data-look="b"] .top-actions > .menu-wrap .menu { top: calc(100% + 8px); bottom: auto; right: 0; left: auto; margin: 0; }
+  /* the menu hangs from the gear at the right edge: app flyouts open to its left (the sidebar layout opened them right, off screen) */
+  :root[data-look="b"] .top-actions > .menu-wrap .menu .submenu { left: auto; right: calc(100% + 10px); top: -7px; bottom: auto; }
+  :root[data-look="b"] .top-actions > .menu-wrap .menu .sub-btn::after { content: "‹"; }
   :root[data-look="b"] .top::after { content: ""; order: 5; flex-basis: 100%; height: 0; }   /* second row: the view tools */
   :root[data-look="b"] .tools { order: 6; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
   :root[data-look="b"] .tools#topTools::before, :root[data-look="b"] .floor-tools::before { content: none; }

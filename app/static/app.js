@@ -3146,12 +3146,25 @@ function fitMenu() {
   if (r.left < 8) m.style.translate = `${Math.ceil(8 - r.left)}px 0`;            // narrow phones: keep it on screen
   const room = r.top >= vh / 2 && getComputedStyle(m).bottom !== "auto" ? r.bottom - 12 : vh - r.top - 12;   // opens upward from the sidebar's bottom
   if (r.height > room) m.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
+  // an app's flyout beside the menu stays inside the window (short windows cut off its top or bottom)
+  const sub = m.querySelector(".menu-sub.open > .submenu");
+  if (sub && getComputedStyle(sub).position === "absolute") {
+    sub.style.translate = "";
+    const q = sub.getBoundingClientRect();
+    const dy = q.top < 8 ? 8 - q.top : q.bottom > vh - 8 ? Math.max(8 - q.top, vh - 8 - q.bottom) : 0;
+    if (dy) sub.style.translate = `0 ${Math.round(dy)}px`;
+  }
 }
 addEventListener("resize", fitMenu);
 $("#settingsBtn").addEventListener("click", (e) => setMenu($("#settingsMenu").hidden, e.detail === 0));
 $("#settingsMenu").addEventListener("click", (e) => {
   const sb = e.target.closest(".sub-btn");
-  if (sb) { const s = sb.closest(".menu-sub"); setSub(s, !s.classList.contains("open")); return; }
+  if (sb) {
+    const s = sb.closest(".menu-sub");
+    // with a mouse on a wide screen, pointing already opened it: a click keeps it open instead of closing it again
+    const hoverOpens = e.pointerType === "mouse" && matchMedia("(min-width: 561px)").matches;
+    setSub(s, hoverOpens || !s.classList.contains("open")); return;
+  }
   if (e.target.closest("[role=menuitem]")) setMenu(false);
 });
 $("#settingsMenu").addEventListener("pointerover", (e) => {     // mouse: pointing at an app opens its flyout

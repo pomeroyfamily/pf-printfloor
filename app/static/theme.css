@@ -297,8 +297,12 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
   .sort { flex-wrap: wrap; }
 }
 
-/* Settings menu: when it's taller than the screen (phones), it scrolls inside itself (max-height set by fitMenu) */
-#settingsMenu { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* Settings menu: when it's taller than the screen (phones), it scrolls inside itself (max-height set by fitMenu).
+   Phones only: on wider screens the app flyouts open beside the menu, and a scrolling menu would clip them
+   (0.20.5: clicking PrintQueue showed a scroll bar and no flyout). */
+@media (max-width: 560px) {
+  #settingsMenu { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+}
 
 /* Phones: while another app shows, PrintFloor's View row is gone (not just invisible), so the app switch and
    Settings share one line instead of leaving a gap */

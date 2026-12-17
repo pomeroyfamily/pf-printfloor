@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.5
+
+- Settings menu: clicking an app (PrintFloor, PrintQueue…) no longer closes the flyout that pointing at it just opened.
+- New look: app flyouts open to the left of the menu instead of off the screen; no stray scroll bar in the menu.
+- Short windows: a flyout no longer runs past the top or bottom of the window.
+
 ## 0.20.4
 
 - List view: below 1200px wide (laptops, tablets) each printer now takes two lines, so the buttons and columns no longer run off the right edge.
