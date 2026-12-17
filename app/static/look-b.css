@@ -137,6 +137,9 @@
     background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: saturate(1.6) blur(14px); }
   :root[data-look="b"] main, :root[data-look="b"] .banner { margin-left: 0; }
   :root[data-look="b"] main { padding: 20px 28px 40px; }
+  /* an app (PrintQueue…) fills the window below the top bar — not a full window's height, which made the page
+     scroll as well as the app, and put the bottom of the app's popups (their Add / Save buttons) below the window */
+  :root[data-look="b"] .app-frame { height: calc(100dvh - var(--toph, 72px)); }
   :root[data-look="b"] .top h1 { order: 0; font-size: 18px; padding: 0 0 0 34px; white-space: nowrap; }
   :root[data-look="b"] .top h1::before { width: 22px; height: 22px; left: 0; border-radius: 7px; }
   :root[data-look="b"] .top-corner { position: static; order: 1; display: flex; align-items: center; }

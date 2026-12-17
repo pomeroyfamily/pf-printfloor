@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.7
+
+- New look: an app (PrintQueue…) now fills the window below the top bar. Before, it was a full window tall, so the whole page scrolled too, the top bar scrolled away, and the bottom of the app's popups (Add / Save) sat below the window.
+- Screen test: with an app showing, the page itself never scrolls and the app ends at the bottom of the window.
+
 ## 0.20.6
 
 - List view: turns into two lines whenever the list itself is too narrow for its columns, so an open sidebar no longer pushes the buttons past the right edge (it did at 1440px in the classic look).
