@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.9
+
+- Keyboard: Tab goes through the top bar in the order you see it (rows top to bottom, left to right) in every layout, then on through the printers. Before, it jumped around (the app switch came last, backwards).
+- Keyboard: closing a popup puts focus back on the button that opened it (or the Settings button), so Tab carries on from there.
+- Readable text: "Live", lane titles, problem labels and a switched-off printer's note are a little darker (lighter in dark mode) to meet the WCAG AA contrast ratio; the Add printer button has a name for screen readers.
+- Fixed a stylesheet that was missing a closing brace since 0.10.0: some styles (Browse, Add printer's cloud box) applied on phones only.
+- Tests: tab order, focus rings, popups from the keyboard (focus in, Tab stays in, Esc closes, focus back), an automatic accessibility check (axe-core), and every stylesheet closes what it opens.
+
 ## 0.20.8
 
 - Camera popup: a camera whose picture doesn't change (a dark chamber, an idle printer) no longer sits on "Connecting to the camera…". The live stream now shows the first picture right away and repeats the last one while nothing changes.

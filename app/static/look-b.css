@@ -243,3 +243,10 @@
   :root[data-look="b"] body[data-view="lanes"] .ln-size { flex: 1 1 100%; }
   :root[data-look="b"] .ln-size input { flex: 1; width: auto; }
 }
+
+/* Readable text (WCAG AA 4.5:1, checked by tests/ui/test_keyboard.py): small grey text a touch darker (lighter in dark) */
+:root[data-look="b"] .live-read { opacity: 1; color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+:root[data-look="b"] [data-lane-head] .loc-name { color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+:root[data-look="b"] .card.ln .ln-problem { color: color-mix(in srgb, var(--paused) 62%, var(--ink)); }
+:root[data-look="b"] .card.ln[data-state="failed"] .ln-problem, :root[data-look="b"] .card.ln[data-state="error"] .ln-problem {
+  color: color-mix(in srgb, var(--fail) 72%, var(--ink)); }
