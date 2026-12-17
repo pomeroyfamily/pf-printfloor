@@ -132,3 +132,16 @@ def test_list_fits_at_every_width(screen, look, side):
         s.page.wait_for_timeout(150)
         assert s.check() == [], w
     assert s.errors == []
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", WIDTHS + [SHORT], ids=[f"{w}x{h}" for w, h in WIDTHS + [SHORT]])
+def test_an_app_fills_the_window_without_the_page_scrolling(screen, look, w, h):
+    """With another app showing, only the app scrolls: PrintFloor's page around it doesn't, and the app ends at
+    the bottom of the window (so its popups, centered in it, are fully on screen)."""
+    s = screen(w, h, look).open("/#notes")
+    s.page.wait_for_timeout(600)
+    r = s.page.evaluate("""() => { const f = [...document.querySelectorAll('.app-frame')].find(x => !x.hidden);
+        const q = f.getBoundingClientRect();
+        return {pageScrolls: document.documentElement.scrollHeight > innerHeight + 1, frameBottom: Math.round(q.bottom), h: innerHeight}; }""")
+    assert not r["pageScrolls"] and abs(r["frameBottom"] - r["h"]) <= 1, r

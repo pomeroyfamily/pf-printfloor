@@ -83,7 +83,7 @@ class Screen:
 
     def open(self, path="/"):
         self.page.goto(self.url + path)
-        self.page.wait_for_selector(".card", timeout=15000)
+        self.page.wait_for_selector(".card", state="attached", timeout=15000)
         self.page.wait_for_timeout(400)
         return self
 
