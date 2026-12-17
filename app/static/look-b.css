@@ -170,8 +170,8 @@
 }
 
 /* ---------------------------------------------------------------- List (new look): grouped by status, so no Status column */
-@media (min-width: 1200px) {
-  :root[data-look="b"] body[data-view="list"][data-group-by="status"] { --cols: 20px 44px minmax(110px, 1fr) minmax(130px, 1.6fr) 136px 158px minmax(196px, 1.3fr) minmax(96px, .8fr) 176px; }
+@media all {
+  :root[data-look="b"] body:not([data-list-narrow="1"])[data-view="list"][data-group-by="status"] { --cols: 20px 44px minmax(110px, 1fr) minmax(130px, 1.6fr) 136px 158px minmax(196px, 1.3fr) minmax(96px, .8fr) 176px; }
   :root[data-look="b"] body[data-view="list"][data-group-by="status"] .lc-status { display: none; }
 }
 
@@ -229,9 +229,6 @@
 @media (min-width: 900px) {
   /* keep the + in place (just hidden) so the app switch doesn't shift when another app shows */
   :root[data-look="b"] body[data-app]:not([data-app=""]) .top .side-add { display: inline-flex !important; visibility: hidden; }
-}
-@media (max-width: 1199px) {
-  :root[data-look="b"] body[data-view="list"][data-group-by="status"] .card.row .lc-status { display: none; }
 }
 
 /* phones: lane cards fit the screen; the view switch wraps instead of running off the side */
