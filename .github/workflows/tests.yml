@@ -29,4 +29,5 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements-dev.txt playwright==1.63.0
       - run: python -m playwright install --with-deps chromium
+      - run: npm install --no-save axe-core@4.14.1        # accessibility checker for tests/ui/test_keyboard.py
       - run: PF_UI_TESTS=1 python -m pytest tests/ui -q -rs

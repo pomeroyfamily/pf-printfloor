@@ -29,3 +29,4 @@ Thumbs.db
 
 # local screenshots
 /*.png
+node_modules

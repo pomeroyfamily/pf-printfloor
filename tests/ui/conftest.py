@@ -18,6 +18,7 @@ if not os.environ.get("PF_UI_TESTS"):
 sync_api = pytest.importorskip("playwright.sync_api")
 
 ROOT = Path(__file__).resolve().parents[2]
+AXE = os.environ.get("PF_UI_AXE") or str(ROOT / "node_modules" / "axe-core" / "axe.min.js")   # npm i axe-core
 CHECKS = (Path(__file__).parent / "checks.js").read_text()
 WIDTHS = [(1440, 900), (1024, 768), (768, 1024), (390, 844)]
 SHORT = (1900, 620)          # wide but short window: menus must still fit
@@ -64,10 +65,11 @@ def browser():
 class Screen:
     """One browser window at a size, look and theme, with the page's errors collected."""
 
-    def __init__(self, browser, url, w, h, look="old", dark=True, store=None):
+    def __init__(self, browser, url, w, h, look="old", dark=True, store=None, axe=False):
         phone = w < 560
+        # axe=True: the accessibility checker is added to the page, which the page's security policy would block
         self.ctx = browser.new_context(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light",
-                                       is_mobile=phone, has_touch=phone)
+                                       is_mobile=phone, has_touch=phone, bypass_csp=axe)
         init = {"look": "b"} if look == "b" else {}
         init.update({"sideLock": "1", **(store or {})})            # old look: keep the sidebar open
         js = "".join(f"localStorage.setItem({k!r},{v!r});" for k, v in init.items())

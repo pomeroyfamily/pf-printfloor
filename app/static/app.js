@@ -3509,3 +3509,73 @@ connect();
   new MutationObserver(fit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-look"] });
   fit();
 })();
+
+// Keyboard: Tab goes through the top bar in the order you see it — rows top to bottom, each left to right — in
+// every layout (sidebar, top bar, phone), then on into the page. The bar's parts sit in a different order in the
+// page than on the screen (CSS moves them per layout), so the browser's own Tab order jumped around.
+function visualOrder(els) {
+  const box = new Map(els.map((e) => [e, e.getBoundingClientRect()]));
+  const rows = [];
+  for (const e of [...els].sort((a, b) => box.get(a).top - box.get(b).top)) {
+    const r = box.get(e), mid = r.top + r.height / 2;
+    const row = rows.find((w) => mid >= w.top && mid <= w.bottom);       // same row: its middle is inside the row
+    if (row) { row.els.push(e); row.top = Math.min(row.top, r.top); row.bottom = Math.max(row.bottom, r.bottom); }
+    else rows.push({ top: r.top, bottom: r.bottom, els: [e] });
+  }
+  return rows.flatMap((w) => w.els.sort((a, b) => box.get(a).left - box.get(b).left));
+}
+function tabbable(root) {
+  return [...root.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter((e) =>
+    e.tabIndex >= 0 && !e.disabled && !e.closest("[hidden], [inert], dialog:not([open]), .menu, .pop") &&
+    e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
+  const top = document.querySelector(".top");
+  const cur = document.activeElement;
+  if (!top || !cur || cur.closest(".menu, .pop")) return;
+  const bar = visualOrder(tabbable(top));
+  const all = [...bar, ...tabbable(document).filter((x) => !top.contains(x))];
+  const i = all.indexOf(cur);
+  const j = i < 0 ? (cur === document.body && !e.shiftKey ? 0 : -1) : i + (e.shiftKey ? -1 : 1);
+  if (j < 0 || j >= all.length) return;                         // off either end: the browser takes over
+  if (!top.contains(all[j]) && !(i >= 0 && top.contains(all[i]))) return;   // nothing to do with the bar
+  e.preventDefault();
+  all[j].focus();
+}, true);
+
+
+// Closing a popup puts keyboard focus back where it was (the button that opened it), so Tab carries on from there.
+// Opened from a menu that has since closed: back to the menu's button.
+{
+  const opener = new WeakMap();
+  let lastFocus = null;                                   // a menu that closed first leaves focus on the page itself
+  document.addEventListener("focusin", (e) => { if (!e.target.closest("dialog")) lastFocus = e.target; });
+  // how to find the same button again after the cards were redrawn (live updates replace them)
+  const findAgain = (el) => {
+    if (el.id) return () => document.getElementById(el.id);
+    const card = el.closest("[data-id]"), attr = [...el.attributes].find((a) => a.name.startsWith("data-"));
+    if (card && attr) return () => document.querySelector(`[data-id="${CSS.escape(card.dataset.id)}"] [${attr.name}]`);
+    return () => null;
+  };
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function (...a) {
+    let from = document.activeElement;
+    if (!from || from === document.body) from = lastFocus;
+    if (from && !this.contains(from)) opener.set(this, { el: from, again: findAgain(from), menu: from.closest(".menu-wrap") });
+    return show.apply(this, a);
+  };
+  const visible = (el) => el && el.isConnected && el.getClientRects().length;
+  document.addEventListener("close", (e) => {
+    const d = e.target, o = opener.get(d);
+    if (!(d instanceof HTMLDialogElement) || !o) return;
+    opener.delete(d);
+    setTimeout(() => {                                          // after the browser's own attempt
+      if (document.querySelector("dialog[open]")) return;        // another popup is open: it keeps focus
+      const now = document.activeElement;
+      if (now && now !== document.body && !d.contains(now) && visible(now)) return;   // focus landed somewhere real
+      const target = [o.el, o.again(), o.menu && o.menu.querySelector(":scope > button")].find(visible);
+      if (target) target.focus();
+    }, 0);
+  }, true);
+}

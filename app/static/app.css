@@ -918,6 +918,7 @@ body[data-app]:not([data-app=""]) main { padding: 0; }
   .fb-dlg #fbBrowseSizeWrap { order: 5; flex: 1 1 100%; }
   .fb-dlg #fbBrowseSizeWrap input { flex: 1; width: auto; }
   .fb-crumbs { padding: 0 16px 8px; }
+}
 .fb-size { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
 .fb-size[hidden] { display: none; }
 .fb-size input { width: 120px; accent-color: var(--ink); }
@@ -931,3 +932,10 @@ body[data-app]:not([data-app=""]) main { padding: 0; }
 .meta.warn { color: var(--paused); font-weight: 600; }
 .risk-list { margin: 6px 0 6px 18px; padding: 0; display: grid; gap: 4px; }
 #addCloud textarea { font: 12px/1.3 ui-monospace, monospace; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: inherit; padding: 6px 8px; resize: vertical; }
+
+/* Readable text (WCAG AA 4.5:1, checked by tests/ui/test_keyboard.py): a switched-off printer's note, "Live" */
+.card .job-name.conn-note { color: color-mix(in srgb, var(--muted) 55%, var(--ink)) !important; }
+/* a switched-off printer is faded, but its words stay readable: the picture fades more than the text */
+.card[data-conn="offline"] .card-body { opacity: .78; }
+.card[data-conn="offline"] .card-body .job-name.conn-note { color: var(--ink) !important; }
+.live-read { opacity: 1; color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
