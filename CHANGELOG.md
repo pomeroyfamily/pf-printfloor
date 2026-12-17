@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.10
+
+- Demo mode: `PF_DEMO_PRINTERS=<n>` (up to 500) tries PrintFloor with a big farm: the nine demo printers repeated, one with a very long name.
+- Screen tests: a 60-printer farm in every view at desktop, laptop and phone widths, both looks: everything fits, nothing is cut off, the page loads in under 5 s and live updates never freeze it for more than 0.4 s.
+
 ## 0.20.9
 
 - Keyboard: Tab goes through the top bar in the order you see it (rows top to bottom, left to right) in every layout, then on through the printers. Before, it jumped around (the app switch came last, backwards).
