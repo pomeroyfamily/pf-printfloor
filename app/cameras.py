@@ -450,7 +450,28 @@ class AnycubicFlv(BambuRtsps):
             raise ConnectionError(self._clean(e)) from None
 
 
+class DemoCamera(Source):
+    """Demo mode: a picture of the printer's plate, sent once a second (app/demo_models/cam-*.jpg). No network."""
+    label = "demo camera"
+
+    def run(self, emit, stop):
+        from . import demo
+        jpg = demo.camera_jpg(cfg_scenario(self.cfg))
+        if not jpg:
+            raise CameraUnavailable("this demo printer has no camera")
+        while not stop.is_set():
+            emit(jpg)
+            stop.wait(1.0)
+
+
+def cfg_scenario(cfg: PrinterConfig) -> dict:
+    return dict(cfg.settings.get("demo") or {})
+
+
 def source_for(cfg: PrinterConfig) -> Optional[Source]:
+    if cfg.driver.startswith("demo."):
+        from . import demo
+        return DemoCamera(cfg) if demo.ENABLED and demo.camera_jpg(cfg_scenario(cfg)) else None
     url = (cfg.settings.get("camera_url") or "").strip()
     if url:
         kind = cfg.settings.get("camera_kind") or "auto"

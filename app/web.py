@@ -589,8 +589,17 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
             raise HTTPException(404, "Remote Screen isn't running on this printer")
         return url
 
+    def _demo_screen(request: Request, pid: str) -> bool:
+        cfg = mgr(request).store.get(pid)
+        return bool(demo.ENABLED and cfg and cfg.driver.startswith("demo.") and (mgr(request).status.get(pid) or None)
+                    and mgr(request).status[pid].screen_url)
+
     @app.get("/api/printers/{pid}/screen.png")
     async def screen_png(pid: str, request: Request):
+        if _demo_screen(request, pid):                   # demo mode: a picture, nothing on the network
+            png = demo.screen_png()
+            if png:
+                return Response(png, media_type="image/png", headers=NO_STORE)
         base = _screen_base(request, pid)
         try:
             png, etag = await asyncio.to_thread(remote_screen.snapshot, base, request.headers.get("if-none-match"))
@@ -603,6 +612,8 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
 
     @app.post("/api/printers/{pid}/screen/touch")
     async def screen_touch(pid: str, body: ScreenTouch, request: Request):
+        if _demo_screen(request, pid):                   # demo: touches go nowhere
+            return Response(status_code=204)
         base = _screen_base(request, pid)
         try:
             await asyncio.to_thread(remote_screen.touch, base, body.a, body.x, body.y)
@@ -637,19 +648,28 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         except CameraUnavailable as e:
             raise HTTPException(404, str(e))
 
+        def part(img: bytes) -> bytes:
+            return (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(img)).encode()
+                    + b"\r\n\r\n" + img + b"\r\n")
+
         async def gen():
-            seq = 0
+            seq, first = 0, True
             f.add_viewer()      # here, not above: a browser that leaves before the stream starts must not keep
             try:                # the camera running forever (finally only runs once the generator has started)
                 while True:
-                    got = await f.next_frame(seq, 15)
+                    # A browser shows a part once the next one starts. A camera whose picture doesn't change (dark
+                    # chamber, idle printer) sends no new frames, so the popup sat on "Connecting…": send the
+                    # first picture twice, and repeat the last one when nothing new came for 3 seconds.
+                    got = await f.next_frame(seq, 3)
                     if await request.is_disconnected():
                         break
                     if got is None:
+                        if f.frame:
+                            yield part(f.frame)
                         continue
                     seq, img = got
-                    yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(img)).encode()
-                           + b"\r\n\r\n" + img + b"\r\n")
+                    yield part(img) + (part(img) if first else b"")
+                    first = False
             finally:
                 f.remove_viewer()
         return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame", headers=NO_STORE)
