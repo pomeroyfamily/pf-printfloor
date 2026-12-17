@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.6
+
+- List view: turns into two lines whenever the list itself is too narrow for its columns, so an open sidebar no longer pushes the buttons past the right edge (it did at 1440px in the classic look).
+- Screen tests (`tests/ui`): every view, popup, toolbar menu and Settings flyout is opened in a real browser, in both looks, at phone to desktop widths, dark and light, with a mouse and by touch. A pull request that makes anything run off the screen, get cut off, scroll sideways or throw an error fails its checks.
+
 ## 0.20.5
 
 - Settings menu: clicking an app (PrintFloor, PrintQueue…) no longer closes the flyout that pointing at it just opened.

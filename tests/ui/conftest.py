@@ -1,0 +1,116 @@
+"""Screen tests: PrintFloor in a real browser (Chromium via Playwright), in demo mode.
+
+Run:  PF_UI_TESTS=1 python -m pytest tests/ui -q      (needs: pip install playwright && playwright install chromium)
+CI runs them in their own job (.github/workflows/tests.yml → ui). Without PF_UI_TESTS they are skipped.
+"""
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+if not os.environ.get("PF_UI_TESTS"):
+    pytest.skip("screen tests: set PF_UI_TESTS=1", allow_module_level=True)
+sync_api = pytest.importorskip("playwright.sync_api")
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECKS = (Path(__file__).parent / "checks.js").read_text()
+WIDTHS = [(1440, 900), (1024, 768), (768, 1024), (390, 844)]
+SHORT = (1900, 620)          # wide but short window: menus must still fit
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="session")
+def pf_url(tmp_path_factory):
+    port = _free_port()
+    env = {**os.environ, "PF_DEMO": "1", "PRINTER_DASH_PORT": str(port),
+           "PRINTER_DASH_DATA": str(tmp_path_factory.mktemp("pfdata")),
+           # two of "your own apps" so the app switch and app flyouts show (nothing answers there; that's fine)
+           "PF_APPS": "notes|Notes|http://127.0.0.1:9;floor;tools|Tools|http://127.0.0.1:9"}
+    proc = subprocess.Popen([sys.executable, "-m", "app"], cwd=ROOT, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(url + "/api/printers", timeout=1)
+            break
+        except Exception:
+            time.sleep(0.2)
+    else:
+        proc.kill()
+        pytest.fail("PrintFloor didn't start")
+    yield url
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="session")
+def browser():
+    with sync_api.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        yield b
+        b.close()
+
+
+class Screen:
+    """One browser window at a size, look and theme, with the page's errors collected."""
+
+    def __init__(self, browser, url, w, h, look="old", dark=True, store=None):
+        phone = w < 560
+        self.ctx = browser.new_context(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light",
+                                       is_mobile=phone, has_touch=phone)
+        init = {"look": "b"} if look == "b" else {}
+        init.update({"sideLock": "1", **(store or {})})            # old look: keep the sidebar open
+        js = "".join(f"localStorage.setItem({k!r},{v!r});" for k, v in init.items())
+        if look != "b":
+            js += "localStorage.removeItem('look');"
+        self.ctx.add_init_script(js)
+        self.page = self.ctx.new_page()
+        self.errors = []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text
+                     and self.errors.append(m.text))
+        self.phone, self.url = phone, url
+
+    def open(self, path="/"):
+        self.page.goto(self.url + path)
+        self.page.wait_for_selector(".card", timeout=15000)
+        self.page.wait_for_timeout(400)
+        return self
+
+    def check(self, root=None):
+        return self.page.evaluate(CHECKS, root)
+
+    def press(self, selector):
+        """Click like a person: tap on a phone; point, then click, with a mouse."""
+        if self.phone:
+            self.page.tap(selector)
+        else:
+            self.page.hover(selector)
+            self.page.click(selector)
+        self.page.wait_for_timeout(250)
+
+    def close(self):
+        self.ctx.close()
+
+
+@pytest.fixture
+def screen(browser, pf_url):
+    made = []
+
+    def make(*a, **k):
+        s = Screen(browser, pf_url, *a, **k)
+        made.append(s)
+        return s
+    yield make
+    for s in made:
+        s.close()

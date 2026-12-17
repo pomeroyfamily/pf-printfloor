@@ -20,6 +20,11 @@ in issues, logs, screenshots or test files.
    .venv/bin/pip install -r requirements-dev.txt      # Windows: .\.venv\Scripts\pip ...
    .venv/bin/python -m pytest -q
    ```
+   Screen tests (every view, popup and menu in a real browser, both looks, every width; CI runs them too):
+   ```sh
+   .venv/bin/pip install playwright && .venv/bin/python -m playwright install chromium
+   PF_UI_TESTS=1 .venv/bin/python -m pytest tests/ui -q
+   ```
 3. Add a test for what you changed. Tests run against the fakes in `tests/fakes/` and the real (anonymized)
    printer dumps in `tests/fixtures/`.
 4. Open a pull request and say what it changes and how you checked it. Every pull request is reviewed before it

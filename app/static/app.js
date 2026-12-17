@@ -3492,3 +3492,20 @@ connect();
   try { new ResizeObserver(setTop).observe(document.querySelector(".top")); } catch (_) { addEventListener("resize", setTop); }
   setTop();
 }
+
+// List view: two lines per printer whenever the list is narrower than its columns need — the window minus an open
+// sidebar, not the window itself (an open sidebar at 1440px pushed the buttons past the right edge).
+(() => {
+  const grid = document.getElementById("grid");
+  if (!grid || !window.ResizeObserver) return;
+  // measured: all columns fit from about 1330px of list (old look) / 1190px (new look, no Status column)
+  const need = () => document.documentElement.dataset.look === "b" ? 1200 : 1340;
+  const fit = () => {
+    const narrow = grid.clientWidth < need() ? "1" : "";
+    if (document.body.dataset.listNarrow !== narrow) document.body.dataset.listNarrow = narrow;
+  };
+  new ResizeObserver(fit).observe(grid);
+  new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ["data-group-by", "data-view"] });
+  new MutationObserver(fit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-look"] });
+  fit();
+})();

@@ -1,0 +1,134 @@
+"""Every view, popup and menu fits the window and works, in both looks, at every width, dark and light."""
+import pytest
+
+from .conftest import SHORT, WIDTHS
+
+LOOKS = ["old", "b"]
+VIEWS = {"old": ["full", "compact", "list"], "b": ["full", "compact", "lanes", "list"]}
+CASES = [(look, view, w, h) for look in LOOKS for view in VIEWS[look] for (w, h) in WIDTHS]
+
+
+@pytest.mark.parametrize("dark", [True, False], ids=["dark", "light"])
+@pytest.mark.parametrize("look,view,w,h", CASES, ids=[f"{a}-{b}-{c}" for a, b, c, _ in CASES])
+def test_view_fits(screen, look, view, w, h, dark):
+    s = screen(w, h, look, dark, {"view": view, "groupBy": "none"}).open()
+    assert s.check() == [] and s.errors == []
+
+
+SETTINGS_SIZES = WIDTHS + [SHORT]
+
+
+def _flyout_state(s, sub):
+    return s.page.evaluate("""(sub) => {
+      const box = document.querySelector(`#settingsMenu .menu-sub[data-sub="${sub}"]`);
+      const f = box.querySelector('.submenu'), m = document.getElementById('settingsMenu');
+      const q = f.getBoundingClientRect();
+      const shown = getComputedStyle(f).display !== 'none' && q.width > 0;
+      const hit = shown && f.contains(document.elementFromPoint(q.left + q.width / 2, q.top + Math.min(q.height / 2, 20)));
+      return {open: box.classList.contains('open'), shown, hit,
+              inside: q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight + 1,
+              menuScrollsSideways: getComputedStyle(m).overflowX !== 'visible' && m.scrollWidth > m.clientWidth + 1};
+    }""", sub)
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", SETTINGS_SIZES, ids=[f"{w}x{h}" for w, h in SETTINGS_SIZES])
+def test_settings_menu_and_every_app_flyout(screen, look, w, h):
+    s = screen(w, h, look).open()
+    s.press("#settingsBtn")
+    subs = s.page.eval_on_selector_all("#settingsMenu .menu-sub", "e => e.map(x => x.dataset.sub)")
+    assert len(subs) >= 3                                    # PrintFloor + the two test apps
+    for sub in subs:
+        btn = f'#settingsMenu .menu-sub[data-sub="{sub}"] > .sub-btn'
+        if s.phone and _flyout_state(s, sub)["open"]:
+            pass                                             # already open; a tap would fold it
+        else:
+            s.press(btn)
+        st = _flyout_state(s, sub)
+        assert st == {"open": True, "shown": True, "hit": True, "inside": True, "menuScrollsSideways": False}, (sub, st)
+    assert s.check(s.page.query_selector("#settingsMenu")) == [] and s.errors == []
+
+
+DIALOGS = ["addBtn", "accountBtn", "historyBtn", "plugsBtn", "notifyBtn", "connectorBtn", "layoutBtn", "tagsBtn", "aboutBtn"]
+
+
+def _menu_item(s, item_id):
+    """Open Settings → PrintFloor → item, the way a person would."""
+    s.press("#settingsBtn")
+    if not s.page.eval_on_selector('#settingsMenu .menu-sub[data-sub="floor"]', "e => e.classList.contains('open')"):
+        s.press('#settingsMenu .menu-sub[data-sub="floor"] > .sub-btn')
+    s.press(f"#{item_id}")
+
+
+def _dialog_ok(s):
+    d = s.page.query_selector("dialog[open]")
+    assert d, "no popup opened"
+    box = d.bounding_box()
+    vw, vh = s.page.viewport_size["width"], s.page.viewport_size["height"]
+    assert box["x"] >= -1 and box["x"] + box["width"] <= vw + 1, f"popup wider than the window: {box}"
+    assert box["y"] >= -1, f"popup starts above the window: {box}"
+    if box["y"] + box["height"] > vh + 1:                    # taller than the window: it must scroll
+        assert s.page.evaluate("d => getComputedStyle(d).overflowY", d) in ("auto", "scroll"), "tall popup can't scroll"
+    return s.check(d)
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", [WIDTHS[0], WIDTHS[3]], ids=["desktop", "phone"])
+@pytest.mark.parametrize("item", DIALOGS)
+def test_every_settings_popup(screen, look, w, h, item):
+    s = screen(w, h, look).open()
+    if s.page.is_hidden(f"#{item}"):                          # hidden items (e.g. an account not needed)
+        s.page.wait_for_timeout(0)
+    _menu_item(s, item)
+    if not s.page.query_selector("dialog[open]"):
+        pytest.skip(f"{item} opens no popup here")
+    assert _dialog_ok(s) == [] and s.errors == []
+
+
+CARD_BUTTONS = ["[data-details]", "[data-camera]", "[data-screen]"]
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", [WIDTHS[0], WIDTHS[3]], ids=["desktop", "phone"])
+@pytest.mark.parametrize("button", CARD_BUTTONS)
+def test_card_popups(screen, look, w, h, button):
+    s = screen(w, h, look).open()
+    first = s.page.query_selector(f".card {button}")
+    if not first:
+        pytest.skip(f"no {button} on the demo cards")
+    first.scroll_into_view_if_needed()
+    first.click()
+    s.page.wait_for_timeout(400)
+    assert _dialog_ok(s) == [] and s.errors == []
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", [WIDTHS[0], WIDTHS[1], WIDTHS[3]], ids=["desktop", "laptop", "phone"])
+@pytest.mark.parametrize("button", ["#filtersBtn", "#groupBtn"])
+def test_toolbar_menus(screen, look, w, h, button):
+    s = screen(w, h, look).open()
+    if not s.page.is_visible(button):
+        pytest.skip(f"{button} not shown at this width")
+    s.press(button)
+    pop = s.page.get_attribute(button, "aria-controls")
+    assert s.page.is_visible(f"#{pop}"), f"{button} opened nothing"
+    box = s.page.query_selector(f"#{pop}").bounding_box()
+    vw, vh = s.page.viewport_size["width"], s.page.viewport_size["height"]
+    assert box["x"] >= 0 and box["x"] + box["width"] <= vw + 1 and box["y"] >= 0, box
+    assert s.check(s.page.query_selector(f"#{pop}")) == [] and s.errors == []
+
+
+LIST_WIDTHS = list(range(900, 1701, 50))
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("side", ["sidebar-open", "sidebar-folded"])
+def test_list_fits_at_every_width(screen, look, side):
+    """The List's columns fit (or it turns into two lines) at every width, sidebar open or folded."""
+    s = screen(1700, 900, look, True, {"view": "list", "groupBy": "status" if look == "b" else "none",
+                                       "sideLock": "1" if side == "sidebar-open" else "0"}).open()
+    for w in LIST_WIDTHS:
+        s.page.set_viewport_size({"width": w, "height": 900})
+        s.page.wait_for_timeout(150)
+        assert s.check() == [], w
+    assert s.errors == []

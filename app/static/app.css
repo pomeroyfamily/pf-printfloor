@@ -573,36 +573,35 @@ body[data-group-by="location"] .lc-location { display: none; }
 body[data-view="list"] .loc-head { margin: 10px 0 0; }
 body[data-view="list"] .loc-head:first-child, body[data-view="list"] .lhead + .loc-head { margin-top: 2px; }
 
-/* list on a narrower screen: two lines per printer (all ten columns need about 1200px) */
-@media (max-width: 1199px) {
-  .lhead { display: none; }
-  .card.row {
-    grid-template-columns: 18px 44px minmax(0, 1fr) auto;
-    grid-template-areas: "grip thumb name status" "grip thumb job job" "grip thumb prog prog" "grip thumb time time" "grip thumb fil act";
-    row-gap: 4px; column-gap: 10px; padding: 10px 12px 10px 14px;
-  }
-  .card.row .lc-grip { grid-area: grip; align-self: start; }
-  .card.row .lc-thumb { grid-area: thumb; align-self: start; }
-  .card.row .lc-printer { grid-area: name; display: flex; align-items: baseline; gap: 6px; }
-  .card.row .lc-status { grid-area: status; justify-self: end; }
-  .card.row .lc-job { grid-area: job; }
-  .card.row .lc-progress { grid-area: prog; }
-  /* time gets its own line under the bar: sharing the bar's line overlapped on phones ("62%h 13m left") */
-  .card.row .lc-time { grid-area: time; display: block; color: var(--muted); font-size: 13px; min-width: 0; }
-  .card.row .lc-time:empty { display: none; }
-  .card.row .lc-actions .btn { padding: 5px 10px; margin-left: 4px; }
-  .card.row .lc-filament { grid-area: fil; }
-  .card.row .lc-printer small { display: none; }
-  .card.row .spools { gap: 2px; padding-left: 2px; }
-  .card.row .spools .spool-group { gap: 2px; padding-right: 3px; }
-  .card.row .spools .spool { width: 11px; height: 11px; }
-  .card.row .spools .spool::after { inset: 3.5px; }
-  .card.row .spools .spool.active { outline-width: 1.5px; outline-offset: 1px; }
-  .card.row .lc-location { display: none; }
-  .card.row .lc-actions { grid-area: act; }
-  .card.row .lc-actions .icon-btn { width: 32px; height: 32px; }
-  .card.row .lc-actions .icon-ph { display: none; }
+/* List: two lines per printer when the list itself is narrower than its columns need (about 1330px; 1190px in the new look).
+   Measured on the list, not the window, so an open sidebar counts too (app.js sets data-list-narrow). */
+body[data-list-narrow="1"] .lhead { display: none; }
+body[data-list-narrow="1"] .card.row {
+  grid-template-columns: 18px 44px minmax(0, 1fr) auto;
+  grid-template-areas: "grip thumb name status" "grip thumb job job" "grip thumb prog prog" "grip thumb time time" "grip thumb fil act";
+  row-gap: 4px; column-gap: 10px; padding: 10px 12px 10px 14px;
 }
+body[data-list-narrow="1"] .card.row .lc-grip { grid-area: grip; align-self: start; }
+body[data-list-narrow="1"] .card.row .lc-thumb { grid-area: thumb; align-self: start; }
+body[data-list-narrow="1"] .card.row .lc-printer { grid-area: name; display: flex; align-items: baseline; gap: 6px; }
+body[data-list-narrow="1"] .card.row .lc-status { grid-area: status; justify-self: end; }
+body[data-list-narrow="1"] .card.row .lc-job { grid-area: job; }
+body[data-list-narrow="1"] .card.row .lc-progress { grid-area: prog; }
+/* time gets its own line under the bar: sharing the bar's line overlapped on phones ("62%h 13m left") */
+body[data-list-narrow="1"] .card.row .lc-time { grid-area: time; display: block; color: var(--muted); font-size: 13px; min-width: 0; }
+body[data-list-narrow="1"] .card.row .lc-time:empty { display: none; }
+body[data-list-narrow="1"] .card.row .lc-actions .btn { padding: 5px 10px; margin-left: 4px; }
+body[data-list-narrow="1"] .card.row .lc-filament { grid-area: fil; }
+body[data-list-narrow="1"] .card.row .lc-printer small { display: none; }
+body[data-list-narrow="1"] .card.row .spools { gap: 2px; padding-left: 2px; }
+body[data-list-narrow="1"] .card.row .spools .spool-group { gap: 2px; padding-right: 3px; }
+body[data-list-narrow="1"] .card.row .spools .spool { width: 11px; height: 11px; }
+body[data-list-narrow="1"] .card.row .spools .spool::after { inset: 3.5px; }
+body[data-list-narrow="1"] .card.row .spools .spool.active { outline-width: 1.5px; outline-offset: 1px; }
+body[data-list-narrow="1"] .card.row .lc-location { display: none; }
+body[data-list-narrow="1"] .card.row .lc-actions { grid-area: act; }
+body[data-list-narrow="1"] .card.row .lc-actions .icon-btn { width: 32px; height: 32px; }
+body[data-list-narrow="1"] .card.row .lc-actions .icon-ph { display: none; }
 
 .via-cloud {
   display: inline-block; font-size: 11px; font-weight: 600; line-height: 1; padding: 2px 6px; margin-left: 4px; border-radius: 999px;
