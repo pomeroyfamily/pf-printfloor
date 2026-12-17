@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.20.8
+
+- Camera popup: a camera whose picture doesn't change (a dark chamber, an idle printer) no longer sits on "Connecting to the camera…". The live stream now shows the first picture right away and repeats the last one while nothing changes.
+- Demo mode: pretend cameras (a picture of each print on the bed) and a pretend U1 Remote Screen, so they can be tried, and tested, without a printer.
+- Screen tests: the camera wall, the camera popup (‹ › and arrow keys) and the Remote Screen popup.
+
 ## 0.20.7
 
 - New look: an app (PrintQueue…) now fills the window below the top bar. Before, it was a full window tall, so the whole page scrolled too, the top bar scrolled away, and the bottom of the app's popups (Add / Save) sat below the window.

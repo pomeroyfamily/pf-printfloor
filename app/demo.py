@@ -112,6 +112,8 @@ class DemoPrinter(PrinterBase):
                 if state == "printing":
                     st.job.eta = datetime.now(timezone.utc) + timedelta(seconds=st.job.remaining_s)
         st.reason = sc.get("reason")
+        if self.config.driver == "demo.u1":                # the U1 extended firmware's Remote Screen, pretend
+            st.screen_url = f"/api/printers/{self.config.id}/screen.png"   # "open on its own" shows the picture
         st.booted_at = datetime.now(timezone.utc) - timedelta(hours=26)
         return st
 
@@ -120,6 +122,24 @@ class DemoPrinter(PrinterBase):
             await self._publish(self._status())
             if not await self._sleep(3.0):
                 return
+
+
+def camera_jpg(sc: dict) -> Optional[bytes]:
+    """The demo camera's picture: the printer's model on the bed. Printers that are off or have no job: no camera."""
+    if sc.get("state") in (None, "offline") or not sc.get("model"):
+        return None
+    try:
+        return (MODELS_DIR / f"cam-{sc['model']}.jpg").read_bytes()
+    except OSError:
+        return None
+
+
+def screen_png() -> Optional[bytes]:
+    """The demo Remote Screen (U1 extended firmware) picture."""
+    try:
+        return (MODELS_DIR / "screen-u1.png").read_bytes()
+    except OSError:
+        return None
 
 
 def _demo(key: str, maker: str, model: str, **kw) -> None:

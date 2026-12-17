@@ -94,8 +94,7 @@ CARD_BUTTONS = ["[data-details]", "[data-camera]", "[data-screen]"]
 def test_card_popups(screen, look, w, h, button):
     s = screen(w, h, look).open()
     first = s.page.query_selector(f".card {button}")
-    if not first:
-        pytest.skip(f"no {button} on the demo cards")
+    assert first, f"no {button} on the demo cards (demo mode has cameras and a Remote Screen)"
     first.scroll_into_view_if_needed()
     first.click()
     s.page.wait_for_timeout(400)
@@ -145,3 +144,27 @@ def test_an_app_fills_the_window_without_the_page_scrolling(screen, look, w, h):
         const q = f.getBoundingClientRect();
         return {pageScrolls: document.documentElement.scrollHeight > innerHeight + 1, frameBottom: Math.round(q.bottom), h: innerHeight}; }""")
     assert not r["pageScrolls"] and abs(r["frameBottom"] - r["h"]) <= 1, r
+
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", [WIDTHS[0], WIDTHS[1], WIDTHS[3]], ids=["desktop", "laptop", "phone"])
+def test_camera_wall_and_camera_popup(screen, look, w, h):
+    """Cameras: the wall shows pictures that fit; a camera opens big; ‹ › step to the next camera."""
+    s = screen(w, h, look).open()
+    s.press("#wallBtn")
+    s.page.wait_for_function("() => [...document.querySelectorAll('.wall img')].some(i => i.naturalWidth > 0)",
+                             timeout=15000)
+    assert s.check() == [] and s.errors == []
+    s.press("#wallBtn")                                   # back to the printers
+    s.press(".card [data-camera]")
+    s.page.wait_for_selector("dialog[open]")
+    s.page.wait_for_function("() => [...document.querySelectorAll('dialog[open] img')].some(i => i.naturalWidth > 0)", timeout=15000)
+    assert _dialog_ok(s) == []
+    step = s.page.query_selector("dialog[open] .cam-step")
+    if step and step.is_visible():
+        before = s.page.inner_text("dialog[open] h2")
+        s.page.keyboard.press("ArrowRight")
+        s.page.wait_for_timeout(400)
+        assert s.page.inner_text("dialog[open] h2") != before, "arrow key didn't move to the next camera"
+    assert s.errors == []

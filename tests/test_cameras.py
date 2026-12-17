@@ -187,3 +187,44 @@ def test_paxx_parallel_snapshots_beat_request_latency(client):
         assert seen == sorted(seen)                                  # never backwards
     finally:
         ext.close()
+
+
+def test_mjpeg_shows_a_picture_that_never_changes(tmp_path, monkeypatch):
+    """A camera whose picture doesn't change (dark chamber, idle printer) sends one frame. Browsers show a part only
+    when the next one starts, so the stream sends the first picture twice: the popup must not sit on Connecting."""
+    import socket as so
+    import threading
+    import time as tm
+    import urllib.request
+
+    import uvicorn
+    jpg = b"\xff\xd8" + b"still" * 50 + b"\xff\xd9"
+
+    class Still(C.Source):
+        label = "still camera"
+
+        def run(self, emit, stop):
+            while not stop.is_set():
+                emit(jpg)
+                stop.wait(0.2)
+
+    monkeypatch.setattr(config, "THUMB_DIR", tmp_path / "thumbs")
+    monkeypatch.setattr(Manager, "_start", lambda self, cfg: None)
+    monkeypatch.setattr(C, "source_for", lambda cfg: Still(cfg))
+    app = create_app(tmp_path / "db.sqlite", start_drivers=False, ssdp_ports=())
+    s = so.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    try:
+        assert wait_until(lambda: server.started, 10)
+        pid = app.state.mgr.store.add("Cam", "bambu.x1c", "127.0.0.1", None, {}, {}).id
+        r = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/printers/{pid}/camera.mjpg", timeout=10)
+        t0, got = tm.monotonic(), b""
+        while got.count(b"--frame") < 2 and tm.monotonic() - t0 < 5:
+            got += r.read1(65536)
+        assert got.count(b"--frame") >= 2 and tm.monotonic() - t0 < 2      # second part right away, not after 15 s
+        r.close()
+    finally:
+        server.should_exit = True
+        t.join(10)
