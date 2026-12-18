@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.21.1
+
+- New look: a camera's full-screen button only moved the camera window to the top-left corner. It now fills the screen as in the old look. Screen test added (both looks).
+
 ## 0.21.0
 
 - New look: the shadcn/ui style. Outline buttons, grey tab strips for Sort, the views and the app switch, cards with a thin border and 14px corners, square-cornered icon buttons, quieter menus. Plain CSS; the old look is unchanged.

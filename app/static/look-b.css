@@ -219,6 +219,13 @@
 :root[data-look="b"] #camDlg .cam-step[data-cam-step="-1"] { left: 14px; }
 :root[data-look="b"] #camDlg .cam-step[data-cam-step="1"] { right: 14px; }
 :root[data-look="b"] #camDlg.full .cam-step { display: none; }
+/* full screen: the new look's popup size (above) must not win over the full-screen size */
+:root[data-look="b"] #camDlg.full { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; inset: 0;
+  border: 0; border-radius: 0; overflow: hidden; }
+:root[data-look="b"] #camDlg.full .sheet-head { position: absolute; inset: 0 0 auto 0; z-index: 1; border: 0; }
+:root[data-look="b"] #camDlg.full .cam-foot { position: absolute; inset: auto 0 0 0; z-index: 1; }
+:root[data-look="b"] #camDlg.full .sheet-head { background: linear-gradient(rgb(0 0 0 / .65), transparent); }
+:root[data-look="b"] #camDlg.full .cam-foot { background: linear-gradient(transparent, rgb(0 0 0 / .65)); }
 :root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb { width: 160px; height: 160px; border-radius: 14px; background: var(--surface); }
 :root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb img { width: 100%; height: 100%; object-fit: contain; }
 :root[data-look="b"] .card.ln .ln-thumb:has(img), :root[data-look="b"] #detailsBody [data-sec="job"] .big-thumb:has(img) { background: var(--plate-bg); }

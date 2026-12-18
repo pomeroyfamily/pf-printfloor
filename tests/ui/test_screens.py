@@ -167,4 +167,17 @@ def test_camera_wall_and_camera_popup(screen, look, w, h):
         s.page.keyboard.press("ArrowRight")
         s.page.wait_for_timeout(400)
         assert s.page.inner_text("dialog[open] h2") != before, "arrow key didn't move to the next camera"
+    # Full screen: the picture fills the whole window (browser full screen where allowed, else the window), and back
+    s.press("#camFull")
+    s.page.wait_for_timeout(500)
+    r = s.page.evaluate("""() => { const q = document.querySelector('#camDlg').getBoundingClientRect(),
+        d = document.querySelector('#camDlg'), i = document.querySelector('#camImg').getBoundingClientRect();
+        return {l: q.left, t: q.top, w: q.width, h: q.height, iw: i.width, ih: i.height, W: innerWidth, H: innerHeight,
+                scrolls: d.scrollHeight > d.clientHeight + 1 || d.scrollWidth > d.clientWidth + 1, it: i.top}; }""")
+    assert abs(r["l"]) <= 1 and abs(r["t"]) <= 1 and r["w"] >= r["W"] - 1 and r["h"] >= r["H"] - 1, f"full screen doesn't fill the window: {r}"
+    assert r["iw"] >= r["W"] - 1 and r["ih"] >= r["H"] - 1 and abs(r["it"]) <= 1, f"picture doesn't fill full screen: {r}"
+    assert not r["scrolls"], f"full screen scrolls: {r}"
+    s.press("#camFull")
+    s.page.wait_for_timeout(400)
+    assert s.page.evaluate("() => !document.querySelector('#camDlg').classList.contains('full') && !document.fullscreenElement")
     assert s.errors == []
