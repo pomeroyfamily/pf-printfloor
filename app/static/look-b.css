@@ -131,7 +131,7 @@
 
 /* ---------------------------------------------------------------- wide screens: a top bar instead of the sidebar */
 @media (min-width: 900px) {
-  :root[data-look="b"] .top { position: sticky; top: 0; inset: auto; width: auto; z-index: 30;
+  :root[data-look="b"] .top { position: sticky; inset: auto; top: 0; width: auto;   /* top after inset: inset resets it */ z-index: 30;
     flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 12px 28px;
     border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; overflow: visible;
     background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: saturate(1.6) blur(14px); }
