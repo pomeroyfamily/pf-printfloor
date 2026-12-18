@@ -181,3 +181,19 @@ def test_camera_wall_and_camera_popup(screen, look, w, h):
     s.page.wait_for_timeout(400)
     assert s.page.evaluate("() => !document.querySelector('#camDlg').classList.contains('full') && !document.fullscreenElement")
     assert s.errors == []
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", [(1920, 740), WIDTHS[0], WIDTHS[3]], ids=["wide-short", "desktop", "phone"])
+def test_top_bar_stays_when_the_page_scrolls(screen, big_url, look, w, h):
+    """Scrolling the printers never moves the top bar (Danny: the top bar must stay)."""
+    s = screen(w, h, look, url=big_url).open()
+    s.page.wait_for_selector(".card")
+    before = s.page.evaluate("() => Math.round(document.querySelector('.top').getBoundingClientRect().top)")
+    s.page.mouse.move(w // 2, h - 60)
+    s.page.mouse.wheel(0, 700)
+    s.page.wait_for_timeout(400)
+    r = s.page.evaluate("""() => { const t = document.querySelector('.top').getBoundingClientRect();
+        return {top: Math.round(t.top), scrolled: Math.round(scrollY), visible: t.bottom > 0 && t.height > 0}; }""")
+    assert r["scrolled"] > 0, f"the page didn't scroll, the test proves nothing: {r}"
+    assert r["visible"] and abs(r["top"] - before) <= 1, f"top bar moved when the page scrolled (was at {before}): {r}"

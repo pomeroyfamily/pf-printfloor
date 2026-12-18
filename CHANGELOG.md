@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.21.2
+
+- New look: the top bar stays put when you scroll the printers (it scrolled away on wide screens since 0.18.0). Screen test added (both looks, wide, desktop and phone).
+
 ## 0.21.1
 
 - New look: a camera's full-screen button only moved the camera window to the top-left corner. It now fills the screen as in the old look. Screen test added (both looks).
