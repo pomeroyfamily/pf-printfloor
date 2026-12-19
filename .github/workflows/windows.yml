@@ -137,7 +137,12 @@ jobs:
           for ($i = 0; $i -lt 60 -and (Get-Service PrintFloor -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           if (Get-Service PrintFloor -ErrorAction SilentlyContinue) { throw "service still there after uninstall" }
           for ($i = 0; $i -lt 30 -and (Test-Path "$env:ProgramFiles\PrintFloor\PrintFloor"); $i++) { Start-Sleep 1 }
-          if (Test-Path "$env:ProgramFiles\PrintFloor\PrintFloor") { throw "program files left after uninstall" }
+          if (Test-Path "$env:ProgramFiles\PrintFloor\PrintFloor") {
+            Get-ChildItem -Recurse "$env:ProgramFiles\PrintFloor" | Select-Object -First 30 FullName | Format-Table -HideTableHeaders | Out-String | Write-Host
+            Get-Process | Where-Object { $_.Path -like "$env:ProgramFiles\PrintFloor*" -or $_.Path -like "$env:ProgramData\PrintFloor*" } |
+              Select-Object Id, Name, Path, StartTime | Format-Table | Out-String | Write-Host
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*PrintFloor*" } | Select-Object ProcessId, Name, CommandLine | Format-List | Out-String | Write-Host
+            throw "program files left after uninstall" }
           if (-not (Test-Path "$env:ProgramData\PrintFloor\dashboard.db")) { throw "uninstall deleted the printers" }
           schtasks /Query /TN "PrintFloor update" 2>$null
           if (-not $LASTEXITCODE) { throw "the update task is still there after uninstall" }
