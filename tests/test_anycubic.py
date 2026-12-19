@@ -10,6 +10,7 @@ from app.errors import ControlRefused
 from app.models import ConnState, JobState
 from app.store import PrinterConfig
 from tests.fakes.kobra import DEVICE, FakeKobra, TOKEN, encrypt
+from tests.platform_slack import REFUSED_S
 
 
 def test_sign_and_decrypt_match_the_protocol():
@@ -101,7 +102,7 @@ def test_lan_mode_off_says_how_to_fix(tmp_path):
             d = get_driver("anycubic.kobra_s1")(cfg(srv))
             d.start()
             try:
-                await wait_for(lambda: d.status.connection == ConnState.AUTH_ERROR)
+                await wait_for(lambda: d.status.connection == ConnState.AUTH_ERROR, 5.0 + 3 * REFUSED_S)
                 assert "LAN Mode is off" in d.status.connection_detail
                 assert "Settings > Network > LAN Mode" in d.status.connection_detail
             finally:

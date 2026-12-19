@@ -35,6 +35,10 @@ jobs:
           pip install -r requirements-dev.txt pyinstaller
       - name: Tests on Windows
         run: python -m pytest tests -q --ignore=tests/ui -p no:cacheprovider
+      - name: Printer discovery ports can be opened on Windows
+        run: |
+          netsh int ipv4 show excludedportrange protocol=udp
+          python -c "import socket; [print(p, (lambda s: (s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1), s.bind(('', p)), 'ok'))(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))[-1]) for p in (2021, 1990, 3000, 5353)]"
       - name: Build PrintFloor.exe
         run: python packaging/windows/build.py
       - name: Add the service wrapper (WinSW, MIT)

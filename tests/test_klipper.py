@@ -11,6 +11,7 @@ from app.models import ConnState, JobState, PrinterStatus
 from app.store import PrinterConfig
 from tests.fakes.moonraker import FakeMoonraker
 from tests.test_bambu_session import png
+from tests.platform_slack import REFUSED_S
 
 FX = json.loads((Path(__file__).parent / "fixtures/klipper/u1_fw200_printing.json").read_text())
 THUMB300 = ".thumbs/LTR ~ LEG THIGH RIGHT_PETG_1d6h32m-300x300.png"
@@ -129,7 +130,7 @@ def test_generic_name_is_hostname_and_unreachable_is_offline():
         assert seen[-1].device_name == "lava"
     finally:
         fm.close()
-    _, seen = asyncio.run(run("klipper.generic", fm.port, 1.0))           # server gone
+    _, seen = asyncio.run(run("klipper.generic", fm.port, 1.0 + REFUSED_S))   # server gone
     assert seen[-1].connection == ConnState.OFFLINE
 
 

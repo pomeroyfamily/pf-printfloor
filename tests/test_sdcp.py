@@ -11,6 +11,7 @@ from app.models import ConnState, JobState, PrinterStatus
 from app.store import PrinterConfig
 from tests.fakes.sdcp_printer import FakeCC
 from tests.test_bambu_session import png
+from tests.platform_slack import REFUSED_S
 
 DUMP = json.loads((Path(__file__).parent / "fixtures/sdcp/cc1_fw1449_printing.json").read_text())
 TASK = DUMP["status"]["PrintInfo"]["TaskId"]
@@ -133,7 +134,7 @@ def test_unreachable_is_offline():
     cc = FakeCC(DUMP)
     s = cc.settings()
     cc.close()
-    _, seen = asyncio.run(run(type("X", (), {"settings": lambda self: s})(), 0.8, serial="x"))
+    _, seen = asyncio.run(run(type("X", (), {"settings": lambda self: s})(), 0.8 + REFUSED_S, serial="x"))
     assert seen[-1].connection == ConnState.OFFLINE
 
 

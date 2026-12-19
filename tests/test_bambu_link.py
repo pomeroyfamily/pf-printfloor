@@ -16,6 +16,7 @@ from app.store import PrinterConfig
 from tests.fakes.bambu_cloud import FakeCloud
 from tests.fakes.bambu_server import FakeBambu, free_port
 from tests.test_bambu_session import fixture
+from tests.platform_slack import REFUSED_S
 
 SERIAL = "01S099000000014"
 FX = "p1p_fw011000_running_cloud.json"
@@ -100,7 +101,7 @@ def test_auto_stays_offline_when_not_on_the_account(tmp_path, cloud, monkeypatch
         async with FakeBambu(tmp_path, fixture(FX), user="u_42", code=cloud.token, ftps=False) as broker:
             link(cloud, broker)
             d, seen = await drive(0, free_port())
-            d.start(); await asyncio.sleep(1.0); await d.stop()
+            d.start(); await asyncio.sleep(1.0 + REFUSED_S); await d.stop()
             return seen
     seen = asyncio.run(go())
     assert not any(s.connection == ConnState.ONLINE for s in seen) and seen[-1].connection == ConnState.OFFLINE
