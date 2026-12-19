@@ -4,9 +4,9 @@ What changed in each release, newest first. Updating: see [Updating](README.md#u
 
 ## 0.22.1
 
-- Windows: the page is read as UTF-8. On a Windows PC set to a Western-language code page, PrintFloor would not
-  start (the page's ✕ and … symbols); the test machines use UTF-8, which hid it. A test now checks every text
-  read and write says UTF-8.
+- Windows: the page is read as UTF-8. Windows' own code page turned the page's ✕, … and › into garbled
+  characters (âœ•). A test now checks every text read and write in the app says UTF-8, and that the page keeps
+  its symbols.
 
 ## 0.22.0
 
