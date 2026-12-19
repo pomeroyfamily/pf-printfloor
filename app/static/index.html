@@ -197,6 +197,20 @@
 </dialog>
 
 <!-- Stop print confirmation -->
+<!-- why a printer is paused / failed (tap its status) -->
+<dialog class="modal why-dlg" id="whyDlg" aria-labelledby="whyTitle">
+  <div class="modal-head">
+    <h2 id="whyTitle">Why it's paused</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="modal-body">
+    <p id="whyText" class="why-text"></p>
+    <p id="whyJob" class="muted"></p>
+    <div class="row-actions"><button type="button" class="btn ghost" data-close>Close</button>
+      <button type="button" class="btn primary" data-details data-close>Details</button></div>
+  </div>
+</dialog>
+
 <dialog class="modal" id="stopDlg" aria-labelledby="stopTitle">
   <div class="modal-head">
     <h2 id="stopTitle">Stop print?</h2>

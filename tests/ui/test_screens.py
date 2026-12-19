@@ -216,3 +216,26 @@ def test_offered_update_shows_in_the_top_bar(screen, update_url, look, w, h):
     assert not s.page.evaluate("() => document.querySelector('#updateDlg').open")
     assert s.errors == []
 
+
+
+@pytest.mark.parametrize("look,view", [(lk, v) for lk in LOOKS for v in VIEWS[lk]
+                                        if v != "lanes" and (lk, v) != ("b", "list")])   # those show the reason already
+@pytest.mark.parametrize("w,h", [WIDTHS[0], WIDTHS[3]], ids=["desktop", "phone"])
+def test_tap_paused_shows_why(screen, look, view, w, h):
+    """Danny: on the phone, tap Paused to see why. The pill is a button when the printer gives a reason."""
+    s = screen(w, h, look, True, {"view": view, "groupBy": "none"}).open()
+    card = s.page.locator(".card", has_text="A1 mini").filter(has=s.page.locator("[data-why]")).first
+    pill = card.locator("[data-why]")
+    pill.scroll_into_view_if_needed()
+    assert pill.inner_text().startswith("Paused")
+    s.press(f".card[data-id='{card.get_attribute('data-id')}'] [data-why]")
+    s.page.wait_for_selector("#whyDlg[open]")
+    assert s.page.inner_text("#whyTitle") == "Why A1 mini is paused"
+    assert s.page.inner_text("#whyText") == "Filament ran out (AMS Lite slot 1)"
+    assert "Phone stand" in s.page.inner_text("#whyJob")
+    assert s.check(s.page.query_selector("#whyDlg")) == []
+    s.page.click("#whyDlg [data-details]")
+    s.page.wait_for_selector("#whyDlg", state="hidden")
+    s.page.wait_for_selector("dialog[open]")                     # Details for that printer
+    assert not s.page.query_selector_all(".card:has-text('Voron 2.4') [data-why]")   # no reason: plain pill
+    assert s.errors == []

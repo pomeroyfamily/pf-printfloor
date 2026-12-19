@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.23.1
+
+- Tap a **Paused** / **Failed** status to read why (when the printer gives a reason): the pill shows a small ⓘ and
+  opens a box with the reason, the job, and a Details button. Phones have no hover, so the tooltip wasn't reachable.
+
 ## 0.23.0
 
 - Windows: **offered updates**. When the maintainer offers a version (the new "Offer update" workflow writes

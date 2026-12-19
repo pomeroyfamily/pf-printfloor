@@ -215,6 +215,27 @@ function pillTitle(st, p = null) {
   if (st?.connection === "online" && st.reason && ["paused", "failed", "error"].includes(st.state)) return withState(st.state, st.reason) + extra;
   return (st?.connection_detail || (c && st ? JOB_LABEL[st.state] || "" : "")) + extra;
 }
+// The status pill. When the printer says why it's paused / failed, the pill is a button: tap it to read why
+// (phones have no hover for the tooltip). Danny 2026-12-19.
+function pillWhy(st, p) {
+  return p?.power?.on !== false && st?.connection === "online" && st.reason && ["paused", "failed", "error"].includes(st.state);
+}
+function pillEl(st, p) {
+  const text = pillText(st, false, p);
+  if (!pillWhy(st, p)) return `<span class="pill" title="${esc(pillTitle(st, p))}">${esc(text)}</span>`;
+  return `<button type="button" class="pill pill-why" data-why aria-label="${esc(text)} - why? ${esc(p.name)}" aria-haspopup="dialog" title="${esc(pillTitle(st, p))}">${esc(text)}<span class="why-i" aria-hidden="true"></span></button>`;
+}
+function openWhy(id) {
+  const p = state.printers.find((x) => x.id === id);
+  const st = p?.status;
+  if (!pillWhy(st, p)) return;
+  $("#whyTitle").textContent = `Why ${p.name} is ${(JOB_LABEL[st.state] || st.state).toLowerCase()}`;
+  $("#whyText").textContent = st.reason.replace(/^(paused|failed|error)\s*:\s*/i, "");
+  const job = st.job || {};
+  $("#whyJob").textContent = job.name ? `${job.name}${job.progress_pct != null ? ` · ${Math.round(job.progress_pct)}%` : ""}` : "";
+  $("#whyDlg").dataset.id = id;
+  $("#whyDlg").showModal();
+}
 function pillText(st, withStage = false, p = null) {
   if (p?.power?.on === false) return "Powered off";
   if (p?.power?.starting) return "Starting up";
@@ -287,7 +308,7 @@ function cardHTML(p, inOverlay = false) {
         <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true" fill="currentColor"><circle cx="4" cy="5" r="1.6"/><circle cx="10" cy="5" r="1.6"/><circle cx="4" cy="11" r="1.6"/><circle cx="10" cy="11" r="1.6"/><circle cx="4" cy="17" r="1.6"/><circle cx="10" cy="17" r="1.6"/></svg>
       </button>
       <div class="card-name"><h3>${esc(p.name)}${updDot(p)}</h3><p>${modelLine(p)}</p></div>
-      <span class="pill" title="${esc(pillTitle(st, p))}">${esc(pillText(st, false, p))}</span>
+      ${pillEl(st, p)}
     </div>
     <div class="media">${thumbEl(p)}${ringEl(st, color)}</div>
     <div class="card-body">
@@ -432,7 +453,7 @@ function compactHTML(p) {
       <div class="card-name"><h3>${esc(p.name)}${updDot(p)}</h3><p>${modelLine(p)}</p></div>
       ${iconStack(p)}
     </div>
-    <span class="pill" title="${esc(pillTitle(st, p))}">${esc(pillText(st, false, p))}</span>
+    ${pillEl(st, p)}
     ${ringEl(st, color)}
     <div class="card-foot">
       <span class="seen">${slotHTML(p)}</span>
@@ -512,7 +533,7 @@ function rowHTML(p) {
     <div class="lc lc-grip">${GRIP}</div>
     <div class="lc lc-thumb"><div class="thumb mini">${thumb}</div></div>
     <div class="lc lc-printer"><b>${esc(p.name)}${updDot(p)}</b><small>${modelLine(p)}</small></div>
-    <div class="lc lc-status"><span class="pill" title="${esc(pillTitle(st, p))}">${esc(pillText(st, false, p))}</span></div>
+    <div class="lc lc-status">${pillEl(st, p)}</div>
     <div class="lc lc-job${showJob ? "" : " none"}" title="${esc(showJob ? job.name : "")}">${showJob ? esc(job.name) : "No job running"}</div>
     <div class="lc lc-progress">${pct == null ? "" : `<span class="bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, pct)).toFixed(1)}%;${color ? ` background:${esc(color)}` : ""}"></i></span><b>${Math.round(pct)}%</b>`}</div>
     <div class="lc lc-time">${cyc || esc(time)}</div>
@@ -3100,7 +3121,9 @@ function connect() {
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close]")) e.target.closest("dialog")?.close();
   const d = e.target.closest("[data-details]");
-  if (d) openDetails(d.closest(".card").dataset.id);
+  if (d) openDetails(d.closest(".card")?.dataset.id || d.closest("dialog")?.dataset.id);
+  const wy = e.target.closest("[data-why]");
+  if (wy) openWhy(wy.closest(".card").dataset.id);
   const cb = e.target.closest("[data-camera]");
   if (cb) openCamera(cb.closest(".card").dataset.id);
   const pb = e.target.closest("[data-power-open]");

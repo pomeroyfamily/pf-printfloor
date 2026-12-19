@@ -168,6 +168,12 @@ main { padding: 0 24px 32px; }
   color: var(--state); background: color-mix(in srgb, var(--state) 13%, transparent);
   white-space: nowrap;
 }
+button.pill { border: 0; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+button.pill:hover { background: color-mix(in srgb, var(--state) 22%, transparent); }
+.why-i { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; font-size: 10px; font-weight: 700;
+  font-style: italic; font-family: Georgia, serif; border: 1.5px solid currentColor; line-height: 1; }
+.why-i::before { content: "i"; }
+.why-text { font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 .conn-note {
   font-size: 13px; padding: 6px 10px; border-radius: 8px; margin-top: -4px;
   background: color-mix(in srgb, var(--state) 11%, var(--surface)); color: var(--ink);
