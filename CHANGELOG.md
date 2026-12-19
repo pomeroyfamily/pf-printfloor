@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.22.1
+
+- Windows: the page is read as UTF-8. Windows' own code page turned the page's ✕, … and › into garbled
+  characters (âœ•). A test now checks every text read and write in the app says UTF-8, and that the page keeps
+  its symbols.
+
 ## 0.22.0
 
 - **PrintFloor for Windows:** `PrintFloor-Setup-<version>.exe` on each release. Nothing else to install first (no
