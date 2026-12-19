@@ -17,6 +17,7 @@ permissions:
 env:
   WINSW_TAG: v2.12.0
   WINSW_ASSET: WinSW.NET461.exe     # .NET Framework 4.6.1: built into Windows 10 and 11
+  WINSW_SHA256: B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F
 
 jobs:
   windows:
@@ -49,7 +50,8 @@ jobs:
           gh release view $env:WINSW_TAG -R winsw/winsw --json assets --jq '.assets[].name'
           gh release download $env:WINSW_TAG -R winsw/winsw -p $env:WINSW_ASSET -O build/windows/dist/PrintFloorService.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          (Get-FileHash build/windows/dist/PrintFloorService.exe -Algorithm SHA256).Hash
+          $h = (Get-FileHash build/windows/dist/PrintFloorService.exe -Algorithm SHA256).Hash
+          if ($h -ne $env:WINSW_SHA256) { throw "WinSW download doesn't match the pinned SHA-256: $h" }
       - name: Build the installer
         run: |
           $v = (Select-String -Path app/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
