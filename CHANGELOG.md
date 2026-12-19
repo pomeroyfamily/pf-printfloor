@@ -10,6 +10,8 @@ What changed in each release, newest first. Updating: see [Updating](README.md#u
   by itself on the new version. Releases that aren't offered never show up. PrintFloor checks every 6 hours and on
   start; `PF_UPDATES=0` turns it off. Docker and command-line installs are unchanged.
 - Uninstalling on Windows also removes the update task and downloaded installers.
+- Windows installer: waits for PrintFloor to really exit before replacing or removing its files (an uninstall
+  right after an update could leave the program folder behind).
 
 ## 0.22.1
 

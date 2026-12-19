@@ -52,6 +52,27 @@ Function .onInit
   SetRegView 64
 FunctionEnd
 
+; PrintFloor.exe can still be running for a moment after the service says it stopped (seen after an offered update):
+; wait until its files can be removed, and end it after about 10 seconds
+!macro WaitForPrintFloorToExit
+  StrCpy $R9 0
+  ${Do}
+    Delete "$INSTDIR\PrintFloor\PrintFloor.exe"
+    ${IfNot} ${FileExists} "$INSTDIR\PrintFloor\PrintFloor.exe"
+      ${Break}
+    ${EndIf}
+    IntOp $R9 $R9 + 1
+    ${If} $R9 = 20
+      nsExec::ExecToLog 'taskkill /F /IM PrintFloor.exe'
+      Pop $0
+    ${EndIf}
+    ${If} $R9 > 40
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Loop}
+!macroend
+
 Function OpenDashboard
   ExecShell "open" "${URL}"
 FunctionEnd
@@ -64,7 +85,7 @@ Section "PrintFloor" SecMain
     DetailPrint "Stopping PrintFloor..."
     nsExec::ExecToLog '"$INSTDIR\${SVC}" stop'
     Pop $0
-    Sleep 1500
+    !insertmacro WaitForPrintFloorToExit
     RMDir /r "$INSTDIR\PrintFloor"
   ${EndIf}
 
@@ -119,7 +140,7 @@ Section "Uninstall"
   Pop $0
   nsExec::ExecToLog '"$INSTDIR\${SVC}" uninstall'
   Pop $0
-  Sleep 1000
+  !insertmacro WaitForPrintFloorToExit
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${APP}"'
   Pop $0
   ; offered updates (app/updates.py): the one-time task that ran an update, and the downloaded installers
