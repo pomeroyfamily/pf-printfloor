@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 env:
-  WINSW_URL: https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-net461.exe
+  WINSW_TAG: v2.12.0
+  WINSW_ASSET: WinSW.NET461.exe     # .NET Framework 4.6.1: built into Windows 10 and 11
 
 jobs:
   windows:
@@ -42,8 +43,12 @@ jobs:
       - name: Build PrintFloor.exe
         run: python packaging/windows/build.py
       - name: Add the service wrapper (WinSW, MIT)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          Invoke-WebRequest $env:WINSW_URL -OutFile build/windows/dist/PrintFloorService.exe
+          gh release view $env:WINSW_TAG -R winsw/winsw --json assets --jq '.assets[].name'
+          gh release download $env:WINSW_TAG -R winsw/winsw -p $env:WINSW_ASSET -O build/windows/dist/PrintFloorService.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           (Get-FileHash build/windows/dist/PrintFloorService.exe -Algorithm SHA256).Hash
       - name: Build the installer
         run: |
