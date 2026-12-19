@@ -67,3 +67,15 @@ def test_no_queue_in_the_page(client):
     page = client.get("/").text
     assert "pq.js" not in page and "PrintQueue" not in page and 'id="modeSeg"' in page
     assert client.get("/api/pq/board").status_code == 404
+
+
+def test_windows_install_offers_its_own_drives(monkeypatch, tmp_path):
+    """PrintFloor installed on Windows (no PF_PATHS): the computer's own drives, shown as they are."""
+    monkeypatch.delenv("PF_PATHS", raising=False)
+    monkeypatch.delenv("PQ_PATHS", raising=False)
+    monkeypatch.setattr(files.sys, "platform", "win32")
+    monkeypatch.setattr(files, "_windows_drives", lambda: [str(tmp_path)])
+    locs = files.env_locations()
+    assert [(x["name"], x["path"]) for x in locs] == [(str(tmp_path), str(tmp_path))]
+    monkeypatch.setenv("PF_PATHS", f"Y:\\={tmp_path}")                      # PF_PATHS still wins
+    assert [x["name"] for x in files.env_locations()] == ["Y:\\"]

@@ -18,6 +18,7 @@ from app.models import ConnState, JobState, PrinterStatus
 from app.store import PrinterConfig
 from app.transports import ftps
 from tests.fakes.bambu_server import FakeBambu
+from tests.platform_slack import REFUSED_S
 
 FIX = Path(__file__).parent / "fixtures" / "bambu"
 
@@ -122,7 +123,7 @@ def test_unreachable_is_offline():
         seen = []
         d = get_driver("bambu.x1c")(cfg, lambda s: seen.append(s.connection))
         d.start()
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(0.5 + REFUSED_S)
         await d.stop()
         return seen
     assert ConnState.OFFLINE in asyncio.run(go())

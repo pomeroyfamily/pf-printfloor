@@ -65,8 +65,22 @@ def parse_apps(raw: str) -> list[ShellApp]:
     return out
 
 
+def apps_raw() -> str:
+    """PF_APPS, then the lines of ``apps.txt`` in the data folder (same ``key|Name|http://address`` form, one per
+    line, ``#`` for notes). The file lets an installer on the same computer add its app without touching
+    PrintFloor's settings; PF_APPS wins if both name the same key. Read when PrintFloor starts."""
+    from . import config
+    parts = [os.environ.get("PF_APPS", "")]
+    try:
+        lines = (config.DATA_DIR / "apps.txt").read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        lines = []
+    parts += [ln.split("#", 1)[0].strip() for ln in lines]
+    return ";".join(p for p in parts if p and p.strip())
+
+
 def apps_from_env() -> list[ShellApp]:
-    return parse_apps(os.environ.get("PF_APPS", ""))
+    return parse_apps(apps_raw())
 
 
 def floor_position(raw: str) -> int:
@@ -84,7 +98,7 @@ def floor_position(raw: str) -> int:
 
 def switch_from_env() -> list[dict]:
     """The app switch in order: PrintFloor's place plus your apps (no addresses)."""
-    raw = os.environ.get("PF_APPS", "")
+    raw = apps_raw()
     out = [a.public() for a in parse_apps(raw)]
     if out:
         out.insert(floor_position(raw), {"key": "floor", "name": "PrintFloor"})

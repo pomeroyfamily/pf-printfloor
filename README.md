@@ -19,7 +19,8 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
 - [Requirements](#requirements)
 - [Try it without a printer](#try-it-without-a-printer)
 - [Installation](#installation)
-  - [Docker (recommended)](#docker-recommended)
+  - [Windows (easiest)](#windows-easiest)
+  - [Docker](#docker)
   - [Command line (Windows, Mac, Linux)](#command-line-windows-mac-linux)
   - [Build the image yourself](#build-the-image-yourself)
 - [Updating](#updating)
@@ -102,7 +103,7 @@ Taken from [demo mode](#try-it-without-a-printer), with pretend printers.
 
 ## Requirements
 
-- **Docker**, or **Python 3.11+** to run it directly.
+- **Windows 10 or 11 (64-bit)** with the installer below, or **Docker**, or **Python 3.11+** to run it directly.
 - A computer that stays on, on the **same network as the printers** (a home server or NAS, a Raspberry Pi 4/5, a mini PC).
 - Finding printers by itself uses network broadcasts (Bambu SSDP on UDP 2021/1990, U1 mDNS, Elegoo UDP 3000),
   so in Docker it needs **host networking**. Without it you can still add printers by IP address.
@@ -129,7 +130,29 @@ After installing, open `http://<that computer's IP>:8765` and press **Add printe
 bottom of the sidebar (the **+**), or under **Settings** (⚙ at the top on a phone) → PrintFloor → Add printer.
 Everything you set up is kept in one data folder; updates never touch it.
 
-### Docker (recommended)
+### Windows (easiest)
+
+1. Download `PrintFloor-Setup-<version>.exe` from the
+   [latest release](https://github.com/pomeroyfamily/pf-printfloor/releases/latest).
+2. Run it. Windows may show *"Windows protected your PC"* the first time (the installer isn't code-signed yet):
+   click **More info** → **Run anyway**, then **Yes** to let it install.
+3. Click through and choose **Open PrintFloor now**.
+
+That's all: nothing else to install. PrintFloor runs in the background as a Windows service and starts with the
+computer. Open it from the **PrintFloor** icon on the desktop or in the Start menu, or from a phone on the same Wi-Fi
+at `http://<this computer's name>:8765`. If phones can't reach it, set the computer's network to **Private**
+(Windows Settings → Network & internet → your network): the installer opens PrintFloor to private (home) networks
+only.
+
+- **Update:** run the newer installer; printers and settings are kept.
+- **Uninstall:** Windows Settings → Apps → PrintFloor. It asks whether to delete your printers and settings
+  (kept unless you say yes).
+- Your data: `C:\ProgramData\PrintFloor` (`logs\` has the service logs).
+- Settings from [Configuration](#configuration) go in `C:\Program Files\PrintFloor\PrintFloorService.xml` as
+  `<env name="..." value="..."/>` lines; then restart the PrintFloor service (Services app, or
+  `"C:\Program Files\PrintFloor\PrintFloorService.exe" restart` as administrator).
+
+### Docker
 
 A ready-made image is published for x86-64 and ARM64 (Raspberry Pi): `ghcr.io/pomeroyfamily/pf-printfloor`.
 
@@ -304,6 +327,10 @@ dashboard later doesn't rename an icon already on the home screen; remove it and
 PrintFloor's own button goes, e.g. `'queue|Queue|http://…;floor;notes|Notes|http://…'` gives Queue | PrintFloor | Notes. Each one opens under PrintFloor's header
 in the same tab and keeps its place when you switch away and back. Settings gets a flyout per app with
 **Reload**, plus any settings the app adds itself (below).
+
+Apps can also be listed in `apps.txt` in PrintFloor's data folder, one `key|Name|http://address` per line (`#` for
+notes). It's read when PrintFloor starts, after `PF_APPS` (which wins if both use the same key), so an app installed
+on the same computer can add itself.
 
 What an app needs to look right inside PrintFloor:
 

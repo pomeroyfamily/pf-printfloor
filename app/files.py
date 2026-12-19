@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sys
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -132,14 +133,22 @@ def kind_of(path: Path) -> str:
 
 
 
+def _windows_drives() -> list[str]:
+    """The drive letters this Windows computer has (C:\\, D:\\, ...)."""
+    return [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.isdir(f"{c}:\\")]
+
+
 def env_locations() -> list[dict]:
     raw = os.environ.get("PF_PATHS") or os.environ.get("PQ_PATHS") or ""
+    if not raw.strip() and sys.platform == "win32":
+        # PrintFloor installed on Windows: its own drives, as they are (nothing to map)
+        raw = ";".join(f"{d}={d}" for d in _windows_drives())
     out = []
     for part in raw.split(";"):
         if "=" not in part:
             continue
         shown, server = (x.strip().strip('"').strip("'") for x in part.rsplit("=", 1))
-        if not shown or not server.startswith("/"):
+        if not shown or not os.path.isabs(server):
             continue
         out.append({"id": "p" + re.sub(r"[^a-z0-9]+", "-", server.lower()).strip("-"),
                     "name": shown, "path": server, "show_as": shown})

@@ -1,0 +1,23 @@
+<!-- WinSW (MIT, https://github.com/winsw/winsw) runs PrintFloor.exe as a Windows service.
+     The installer puts this file next to PrintFloorService.exe (WinSW, renamed). -->
+<service>
+  <id>PrintFloor</id>
+  <name>PrintFloor</name>
+  <description>PrintFloor 3D printer dashboard on http://localhost:8765</description>
+  <executable>%BASE%\PrintFloor\PrintFloor.exe</executable>
+  <workingdirectory>%BASE%\PrintFloor</workingdirectory>
+  <!-- printers, settings and pictures: kept when PrintFloor is updated or uninstalled -->
+  <env name="PRINTER_DASH_DATA" value="%ProgramData%\PrintFloor"/>
+  <env name="PRINTER_DASH_PORT" value="8765"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>%ProgramData%\PrintFloor\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>3</keepFiles>
+  </log>
+</service>

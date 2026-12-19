@@ -347,6 +347,10 @@ RTSP_FPS = 10            # X1C: frames a second we pass on (the printer sends mo
 RTSP_JPEG_Q = 5          # MJPEG quantizer (2 best .. 31 worst)
 
 
+CAMERA_PORT_CLOSED = ('camera port closed: turn on "LAN Mode Liveview" on the printer (Settings > Network), '
+                      "and restart it if that doesn't help")
+
+
 class BambuRtsps(Source):
     """X1C: RTSPS H.264 stream -> JPEG frames. The access code goes in the URL, so no error text may contain it."""
     label = "Bambu X1 camera"
@@ -402,14 +406,21 @@ class BambuRtsps(Source):
             self.close()
 
     def _open(self, av):
+        # Knock first: FFmpeg on Windows can't tell a closed port from a slow one (it waits out its timeout and
+        # says "timed out"), and a closed port has a clear fix.
+        try:
+            socket.create_connection((self.cfg.host, int(self.cfg.settings.get("camera_port") or 322)), timeout=10).close()
+        except ConnectionRefusedError:
+            raise CameraUnavailable(CAMERA_PORT_CLOSED) from None
+        except OSError:
+            pass                                          # let FFmpeg try and report what it finds
         try:
             return av.open(self._url(), timeout=(10, 10), options={
                 "rtsp_transport": "tcp", "tls_verify": "0", "timeout": "10000000"})
         except av.error.HTTPUnauthorizedError:
             raise CameraUnavailable("the printer refused the access code for its camera")
         except (av.error.ConnectionRefusedError, ConnectionRefusedError):
-            raise CameraUnavailable('camera port closed: turn on "LAN Mode Liveview" on the printer '
-                                    "(Settings > Network), and restart it if that doesn't help")
+            raise CameraUnavailable(CAMERA_PORT_CLOSED)
         except Exception as e:  # noqa: BLE001 - re-raise without the URL (it holds the access code)
             raise ConnectionError(self._clean(e)) from None
 
@@ -440,6 +451,14 @@ class AnycubicFlv(BambuRtsps):
         return str(e)
 
     def _open(self, av):
+        # Knock first: FFmpeg on Windows can't tell a closed port from a slow one (it waits out its timeout and
+        # says "timed out"), and a closed port has a clear fix.
+        try:
+            socket.create_connection((self.cfg.host, int(self.cfg.settings.get("camera_port") or 322)), timeout=10).close()
+        except ConnectionRefusedError:
+            raise CameraUnavailable(CAMERA_PORT_CLOSED) from None
+        except OSError:
+            pass                                          # let FFmpeg try and report what it finds
         try:
             return av.open(self._url(), timeout=(10, 10), options={"timeout": "10000000"})
         except CameraUnavailable:
