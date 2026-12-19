@@ -69,6 +69,31 @@ def big_url(tmp_path_factory):
 
 
 @pytest.fixture(scope="session")
+def update_url(tmp_path_factory):
+    """PrintFloor that has been offered 99.0.0 (as PrintFloor for Windows would see it)."""
+    import functools
+    import hashlib
+    import http.server
+    import json
+    import threading
+    d = tmp_path_factory.mktemp("offer")
+    (d / "setup.exe").write_bytes(b"pretend installer")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(
+        http.server.SimpleHTTPRequestHandler, directory=str(d)))
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    (d / "windows.json").write_text(json.dumps({
+        "version": "99.0.0", "url": f"{base}/setup.exe", "sha256": hashlib.sha256(b"pretend installer").hexdigest(),
+        "notes_url": "https://github.com/pomeroyfamily/pf-printfloor/releases"}), encoding="utf-8")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    proc, url = _start(tmp_path_factory, {"PF_UPDATES": "1", "PF_UPDATE_URL": f"{base}/windows.json",
+                                          "PF_UPDATE_EVERY": "3600"})
+    yield url
+    proc.terminate()
+    proc.wait(10)
+    srv.shutdown()
+
+
+@pytest.fixture(scope="session")
 def browser():
     with sync_api.sync_playwright() as pw:
         b = pw.chromium.launch()

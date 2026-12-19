@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, config, demo, files, shell
+from . import __version__, config, demo, files, shell, updates
 from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
@@ -207,13 +207,16 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         app.state.connector = mcp_server.Connector(store)
         app.state.mcp_tools = mcp_server.Tools(mgr)
         await mgr.start(drivers=start_drivers)
+        app.state.updater.start()
         try:
             yield
         finally:
+            await app.state.updater.stop()
             await mgr.stop()
             store.close()
 
     app = FastAPI(title="PF PrintFloor", version=__version__, lifespan=lifespan)
+    app.state.updater = updates.Updater()
 
     def mgr(request: Request) -> Manager:
         return request.app.state.mgr
@@ -290,6 +293,25 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     async def about():
         return {"name": "PF PrintFloor", "version": __version__, "repo": REPO_URL, "license": "MIT",
                 "copyright": "© 2026 Danny Pomeroy"}
+
+    # ------------------------------------------------------------------ offered updates (Windows install)
+    @app.get("/api/update")
+    async def update_state(request: Request):
+        u = request.app.state.updater
+        if updates.enabled() and u.checked_at is None:
+            return await u.check()                  # first page load after a start: don't wait for the timer
+        return u.state()
+
+    @app.post("/api/update/check")
+    async def update_check(request: Request):
+        return await request.app.state.updater.check()
+
+    @app.post("/api/update/install")
+    async def update_install(request: Request):
+        try:
+            return await request.app.state.updater.install()
+        except updates.UpdateError as e:
+            raise HTTPException(409, str(e)) from e
 
     @app.get("/manifest.webmanifest", include_in_schema=False)
     async def manifest(request: Request):

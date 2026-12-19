@@ -3579,3 +3579,59 @@ document.addEventListener("keydown", (e) => {
     }, 0);
   }, true);
 }
+
+// ---------------------------------------------------------------- offered updates (PrintFloor for Windows)
+// Only a version the maintainer offers shows up here (app/updates.py). Update runs the installer; the page waits for
+// PrintFloor to come back with the new version, then reloads.
+(function updates() {
+  const btn = $("#updateBtn"), dlg = $("#updateDlg"), yes = $("#updateYes");
+  if (!btn || !dlg) return;
+  let offer = null, waiting = false;
+  const show = (st) => {
+    offer = st && st.available ? st : null;
+    btn.hidden = !offer && !waiting;
+    if (offer && !waiting) { btn.textContent = `Update to ${offer.version}`; btn.disabled = false; }
+  };
+  const look = () => api("GET", "/api/update").then((st) => { if (st.enabled) show(st); }).catch(() => {});
+  btn.addEventListener("click", () => {
+    if (!offer || waiting) return;
+    $("#updateText").textContent = `PrintFloor ${offer.version} is ready (you have ${offer.current}).`;
+    const notes = $("#updateNotes");
+    notes.hidden = !offer.notes_url;
+    if (offer.notes_url) notes.href = offer.notes_url;
+    yes.disabled = false;
+    yes.textContent = "Update now";
+    dlg.showModal();
+  });
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    yes.textContent = "Starting…";
+    try {
+      await api("POST", "/api/update/install");
+    } catch (e) {
+      yes.disabled = false;
+      yes.textContent = "Update now";
+      $("#updateText").textContent = `Couldn't update: ${e.message}`;
+      return;
+    }
+    const target = offer.version;
+    waiting = true;
+    dlg.close();
+    btn.textContent = "Updating…";
+    btn.disabled = true;
+    btn.hidden = false;
+    const started = Date.now();
+    const poll = async () => {
+      try {
+        const a = await api("GET", "/api/about");
+        if (a.version === target) { location.reload(); return; }
+      } catch (_) { /* restarting */ }
+      if (Date.now() - started > 10 * 60 * 1000) { waiting = false; btn.textContent = "Update didn't finish: try again"; btn.disabled = false; return; }
+      setTimeout(poll, 3000);
+    };
+    setTimeout(poll, 5000);
+  });
+  look();
+  setInterval(look, 30 * 60 * 1000);
+})();
+

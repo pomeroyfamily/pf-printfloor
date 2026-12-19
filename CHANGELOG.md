@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.23.0
+
+- Windows: **offered updates**. When the maintainer offers a version (the new "Offer update" workflow writes
+  `windows.json` on the `updates` branch), PrintFloor for Windows shows **Update to …** in the top bar. One click
+  downloads that version's installer from its GitHub release, checks its SHA-256, and runs it; the page comes back
+  by itself on the new version. Releases that aren't offered never show up. PrintFloor checks every 6 hours and on
+  start; `PF_UPDATES=0` turns it off. Docker and command-line installs are unchanged.
+- Uninstalling on Windows also removes the update task and downloaded installers.
+
 ## 0.22.1
 
 - Windows: the page is read as UTF-8. Windows' own code page turned the page's ✕, … and › into garbled

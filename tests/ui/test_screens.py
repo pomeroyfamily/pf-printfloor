@@ -197,3 +197,22 @@ def test_top_bar_stays_when_the_page_scrolls(screen, big_url, look, w, h):
         return {top: Math.round(t.top), scrolled: Math.round(scrollY), visible: t.bottom > 0 && t.height > 0}; }""")
     assert r["scrolled"] > 0, f"the page didn't scroll, the test proves nothing: {r}"
     assert r["visible"] and abs(r["top"] - before) <= 1, f"top bar moved when the page scrolled (was at {before}): {r}"
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("w,h", [WIDTHS[0], WIDTHS[1], WIDTHS[3]], ids=["desktop", "laptop", "phone"])
+def test_offered_update_shows_in_the_top_bar(screen, update_url, look, w, h):
+    """PrintFloor for Windows: an offered version shows as "Update to …"; its popup fits and says what happens."""
+    s = screen(w, h, look, url=update_url).open()
+    s.page.wait_for_selector("#updateBtn:not([hidden])", timeout=20000)
+    assert s.page.inner_text("#updateBtn") == "Update to 99.0.0"
+    assert s.check() == []
+    s.press("#updateBtn")
+    s.page.wait_for_selector("#updateDlg[open]")
+    text = s.page.inner_text("#updateDlg")
+    assert "99.0.0" in text and "kept" in text
+    assert s.check(s.page.query_selector("#updateDlg")) == []
+    s.press("#updateDlg [data-close].btn")
+    assert not s.page.evaluate("() => document.querySelector('#updateDlg').open")
+    assert s.errors == []
+

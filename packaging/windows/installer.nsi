@@ -122,6 +122,10 @@ Section "Uninstall"
   Sleep 1000
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${APP}"'
   Pop $0
+  ; offered updates (app/updates.py): the one-time task that ran an update, and the downloaded installers
+  nsExec::ExecToLog 'schtasks /Delete /TN "PrintFloor update" /F'
+  Pop $0
+  RMDir /r "$APPDATA\PrintFloor\updates"
   Delete "$SMPROGRAMS\PrintFloor.url"
   Delete "$DESKTOP\PrintFloor.url"
   RMDir /r "$INSTDIR\PrintFloor"

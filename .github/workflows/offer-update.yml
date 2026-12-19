@@ -1,0 +1,52 @@
+# Offer a PrintFloor version to the Windows installs. Only an offered version shows up as "Update to …" in
+# PrintFloor for Windows; other releases don't. Run it from Actions → "Offer update" → Run workflow, after the
+# release's PrintFloor-Setup-<version>.exe is attached (the Windows workflow does that when a release is published).
+# It writes windows.json on the `updates` branch, which the installs check every few hours (app/updates.py).
+name: Offer update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to offer, e.g. 0.23.0 (its release must have PrintFloor-Setup-<version>.exe)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: offer-update
+
+jobs:
+  offer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the release and write the offer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::not a version: $VERSION"; exit 1; }
+          ASSET="PrintFloor-Setup-$VERSION.exe"
+          mkdir -p dl
+          gh release download "v$VERSION" -R "$REPO" -p "$ASSET" -D dl \
+            || { echo "::error::release v$VERSION has no $ASSET yet (publish the release and let the Windows workflow finish)"; exit 1; }
+          SHA=$(sha256sum "dl/$ASSET" | cut -d' ' -f1)
+          URL="https://github.com/$REPO/releases/download/v$VERSION/$ASSET"
+          curl -fsIL "$URL" > /dev/null || { echo "::error::$URL can't be downloaded publicly"; exit 1; }
+          git init -q offer && cd offer
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git"
+          git fetch -q --depth 1 origin updates && git checkout -q -b updates FETCH_HEAD || git checkout -q --orphan updates
+          jq -n --arg v "$VERSION" --arg u "$URL" --arg s "$SHA" \
+                --arg n "https://github.com/$REPO/releases/tag/v$VERSION" --arg t "$(date -u +%FT%TZ)" \
+                '{version: $v, url: $u, sha256: $s, notes_url: $n, offered_at: $t}' > windows.json
+          cat windows.json
+          printf '%s\n' "What PrintFloor for Windows is offered (written by the Offer update workflow)." > README.md
+          git add windows.json README.md
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "Offer PrintFloor $VERSION to Windows installs"
+          git push -q origin HEAD:updates
+          echo "### Offered PrintFloor $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Windows installs show **Update to $VERSION** within about 6 hours (or right away on a restart)." >> "$GITHUB_STEP_SUMMARY"
