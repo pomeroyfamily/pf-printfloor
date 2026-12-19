@@ -71,6 +71,8 @@
     <div class="seg mode-seg" id="modeSeg" role="group" aria-label="App" hidden>
       <button type="button" data-mode="floor" aria-pressed="true">PrintFloor</button>
     </div>
+    <!-- PrintFloor for Windows: a version the maintainer offers (app/updates.py) -->
+    <button type="button" class="btn primary update-btn" id="updateBtn" hidden>Update</button>
     <div class="menu-wrap">
       <button type="button" class="icon-btn gear" id="settingsBtn" aria-haspopup="menu" aria-expanded="false"
               aria-controls="settingsMenu" aria-label="Settings" title="Settings">
@@ -204,6 +206,20 @@
     <p id="stopText"></p>
     <div class="row-actions"><button type="button" class="btn ghost" data-close>Keep printing</button>
       <button type="button" class="btn danger armed" id="stopYes">Stop print</button></div>
+  </div>
+</dialog>
+
+<dialog class="modal" id="updateDlg" aria-labelledby="updateTitle">
+  <div class="modal-head">
+    <h2 id="updateTitle">Update PrintFloor?</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="modal-body">
+    <p id="updateText"></p>
+    <p class="muted" id="updateNote">PrintFloor restarts while it updates; this page comes back by itself in about a minute. Your printers and settings are kept.</p>
+    <p><a id="updateNotes" href="#" target="_blank" rel="noopener">What's new</a></p>
+    <div class="row-actions"><button type="button" class="btn ghost" data-close>Later</button>
+      <button type="button" class="btn primary" id="updateYes">Update now</button></div>
   </div>
 </dialog>
 

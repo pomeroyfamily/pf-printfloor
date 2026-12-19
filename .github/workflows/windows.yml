@@ -67,7 +67,18 @@ jobs:
           makensis -WX "-DVERSION=$v" "-DSRC=$src" "-DOUT=$out" packaging/windows/installer.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Item $out | Select-Object Name, Length
-      - name: Install, check, update, uninstall
+      - name: Build a pretend newer installer (99.0.0) to offer
+        if: github.event_name != 'release'
+        run: |
+          (Get-Content app/__init__.py) -replace '__version__ = ".+"', '__version__ = "99.0.0"' | Set-Content app/__init__.py
+          python packaging/windows/build.py
+          New-Item -ItemType Directory -Force build/offer | Out-Null
+          $src = (Resolve-Path build/windows/dist).Path
+          $out = Join-Path (Resolve-Path build/offer).Path "PrintFloor-Setup-99.0.0.exe"
+          makensis -WX "-DVERSION=99.0.0" "-DSRC=$src" "-DOUT=$out" packaging/windows/installer.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git checkout -- app/__init__.py
+      - name: Install, check, update
         run: |
           $setup = "build/windows/PrintFloor-Setup-$env:VERSION.exe"
           function Wait-PrintFloor {
@@ -96,13 +107,48 @@ jobs:
           Wait-PrintFloor
           $names = (Invoke-RestMethod http://localhost:8765/api/printers).name
           if ($names -notcontains "Kept") { throw "the update lost the printers: $names" }
+      - name: Offered update (what the "Update to …" button does)
+        if: github.event_name != 'release'
+        run: |
+          $offer = (Resolve-Path build/offer).Path
+          $sha = (Get-FileHash "$offer\PrintFloor-Setup-99.0.0.exe" -Algorithm SHA256).Hash.ToLower()
+          @{ version = "99.0.0"; url = "http://127.0.0.1:8899/PrintFloor-Setup-99.0.0.exe"; sha256 = $sha
+             notes_url = "https://github.com/pomeroyfamily/pf-printfloor/releases" } | ConvertTo-Json | Set-Content "$offer\windows.json" -Encoding utf8
+          Start-Process python -ArgumentList "-m", "http.server", "8899", "--bind", "127.0.0.1", "--directory", $offer -WindowStyle Hidden
+          # point the installed PrintFloor at the pretend offer instead of GitHub
+          $xml = "$env:ProgramFiles\PrintFloor\PrintFloorService.xml"
+          (Get-Content $xml) -replace '(<env name="PRINTER_DASH_PORT".*/>)', '$1<env name="PF_UPDATE_URL" value="http://127.0.0.1:8899/windows.json"/>' | Set-Content $xml
+          Restart-Service PrintFloor
+          function Dump { Get-ChildItem "$env:ProgramData\PrintFloor\logs" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+                          schtasks /Query /TN "PrintFloor update" /V /FO LIST }
+          $st = $null
+          for ($i = 0; $i -lt 90; $i++) { try { $st = Invoke-RestMethod http://localhost:8765/api/update -TimeoutSec 5; if ($st.available) { break } } catch { }; Start-Sleep 1 }
+          if (-not $st.available -or $st.version -ne "99.0.0") { Dump; throw "the offer didn't show: $($st | ConvertTo-Json)" }
+          Invoke-RestMethod -Method Post http://localhost:8765/api/update/install | ConvertTo-Json | Write-Host
+          $v = ""
+          for ($i = 0; $i -lt 300 -and $v -ne "99.0.0"; $i++) { Start-Sleep 1; try { $v = (Invoke-RestMethod http://localhost:8765/api/about -TimeoutSec 3).version } catch { } }
+          if ($v -ne "99.0.0") { Dump; throw "PrintFloor didn't come back as 99.0.0 (got '$v')" }
+          $names = (Invoke-RestMethod http://localhost:8765/api/printers).name
+          if ($names -notcontains "Kept") { throw "the offered update lost the printers: $names" }
+          Write-Host "Offered update OK"
+      - name: Uninstall
+        run: |
           Start-Process "$env:ProgramFiles\PrintFloor\Uninstall PrintFloor.exe" -ArgumentList "/S" -Wait
           for ($i = 0; $i -lt 60 -and (Get-Service PrintFloor -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           if (Get-Service PrintFloor -ErrorAction SilentlyContinue) { throw "service still there after uninstall" }
           for ($i = 0; $i -lt 30 -and (Test-Path "$env:ProgramFiles\PrintFloor\PrintFloor"); $i++) { Start-Sleep 1 }
-          if (Test-Path "$env:ProgramFiles\PrintFloor\PrintFloor") { throw "program files left after uninstall" }
+          if (Test-Path "$env:ProgramFiles\PrintFloor\PrintFloor") {
+            Get-ChildItem -Recurse "$env:ProgramFiles\PrintFloor" | Select-Object -First 30 FullName | Format-Table -HideTableHeaders | Out-String | Write-Host
+            Get-Process | Where-Object { $_.Path -like "$env:ProgramFiles\PrintFloor*" -or $_.Path -like "$env:ProgramData\PrintFloor*" } |
+              Select-Object Id, Name, Path, StartTime | Format-Table | Out-String | Write-Host
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*PrintFloor*" } | Select-Object ProcessId, Name, CommandLine | Format-List | Out-String | Write-Host
+            throw "program files left after uninstall" }
           if (-not (Test-Path "$env:ProgramData\PrintFloor\dashboard.db")) { throw "uninstall deleted the printers" }
+          schtasks /Query /TN "PrintFloor update" 2>$null
+          if (-not $LASTEXITCODE) { throw "the update task is still there after uninstall" }
+          if (Test-Path "$env:ProgramData\PrintFloor\updates") { throw "downloaded updates left after uninstall" }
           Write-Host "Installer OK"
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: PrintFloor-Setup-${{ env.VERSION }}
