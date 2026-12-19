@@ -2,6 +2,16 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.22.0
+
+- **PrintFloor for Windows:** `PrintFloor-Setup-<version>.exe` on each release. Nothing else to install first (no
+  Python, no Docker). It runs as a Windows service (starts with the computer), opens itself to the home network in
+  Windows Firewall, and adds PrintFloor to the Start menu and desktop. Running a newer installer updates it;
+  printers and settings (`%ProgramData%\PrintFloor`) are kept on update and uninstall. Built and tested on Windows
+  by GitHub Actions (install, update, uninstall).
+- Your own apps can also be listed in `apps.txt` in the data folder (same `key|Name|http://address` form, one per
+  line), so an app installed on the same computer can add itself without changing PrintFloor's settings.
+
 ## 0.21.2
 
 - New look: the top bar stays put when you scroll the printers (it scrolled away on wide screens since 0.18.0). Screen test added (both looks, wide, desktop and phone).

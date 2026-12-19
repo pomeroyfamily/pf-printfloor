@@ -30,3 +30,6 @@ Thumbs.db
 # local screenshots
 /*.png
 node_modules
+
+# Windows build output (packaging/windows/build.py)
+build/

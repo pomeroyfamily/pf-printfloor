@@ -188,3 +188,20 @@ def test_streams_live_updates(tmp_path, monkeypatch):
 
 def test_page_loads_shell_script(client):
     assert "/static/shell.js?v=" in client.get("/").text
+
+
+def test_apps_file_in_the_data_folder_adds_apps(monkeypatch, tmp_path):
+    """An installer on the same computer (PrintQueue for Windows) adds itself through apps.txt."""
+    from app import config
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setenv("PF_APPS", "hub|PrintHub|http://h.test")
+    (tmp_path / "apps.txt").write_text("\ufeff# added by the PrintQueue installer\nqueue|PrintQueue|http://127.0.0.1:8775\n"
+                                       "hub|Other hub|http://other.test\n\nbad line\n", encoding="utf-8")
+    apps = {a.key: a for a in shell.apps_from_env()}
+    assert set(apps) == {"hub", "queue"}
+    assert apps["hub"].url == "http://h.test", "PF_APPS wins over the file"
+    assert apps["queue"].url == "http://127.0.0.1:8775"
+    assert [x["key"] for x in shell.switch_from_env()] == ["floor", "hub", "queue"]
+    monkeypatch.delenv("PF_APPS")
+    (tmp_path / "apps.txt").unlink()
+    assert shell.apps_from_env() == [] and shell.switch_from_env() == []
