@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.22.1
+
+- Windows: the page is read as UTF-8. On a Windows PC set to a Western-language code page, PrintFloor would not
+  start (the page's ✕ and … symbols); the test machines use UTF-8, which hid it. A test now checks every text
+  read and write says UTF-8.
+
 ## 0.22.0
 
 - **PrintFloor for Windows:** `PrintFloor-Setup-<version>.exe` on each release. Nothing else to install first (no

@@ -258,7 +258,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
     _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "theme.css", "look-b.css", "app.js", "files.js", "panel.js", "shell.js"))).hexdigest()[:10]
-    _page = (STATIC / "index.html").read_text().replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
+    _page = (STATIC / "index.html").read_text(encoding="utf-8").replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
         .replace('href="/static/theme.css"', f'href="/static/theme.css?v={_ver}"') \
         .replace('href="/static/look-b.css"', f'href="/static/look-b.css?v={_ver}"') \
         .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
