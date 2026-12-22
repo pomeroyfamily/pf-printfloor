@@ -4,7 +4,7 @@ import pytest
 
 from .conftest import WIDTHS
 
-LOOKS = ["old", "b"]
+LOOKS = ["b"]                  # the new look is the only look (0.24.0)
 VIEWS = {"old": ["full", "compact", "list"], "b": ["full", "compact", "lanes", "list"]}
 CASES = [(lk, v, w, h) for lk in LOOKS for v in VIEWS[lk] for (w, h) in (WIDTHS[0], WIDTHS[1], WIDTHS[3])]
 

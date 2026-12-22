@@ -3434,7 +3434,7 @@ $("#themeSeg").addEventListener("click", (e) => {
   try { localStorage.setItem("theme", b.dataset.themePick); } catch (_) { /* ignore */ }
   applyTheme(b.dataset.themePick);
 });
-// Labs: "Try the new look" (design B). Per browser; the default look stays until someone turns it on.
+// The look: design B, always (see below).
 function applyLook(on) {
   if (on) document.documentElement.dataset.look = "b"; else delete document.documentElement.dataset.look;
   if (!on && state.view === "lanes") { state.view = "full"; saveView(); applyView(); renderAll(); }   // Lanes is new-look only
@@ -3453,14 +3453,10 @@ $("#lnSize")?.addEventListener("input", (e) => {
   applyLnSize(e.target.value);
   try { localStorage.setItem("lnSize", e.target.value); } catch (_) { /* private mode */ }
 });
-let lookOn = false;
-try { lookOn = localStorage.getItem("look") === "b"; } catch (_) { /* private mode */ }
-applyLook(lookOn);
-$("#lookB")?.addEventListener("click", () => {
-  lookOn = !lookOn;
-  try { if (lookOn) localStorage.setItem("look", "b"); else localStorage.removeItem("look"); } catch (_) { /* ignore */ }
-  applyLook(lookOn);
-});
+// The new look (design B) is the only look since 0.24.0 (Danny 2026-12-21: "make this new design the default on them
+// all, get rid of the labs toggle"). The old look's CSS is still there underneath; data-look="b" is always on.
+try { localStorage.removeItem("look"); } catch (_) { /* private mode */ }
+applyLook(true);
 loadView();
 applyView();
 loadFilter();

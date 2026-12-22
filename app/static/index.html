@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look="b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F3F2F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#100D1C" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
-<script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; if (localStorage.getItem("look") === "b") document.documentElement.dataset.look = "b"; } catch (_) {}</script>
+<script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/theme.css">
 <link rel="stylesheet" href="/static/look-b.css">
@@ -103,11 +103,6 @@
             <button type="button" role="menuitemradio" data-theme-pick="light" aria-checked="false">Light</button>
             <button type="button" role="menuitemradio" data-theme-pick="dark" aria-checked="false">Dark</button>
           </div>
-        </div>
-        <div class="menu-row" role="group" aria-label="Labs">
-          <span>Labs</span>
-          <button type="button" class="labs-btn" role="menuitemcheckbox" id="lookB" aria-checked="false"
-                  title="Preview the new design in this browser. Turn it off to go back.">Try the new look<span class="labs-sw" aria-hidden="true"></span></button>
         </div>
       </div>
     </div>

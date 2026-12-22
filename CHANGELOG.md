@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.24.0
+
+- **The new look is the only look.** Settings › Labs › Try the new look is gone; every browser gets it (and the
+  apps inside PrintFloor follow). Lanes is always available.
+
 ## 0.23.1
 
 - Tap a **Paused** / **Failed** status to read why (when the printer gives a reason): the pill shows a small ⓘ and
