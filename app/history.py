@@ -235,6 +235,10 @@ class History:
         job = st.job
         sig = (job.file_name or job.name or "").strip()
         cur = self.open.get(cfg.id)
+        if not cur and st.state in END and sig:                # it ended while the dashboard wasn't running
+            cur = self._resume(cfg, key, sig, within=timedelta(days=4))
+            if cur:
+                self.open[cfg.id] = cur
 
         if st.state in ACTIVE and sig:
             if cur and cur.sig != sig:                         # a different job started: close the old one
@@ -275,11 +279,12 @@ class History:
             self.db.commit()
         return _Open(cur.lastrowid, sig, float(job.elapsed_s or 0))
 
-    def _resume(self, cfg, key, sig) -> Optional[_Open]:
+    def _resume(self, cfg, key, sig, within: Optional[timedelta] = None) -> Optional[_Open]:
         """Dashboard restarted mid-print: continue the open row for the same job."""
         with self.lock:
             r = self.db.execute("SELECT id, print_seconds, filament FROM jobs WHERE usage_key = ? AND ended_at IS NULL "
-                                "AND COALESCE(file_name, job_name) = ? ORDER BY id DESC LIMIT 1", (key, sig)).fetchone()
+                                "AND COALESCE(file_name, job_name) = ? AND started_at >= ? ORDER BY id DESC LIMIT 1",
+                                (key, sig, _iso(_now() - within) if within else "")).fetchone()
         if not r:
             return None
         o = _Open(r[0], sig, float(r[1]))
