@@ -1,4 +1,4 @@
-"""Labs: 'Try the new look' (design B) stays hidden unless turned on, and its CSS only applies under data-look="b"."""
+"""The new look (design B): the only look since 0.24.0 (data-look="b" always on); its CSS stays scoped under it."""
 import re
 from pathlib import Path
 
@@ -17,11 +17,12 @@ def test_look_b_css_is_scoped():
         assert '[data-look="b"]' in sel, f"unscoped rule in look-b.css: {sel}"
 
 
-def test_page_loads_look_b_last_and_starts_off():
+def test_page_loads_look_b_last_and_it_is_always_on():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.index("/static/theme.css") < html.index("/static/look-b.css")
-    assert 'id="lookB"' in html and 'aria-checked="false"' in html.split('id="lookB"')[1][:40]
-    assert 'localStorage.getItem("look") === "b"' in html
+    assert '<html lang="en" data-look="b">' in html
+    assert 'id="lookB"' not in html and "Labs" not in html                   # no switch any more (Danny 2026-12-21)
+    assert "applyLook(true);" in (STATIC / "app.js").read_text(encoding="utf-8")
 
 
 def test_fonts_ship_with_their_license():

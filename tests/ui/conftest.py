@@ -104,7 +104,7 @@ def browser():
 class Screen:
     """One browser window at a size, look and theme, with the page's errors collected."""
 
-    def __init__(self, browser, url, w, h, look="old", dark=True, store=None, axe=False):
+    def __init__(self, browser, url, w, h, look="b", dark=True, store=None, axe=False):
         phone = w < 560
         # axe=True: the accessibility checker is added to the page, which the page's security policy would block
         self.ctx = browser.new_context(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light",

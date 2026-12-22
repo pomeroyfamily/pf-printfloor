@@ -6,7 +6,7 @@ import pytest
 
 from .conftest import AXE, WIDTHS
 
-LOOKS = ["old", "b"]
+LOOKS = ["b"]                  # the new look is the only look (0.24.0)
 VIEWS = {"old": ["full", "list"], "b": ["full", "lanes", "list"]}
 
 TABBABLE = """[...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
