@@ -113,7 +113,7 @@ def run_installer_as_system(paths: list[Path]) -> None:
     installer stops the service, and the service wrapper ends its child processes when it stops)."""
     script = paths[0].parent / "run-update.cmd"
     lines = "@echo off\r\n" + "".join(f'"{p}" /S\r\n' for p in paths)
-    script.write_text(lines, encoding="utf-8")
+    script.write_text(lines, encoding="utf-8", newline="")     # already \r\n; no doubling on Windows
     cmd = f'"{script}"'
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     for args in (["schtasks", "/Create", "/TN", TASK, "/TR", cmd, "/SC", "ONCE", "/ST", "00:00", "/RU", "SYSTEM",
