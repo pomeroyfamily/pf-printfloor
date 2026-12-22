@@ -146,7 +146,7 @@ only.
 
 - **Update:** when the maintainer offers a new version, an **Update to …** button shows in PrintFloor's top bar:
   click it and PrintFloor updates itself and comes back in about a minute. Not every release is offered, only the
-  ones marked for Windows. You can also run a newer installer yourself any time. Printers and settings are kept
+  ones marked for Windows. Apps installed next to PrintFloor by their own installer can be updated with the same click. You can also run a newer installer yourself any time. Printers and settings are kept
   either way. To turn the update check off, add `<env name="PF_UPDATES" value="0"/>` (see below).
 - **Uninstall:** Windows Settings → Apps → PrintFloor. It asks whether to delete your printers and settings
   (kept unless you say yes).
