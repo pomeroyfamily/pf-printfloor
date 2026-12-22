@@ -219,3 +219,22 @@ def test_average_job_time_ignores_the_running_job(env):
     run(h, cfg, clk, [st(JobState.PRINTING, name="C")] * 3)          # still printing: not in the average
     u = h.usage(key)
     assert u["tracked_jobs"] == 3 and u["avg_jobs"] == 2 and u["avg_job_seconds"] == pytest.approx(sum(done) / 2)
+
+
+def test_a_print_that_ends_while_the_dashboard_is_off_still_counts_once(env):
+    h, cfg, clk = env
+    run(h, cfg, clk, [st(JobState.PRINTING)] * 3)
+    h2 = H.History(h.db, h.lock)                                    # dashboard restarted, the print ended meanwhile
+    clk.tick(1800)
+    (e,) = run(h2, cfg, clk, [st(JobState.FINISHED, elapsed=2000)] * 3)
+    assert e["type"] == "job_ended" and e["result"] == "finished" and e["file_name"] == "Benchy.3mf"
+    (job,) = h2.jobs()
+    assert job["result"] == "finished" and job["print_seconds"] == 2000 and job["id"] == e["job_id"]
+    assert run(H.History(h.db, h.lock), cfg, clk, [st(JobState.FINISHED)] * 2) == []         # known by now
+
+
+def test_an_old_unfinished_row_is_not_todays_print(env):
+    h, cfg, clk = env
+    run(h, cfg, clk, [st(JobState.PRINTING)] * 2)
+    clk.tick(10 * 86400)
+    assert run(H.History(h.db, h.lock), cfg, clk, [st(JobState.FINISHED)] * 2) == []

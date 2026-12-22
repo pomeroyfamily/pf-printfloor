@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.25.1
+
+- A print that finishes, fails or is cancelled while PrintFloor is off (an update, a restart) is now recorded, and
+  alerted, as soon as it's back. Before, it stayed "running" in the history and no one was told.
+
 ## 0.25.0
 
 - Windows offered updates can include apps installed next to PrintFloor (listed in `apps.txt` by their own
