@@ -149,7 +149,7 @@ jobs:
           if (Test-Path "$env:ProgramData\PrintFloor\updates") { throw "downloaded updates left after uninstall" }
           Write-Host "Installer OK"
           exit 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PrintFloor-Setup-${{ env.VERSION }}
           path: build/windows/PrintFloor-Setup-*.exe
