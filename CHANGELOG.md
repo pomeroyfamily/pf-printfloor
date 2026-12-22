@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.25.0
+
+- Windows offered updates can include apps installed next to PrintFloor (listed in `apps.txt` by their own
+  installer): the offer names each app's version and installer, and one **Update** click installs PrintFloor and
+  those apps in turn. An app is only updated where it's installed and older than offered; when only an app has an
+  update the button says **Update <App> to X**. "Offer update" takes an optional PrintQueue version.
+
 ## 0.24.0
 
 - **The new look is the only look.** Settings › Labs › Try the new look is gone; every browser gets it (and the

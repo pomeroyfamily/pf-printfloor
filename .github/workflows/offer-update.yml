@@ -2,6 +2,9 @@
 # PrintFloor for Windows; other releases don't. Run it from Actions → "Offer update" → Run workflow, after the
 # release's PrintFloor-Setup-<version>.exe is attached (the Windows workflow does that when a release is published).
 # It writes windows.json on the `updates` branch, which the installs check every few hours (app/updates.py).
+# Optional: a PrintQueue version too. Its installer is copied from PrintQueue's (private) release onto this PrintFloor
+# release, and installs that have PrintQueue get it with the same button. Needs the PQ_READ_TOKEN secret: a
+# fine-grained token with read-only Contents access to pomeroyfamily/pf-printqueue (Settings › Secrets › Actions).
 name: Offer update
 
 on:
@@ -10,6 +13,10 @@ on:
       version:
         description: "Version to offer, e.g. 0.23.0 (its release must have PrintFloor-Setup-<version>.exe)"
         required: true
+      pq_version:
+        description: "PrintQueue version to offer with it, e.g. 1.14.1 (optional; its release must have PrintQueue-Setup-<version>.exe)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -25,6 +32,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
+          PQ_VERSION: ${{ inputs.pq_version }}
+          PQ_TOKEN: ${{ secrets.PQ_READ_TOKEN }}
         run: |
           set -euo pipefail
           VERSION="${VERSION#v}"
@@ -36,17 +45,31 @@ jobs:
           SHA=$(sha256sum "dl/$ASSET" | cut -d' ' -f1)
           URL="https://github.com/$REPO/releases/download/v$VERSION/$ASSET"
           curl -fsIL "$URL" > /dev/null || { echo "::error::$URL can't be downloaded publicly"; exit 1; }
+          APPS='{}'
+          PQ_VERSION="${PQ_VERSION#v}"
+          if [ -n "$PQ_VERSION" ]; then
+            [[ "$PQ_VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::not a version: $PQ_VERSION"; exit 1; }
+            [ -n "$PQ_TOKEN" ] || { echo "::error::add the PQ_READ_TOKEN secret (read-only Contents on pf-printqueue) first"; exit 1; }
+            PQ_ASSET="PrintQueue-Setup-$PQ_VERSION.exe"
+            GH_TOKEN="$PQ_TOKEN" gh release download "v$PQ_VERSION" -R pomeroyfamily/pf-printqueue -p "$PQ_ASSET" -D dl \
+              || { echo "::error::PrintQueue release v$PQ_VERSION has no $PQ_ASSET yet"; exit 1; }
+            gh release upload "v$VERSION" "dl/$PQ_ASSET" -R "$REPO" --clobber
+            PQ_SHA=$(sha256sum "dl/$PQ_ASSET" | cut -d' ' -f1)
+            PQ_URL="https://github.com/$REPO/releases/download/v$VERSION/$PQ_ASSET"
+            curl -fsIL "$PQ_URL" > /dev/null || { echo "::error::$PQ_URL can't be downloaded publicly"; exit 1; }
+            APPS=$(jq -n --arg v "$PQ_VERSION" --arg u "$PQ_URL" --arg s "$PQ_SHA" '{queue: {name: "PrintQueue", version: $v, url: $u, sha256: $s}}')
+          fi
           git init -q offer && cd offer
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git"
           git fetch -q --depth 1 origin updates && git checkout -q -b updates FETCH_HEAD || git checkout -q --orphan updates
           jq -n --arg v "$VERSION" --arg u "$URL" --arg s "$SHA" \
-                --arg n "https://github.com/$REPO/releases/tag/v$VERSION" --arg t "$(date -u +%FT%TZ)" \
-                '{version: $v, url: $u, sha256: $s, notes_url: $n, offered_at: $t}' > windows.json
+                --arg n "https://github.com/$REPO/releases/tag/v$VERSION" --arg t "$(date -u +%FT%TZ)" --argjson apps "$APPS" \
+                '{version: $v, url: $u, sha256: $s, notes_url: $n, offered_at: $t, apps: $apps}' > windows.json
           cat windows.json
           printf '%s\n' "What PrintFloor for Windows is offered (written by the Offer update workflow)." > README.md
           git add windows.json README.md
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -qm "Offer PrintFloor $VERSION to Windows installs"
           git push -q origin HEAD:updates
-          echo "### Offered PrintFloor $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Offered PrintFloor $VERSION${PQ_VERSION:+ and PrintQueue $PQ_VERSION}" >> "$GITHUB_STEP_SUMMARY"
           echo "Windows installs show **Update to $VERSION** within about 6 hours (or right away on a restart)." >> "$GITHUB_STEP_SUMMARY"

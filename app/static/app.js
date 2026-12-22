@@ -3601,7 +3601,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------------------------------------------------------------- offered updates (PrintFloor for Windows)
 // Only a version the maintainer offers shows up here (app/updates.py). Update runs the installer; the page waits for
-// PrintFloor to come back with the new version, then reloads.
+// PrintFloor (and any app updated with it, e.g. one listed in apps.txt) to come back on the new versions, then reloads.
 (function updates() {
   const btn = $("#updateBtn"), dlg = $("#updateDlg"), yes = $("#updateYes");
   if (!btn || !dlg) return;
@@ -3609,12 +3609,17 @@ document.addEventListener("keydown", (e) => {
   const show = (st) => {
     offer = st && st.available ? st : null;
     btn.hidden = !offer && !waiting;
-    if (offer && !waiting) { btn.textContent = `Update to ${offer.version}`; btn.disabled = false; }
+    if (offer && !waiting) {
+      const only = offer.parts?.length === 1 && offer.parts[0].key !== "floor" ? offer.parts[0] : null;
+      btn.textContent = only ? `Update ${only.name} to ${only.to}` : `Update to ${offer.version}`;
+      btn.disabled = false;
+    }
   };
   const look = () => api("GET", "/api/update").then((st) => { if (st.enabled) show(st); }).catch(() => {});
   btn.addEventListener("click", () => {
     if (!offer || waiting) return;
-    $("#updateText").textContent = `PrintFloor ${offer.version} is ready (you have ${offer.current}).`;
+    const parts = offer.parts?.length ? offer.parts : [{ name: "PrintFloor", from: offer.current, to: offer.version }];
+    $("#updateText").textContent = parts.map((p) => `${p.name} ${p.to} is ready (you have ${p.from}).`).join(" ");
     const notes = $("#updateNotes");
     notes.hidden = !offer.notes_url;
     if (offer.notes_url) notes.href = offer.notes_url;
@@ -3633,7 +3638,7 @@ document.addEventListener("keydown", (e) => {
       $("#updateText").textContent = `Couldn't update: ${e.message}`;
       return;
     }
-    const target = offer.version;
+    const parts = offer.parts?.length ? offer.parts : [{ key: "floor", to: offer.version }];
     waiting = true;
     dlg.close();
     btn.textContent = "Updating…";
@@ -3642,8 +3647,10 @@ document.addEventListener("keydown", (e) => {
     const started = Date.now();
     const poll = async () => {
       try {
-        const a = await api("GET", "/api/about");
-        if (a.version === target) { location.reload(); return; }
+        let st = await api("GET", "/api/update");
+        const done = (x) => parts.every((p) => (p.key === "floor" ? x.current : x.installed?.[p.key]) === p.to);
+        if (!done(st) && !st.installing) st = await api("POST", "/api/update/check");   // back up: look again
+        if (done(st)) { location.reload(); return; }
       } catch (_) { /* restarting */ }
       if (Date.now() - started > 10 * 60 * 1000) { waiting = false; btn.textContent = "Update didn't finish: try again"; btn.disabled = false; return; }
       setTimeout(poll, 3000);

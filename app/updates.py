@@ -6,6 +6,10 @@ newer version, the top bar shows "Update to …". One click downloads the instal
 silently as SYSTEM through a one-time scheduled task (outside the PrintFloor service, which the installer stops and
 starts again). Printers and settings are kept. Other releases are never offered.
 
+The offer can also name apps installed next to PrintFloor (listed in ``apps.txt`` by their own installer), each
+under ``apps.<key>`` with its own version, installer URL and SHA-256. One click then updates PrintFloor and those apps
+together; an app is only updated where it's installed and older than offered.
+
 Off unless PrintFloor runs from the Windows installer (or ``PF_UPDATES=1``). ``PF_UPDATE_URL`` points at another
 manifest (tests).
 """
@@ -62,13 +66,7 @@ def _fetch(url: str, timeout: float = 20) -> bytes:
         return r.read()
 
 
-def parse_manifest(raw: bytes, custom_source: bool = False) -> dict:
-    try:
-        m = json.loads(raw.decode("utf-8-sig"))
-    except (ValueError, UnicodeDecodeError) as e:
-        raise UpdateError(f"update info unreadable: {e}") from None
-    if not isinstance(m, dict):
-        raise UpdateError("update info unreadable")
+def _part(m: dict, custom_source: bool) -> dict:
     version, url, sha = str(m.get("version", "")).strip(), str(m.get("url", "")).strip(), str(m.get("sha256", ""))
     if not re.fullmatch(r"\d+(\.\d+){1,3}", version):
         raise UpdateError("update info has no version")
@@ -77,14 +75,46 @@ def parse_manifest(raw: bytes, custom_source: bool = False) -> dict:
     # only PrintFloor's own releases (a manifest from PF_UPDATE_URL, for tests, may point anywhere)
     if not (url.startswith(INSTALLER_PREFIX) or (custom_source and re.match(r"https?://", url))):
         raise UpdateError("update info points somewhere unexpected")
-    return {"version": version, "url": url, "sha256": sha.lower(), "notes_url": str(m.get("notes_url") or ""),
-            "offered_at": str(m.get("offered_at") or "")}
+    return {"version": version, "url": url, "sha256": sha.lower()}
 
 
-def run_installer_as_system(path: Path) -> None:
-    """Start the installer silently as SYSTEM, outside this service (the installer stops the service, and the
-    service wrapper ends its child processes when it stops)."""
-    cmd = f'"{path}" /S'
+def parse_manifest(raw: bytes, custom_source: bool = False) -> dict:
+    try:
+        m = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, UnicodeDecodeError) as e:
+        raise UpdateError(f"update info unreadable: {e}") from None
+    if not isinstance(m, dict):
+        raise UpdateError("update info unreadable")
+    out = _part(m, custom_source)
+    out.update(notes_url=str(m.get("notes_url") or ""), offered_at=str(m.get("offered_at") or ""), apps={})
+    for key, a in (m.get("apps") or {}).items():
+        if not (isinstance(a, dict) and re.fullmatch(r"[a-z][a-z0-9-]{0,19}", str(key))):
+            raise UpdateError("update info names an app oddly")
+        out["apps"][key] = {**_part(a, custom_source), "name": str(a.get("name") or key)[:40]}
+    return out
+
+
+def app_version(key: str, timeout: float = 3) -> Optional[str]:
+    """The version of an app PrintFloor shows (from apps.txt / PF_APPS), asked over its own /api/about; None when it
+    isn't set up here or doesn't answer."""
+    from . import shell
+    app = next((a for a in shell.apps_from_env() if a.key == key), None)
+    if not app:
+        return None
+    try:
+        v = json.loads(_fetch(app.url + "/api/about", timeout=timeout)).get("version")
+        return str(v) if v else None
+    except Exception:
+        return None
+
+
+def run_installer_as_system(paths: list[Path]) -> None:
+    """Run the installers silently, one after the other (PrintFloor first), as SYSTEM, outside this service (an
+    installer stops the service, and the service wrapper ends its child processes when it stops)."""
+    script = paths[0].parent / "run-update.cmd"
+    lines = "@echo off\r\n" + "".join(f'"{p}" /S\r\n' for p in paths)
+    script.write_text(lines, encoding="utf-8")
+    cmd = f'"{script}"'
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     for args in (["schtasks", "/Create", "/TN", TASK, "/TR", cmd, "/SC", "ONCE", "/ST", "00:00", "/RU", "SYSTEM",
                   "/RL", "HIGHEST", "/F"], ["schtasks", "/Run", "/TN", TASK]):
@@ -95,22 +125,41 @@ def run_installer_as_system(path: Path) -> None:
 
 class Updater:
     def __init__(self, fetch: Callable[[str], bytes] = _fetch,
-                 launcher: Callable[[Path], None] = run_installer_as_system) -> None:
+                 launcher: Callable[[list[Path]], None] = run_installer_as_system,
+                 versions: Callable[[str], Optional[str]] = app_version) -> None:
         self.url = os.environ.get("PF_UPDATE_URL") or MANIFEST_URL
         self.custom = bool(os.environ.get("PF_UPDATE_URL"))
         self.fetch = fetch
         self.launcher = launcher
+        self.versions = versions
+        self.installed: dict[str, str] = {}          # app key -> version found here at the last check
         self.offer: Optional[dict] = None
         self.checked_at: Optional[float] = None
         self.error = ""
         self.installing = False
         self._task: Optional[asyncio.Task] = None
 
+    def parts(self) -> list[dict]:
+        """What one click would update: PrintFloor and/or apps installed here, each older than offered."""
+        o = self.offer
+        if not (enabled() and o):
+            return []
+        out = []
+        if newer(o["version"]):
+            out.append({"key": "floor", "name": "PrintFloor", "from": __version__, "to": o["version"], **o})
+        for key, a in o.get("apps", {}).items():
+            have = self.installed.get(key)
+            if have and newer(a["version"], have):
+                out.append({"key": key, "from": have, "to": a["version"], **a})
+        return out
+
     def state(self) -> dict[str, Any]:
-        on = enabled()
-        offer = self.offer if on and self.offer and newer(self.offer["version"]) else None
-        return {"enabled": on, "current": __version__, "available": bool(offer),
-                "version": offer["version"] if offer else None, "notes_url": offer["notes_url"] if offer else None,
+        parts = self.parts()
+        floor = next((p for p in parts if p["key"] == "floor"), None)
+        return {"enabled": enabled(), "current": __version__, "available": bool(parts),
+                "version": floor["to"] if floor else None, "notes_url": (self.offer or {}).get("notes_url") if parts else None,
+                "parts": [{"key": p["key"], "name": p["name"], "from": p["from"], "to": p["to"]} for p in parts],
+                "installed": dict(self.installed),
                 "checked_at": self.checked_at, "error": self.error, "installing": self.installing}
 
     async def check(self) -> dict:
@@ -118,6 +167,12 @@ class Updater:
             raw = await asyncio.to_thread(self.fetch, self.url)
             self.offer = parse_manifest(raw, self.custom)
             self.error = ""
+            for key in self.offer["apps"]:
+                v = await asyncio.to_thread(self.versions, key)
+                if v:
+                    self.installed[key] = v
+                else:
+                    self.installed.pop(key, None)
         except UpdateError as e:
             self.error = str(e)
         except Exception as e:                                   # offline, GitHub down: try again later
@@ -130,27 +185,31 @@ class Updater:
             raise UpdateError("updates are only for PrintFloor installed on Windows")
         if self.installing:
             return self.state()
-        if not self.offer or not newer(self.offer["version"]):
+        if not self.parts():
             await self.check()
-        offer = self.offer
-        if not offer or not newer(offer["version"]):
+        parts = self.parts()
+        if not parts:
             raise UpdateError("no update is offered")
         self.installing = True
         try:
-            data = await asyncio.to_thread(self.fetch, offer["url"])
-            if hashlib.sha256(data).hexdigest() != offer["sha256"]:
-                raise UpdateError("the downloaded installer doesn't match; nothing was changed")
             folder = config.DATA_DIR / "updates"
             folder.mkdir(parents=True, exist_ok=True)
-            for old in folder.glob("PrintFloor-Setup-*.exe"):
+            for old in [*folder.glob("*-Setup-*.exe"), folder / "run-update.cmd"]:
                 try:
-                    old.unlink()
+                    old.unlink(missing_ok=True)
                 except OSError:
                     pass                    # still open somewhere; the next update tries again
-            path = folder / f"PrintFloor-Setup-{offer['version']}.exe"
-            path.write_bytes(data)
-            await asyncio.to_thread(self.launcher, path)
-            log.info("updating to %s", offer["version"])
+            paths = []
+            for p in parts:                 # every installer downloaded and checked before anything runs
+                data = await asyncio.to_thread(self.fetch, p["url"])
+                if hashlib.sha256(data).hexdigest() != p["sha256"]:
+                    raise UpdateError(f"the downloaded {p['name']} installer doesn't match; nothing was changed")
+                stem = re.sub(r"[^A-Za-z0-9]+", "", p["name"]) or p["key"]
+                path = folder / f"{stem}-Setup-{p['to']}.exe"
+                path.write_bytes(data)
+                paths.append(path)
+            await asyncio.to_thread(self.launcher, paths)
+            log.info("updating %s", ", ".join(f"{p['name']} to {p['to']}" for p in parts))
         except Exception:
             self.installing = False
             raise
