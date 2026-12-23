@@ -838,6 +838,8 @@ function renderFilters() {
   const fc = $("#filterChips");
   if (fc.childNodes.length) morph(fc, chips); else fc.innerHTML = chips;
   $("#filtersBtn").textContent = act.length ? `Filters (${act.length})` : "Filters";
+  $("#foldDot").hidden = !act.length;          // small windows: Filters is folded away, so its button shows a dot
+  $("#foldBtn").setAttribute("aria-label", act.length ? `Filter, group and sort (${act.length} filter${act.length === 1 ? "" : "s"} on)` : "Filter, group and sort");
   if (!$("#filtersPop").hidden) renderFiltersPop();
 }
 function renderFiltersPop() {
@@ -979,6 +981,16 @@ function sideAuto({ side, lock, key, attr, active = () => true, whenOff = () => 
   return { render };
 }
 
+
+$("#foldBtn").addEventListener("click", () => {
+  const open = document.body.dataset.fold !== "open";
+  document.body.dataset.fold = open ? "open" : "";
+  $("#foldBtn").setAttribute("aria-expanded", String(open));
+});
+// what the search over everything (find.js) knows about the printers, and how it opens one
+window.pfPrinters = () => state.printers.map((p) => ({ id: p.id, name: p.name, model: p.model || "", maker: p.maker || "",
+  location: locItems().find((l) => l.id === locOf(p))?.name || "", state: p.status?.state || "", job: p.status?.job?.name || "" }));
+window.pfOpenPrinter = (id) => openDetails(id);
 
 // ---------------------------------------------------------------- Group: one lane per status / maker / model / location
 function renderGroupBtn() {

@@ -259,7 +259,7 @@ Environment variables:
 | `PF_PATHS` | *(empty)* | Your model folders, for **Browse** in a printer's control panel (start a file from your drive): how your computers show a folder = where it's mounted in the container, e.g. `'Y:\=/models'`; several separated by `;`. Browse shows them as drives (`Y:\`) with List or Icons view. Mount the folder read-only (`- /path/to/models:/models:ro`). The older name `PQ_PATHS` works too. |
 | `PF_DEMO` | *(off)* | `1` fills an **empty** dashboard with pretend printers to try it out ([Try it without a printer](#try-it-without-a-printer)). |
 | `PF_UPDATES` | *(on for the Windows installer)* | `0` turns off the check for offered updates (Windows only; see [Windows (easiest)](#windows-easiest)). |
-| `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
+| `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Names that start with Print are shown without it (PrintQueue: Queue). Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
 Everything else is configured in the app, under **Settings** → PrintFloor:
 
@@ -342,6 +342,10 @@ What an app needs to look right inside PrintFloor:
   cookies are moved under `/<key>/` automatically.
 - Optional: hide its own title bar when the address has `?shell=1`.
 - Optional: hash routes (`#/calendar`) — PrintFloor shows them in its address (`/#notes/calendar`).
+- Optional: be found by **Search everything** (the magnifier in the top bar, or Ctrl+K): answer `GET api/find?q=words`
+  with `{"items": [{"kind": "Note", "title": "Paint colors", "sub": "Garage", "to": "#/note/7"}]}`. `to` is one of the
+  app's hash routes. PrintFloor asks every app at once and shows what comes back with its own printers; an app that
+  has no `api/find` is left out, and one that answers 401 gets "Log in to … to search it".
 - Optional: read the theme from `localStorage["theme"]` (`light`, `dark`, anything else = follow the system).
   PrintFloor also sets `data-theme` on the app's `<html>` when you change it.
 - Optional link to another app: `window.top.pfShell?.open("notes", "#/page")`.

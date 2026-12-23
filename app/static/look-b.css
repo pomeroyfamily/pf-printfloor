@@ -231,3 +231,39 @@
 /* another app showing: its frame goes to the window's edge, where its scroll bar is; the bar above keeps that room */
 :root:root[data-look="b"]:has(> body[data-app]:not([data-app=""])) { scrollbar-gutter: auto; }
 :root:root:root[data-look="b"] body[data-app]:not([data-app=""]) .top { padding-right: calc(var(--page-x) + var(--sbw, 0px)); }
+
+/* ---------------------------------------------------------------- one search over everything (find.js) */
+@media (min-width: 900px) { :root[data-look="b"] .top .find-btn { order: 3; width: 36px; height: 36px; }
+  :root[data-look="b"] .top-actions:has(> .mode-seg:not([hidden])) .side-add { order: 3; } }
+@media (max-width: 899px) { :root[data-look="b"] .top .find-btn { order: 2; flex: none; width: 40px; height: 40px; } }
+:root:root:root[data-look="b"] dialog.find-dlg { margin-top: min(12dvh, 110px); }
+:root[data-look="b"] .find-head { display: flex; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+:root:root:root[data-look="b"] .find-head input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; font-size: 17px; }
+:root[data-look="b"] .find-head .btn { min-height: 44px; }
+:root[data-look="b"] .find-body { display: block; padding: 8px; }
+:root[data-look="b"] .find-name { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+:root[data-look="b"] .find-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 7px 10px; border: 0; border-radius: 8px; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+:root[data-look="b"] .find-row[aria-selected="true"] { background: var(--violet-soft); }
+:root[data-look="b"] .find-words { flex: 1; min-width: 0; display: grid; } :root[data-look="b"] .find-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-look="b"] .find-words b { font-weight: 600; } :root[data-look="b"] .find-words small { font-size: 13px; color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+:root[data-look="b"] .find-kind { flex: none; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 12px; color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+:root[data-look="b"] .find-note { margin: 0; padding: 10px; color: var(--muted); }
+
+/* ---------------------------------------------------------------- small windows: Filters, Group and Sort fold behind one button */
+:root[data-look="b"] .fold-btn { display: none; }
+@media (max-width: 899px) {
+  :root[data-look="b"] .fold-btn { display: grid; place-items: center; position: relative; flex: none; width: 40px; height: 40px; color: var(--ink); }
+  :root:root:root[data-look="b"] .top .tools { order: 6; }
+  :root:root:root[data-look="b"] body:not([data-fold="open"]) .top .tools { display: none; }
+  :root[data-look="b"] .fold-btn[aria-expanded="true"] { background: var(--violet-soft); color: var(--violet-ink); }
+  :root:root:root[data-look="b"] .top .floor-tools { flex-wrap: nowrap; }
+  :root:root:root[data-look="b"] body[data-view="lanes"] .top .floor-tools { flex-wrap: wrap; }
+  :root:root:root[data-look="b"] .top .floor-tools .size-seg { flex: 1 1 0; min-width: 0; display: flex; }
+}
+@media (max-width: 559px) {
+  :root:root:root[data-look="b"] .top .floor-tools .size-seg button { flex: 1 0 auto; padding: 0 8px; }
+  :root:root:root[data-look="b"] .top .floor-tools .cam-btn { padding: 0 10px; }
+}
+:root[data-look="b"] .top .find-btn { color: var(--ink); display: grid; place-items: center; }
+:root[data-look="b"] .top .find-btn[hidden] { display: none; }
