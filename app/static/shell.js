@@ -151,6 +151,32 @@
     }
   }
 
+  // The version of everything, next to each name in the Settings menu; asked again each time it opens. An app answers
+  // api/version (or api/status) with {"version": "1.2.3"}; one that doesn't shows nothing.
+  function stamp(sub, text) {
+    const b = sub?.querySelector(".sub-btn");
+    if (!b) return;
+    let v = b.querySelector(".app-ver");
+    if (!v) { v = document.createElement("span"); v.className = "app-ver"; b.append(v); }
+    v.textContent = text;
+  }
+  async function versionAt(base, tries) {
+    for (const t of tries) {
+      try {
+        const r = await fetch(`${base}${t}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        if (r.status === 502) return "not answering";
+        if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) continue;
+        const v = (await r.json()).version;
+        if (typeof v === "string" && v) return v.slice(0, 20);
+      } catch (_) { /* try the next */ }
+    }
+    return "";
+  }
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    versionAt("/api/", ["about"]).then((v) => stamp(document.querySelector('[data-sub="floor"]'), v));
+    for (const a of apps.values()) versionAt(`/${a.key}/api/`, ["version", "status"]).then((v) => stamp(a.sub, v));
+  });
+
   // "PrintQueue" is "Queue" in the switch and the menu: every app here starts with Print, so the word only takes room
   const short = (name) => { const s = name.replace(/^print\s*(?=\S)/i, ""); return s[0].toUpperCase() + s.slice(1); };
 

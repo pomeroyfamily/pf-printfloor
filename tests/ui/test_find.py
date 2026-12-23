@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from app import __version__
+
 from .conftest import Screen, _start
 
 SIZES = [(1440, 900), (390, 844)]
@@ -24,6 +26,8 @@ class _App(http.server.BaseHTTPRequestHandler):
             notes = [{"kind": "Note", "title": "Owl <b>colors</b>", "sub": "Garage", "to": "#/note/7"},
                      {"kind": "Note", "title": "Owl sizes", "sub": "", "to": "javascript:alert(1)"}]
             body = json.dumps({"items": notes if q == "owl" else []}).encode()
+        if u.path == "/api/status":
+            kind, body = "application/json", b'{"version": "1.2.3"}'
         self.send_response(code)
         self.send_header("content-type", kind)
         self.end_headers()
@@ -63,6 +67,15 @@ def test_short_names_in_the_switch_and_the_menu(s):
     assert s.page.get_attribute('#modeSeg [data-mode="app:notes"]', "title") == "PrintNotes"
     s.press("#settingsBtn")
     assert [t.split("\n")[0] for t in s.page.locator(".sub-btn").all_inner_texts()] == ["Floor", "Notes", "Shop"]
+
+
+def test_versions_in_the_settings_menu(s):
+    s.press("#settingsBtn")
+    s.page.wait_for_timeout(900)
+    assert s.page.inner_text('[data-sub="floor"] .app-ver') == __version__
+    assert s.page.inner_text('[data-sub="app:notes"] .app-ver') == "1.2.3"           # no api/version: its api/status
+    assert s.page.inner_text('[data-sub="app:down"] .app-ver') == "not answering"
+    assert s.check(s.page.query_selector("#settingsMenu")) == []
 
 
 def test_find_a_note_and_a_printer(s):

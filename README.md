@@ -346,6 +346,8 @@ What an app needs to look right inside PrintFloor:
   with `{"items": [{"kind": "Note", "title": "Paint colors", "sub": "Garage", "to": "#/note/7"}]}`. `to` is one of the
   app's hash routes. PrintFloor asks every app at once and shows what comes back with its own printers; an app that
   has no `api/find` is left out, and one that answers 401 gets "Log in to … to search it".
+- Optional: show its version next to its name in PrintFloor's Settings menu: answer `GET api/version` (or
+  `api/status`) with `{"version": "1.2.3"}`.
 - Optional: read the theme from `localStorage["theme"]` (`light`, `dark`, anything else = follow the system).
   PrintFloor also sets `data-theme` on the app's `<html>` when you change it.
 - Optional link to another app: `window.top.pfShell?.open("notes", "#/page")`.
