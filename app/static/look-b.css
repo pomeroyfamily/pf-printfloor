@@ -267,3 +267,6 @@
 }
 :root[data-look="b"] .top .find-btn { color: var(--ink); display: grid; place-items: center; }
 :root[data-look="b"] .top .find-btn[hidden] { display: none; }
+
+/* "PrintQueue was updated · Reload" (shell.js) */
+:root:root:root[data-look="b"] .renew:not([hidden]) { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; width: max-content; }

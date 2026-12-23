@@ -48,6 +48,8 @@
       } catch (_) { /* another address: nothing to follow */ }
       if (current === a.key) syncAddress(false);
     });
+    // the version this page came with (see renew)
+    f.addEventListener("load", () => { a.opened = ""; versionAt(`/${a.key}/api/`, ["version", "status"]).then((v) => { if (isVersion(v)) a.opened = v; }); });
     // a reload starts a new page: its old settings items are gone until it adds them again
     f.addEventListener("load", () => {
       let doc = null; try { doc = f.contentDocument; } catch (_) { /* another address */ }
@@ -76,6 +78,7 @@
     window.scrollTo(0, 0);
     syncAddress(push);
     window.syncMode?.();
+    if (existed) renew(true); else note.hidden = stale !== "floor";
     return true;
   }
   function hide(push = true) {
@@ -87,6 +90,7 @@
     document.getElementById("grid").hidden = document.body.dataset.wall === "1";
     syncAddress(push);
     window.syncMode?.();
+    if (stale !== "floor") note.hidden = true;
   }
 
   // cross-app links from inside an app: window.top.pfShell.open("queue", "#/ticket/12")
@@ -150,6 +154,66 @@
       list.insertBefore(sep, first);
     }
   }
+
+  // The version of everything, next to each name in the Settings menu; asked again each time it opens. An app answers
+  // api/version (or api/status) with {"version": "1.2.3"}; one that doesn't shows nothing.
+  function stamp(sub, text) {
+    const b = sub?.querySelector(".sub-btn");
+    if (!b) return;
+    let v = b.querySelector(".app-ver");
+    if (!v) { v = document.createElement("span"); v.className = "app-ver"; b.append(v); }
+    v.textContent = text;
+  }
+  async function versionAt(base, tries) {
+    for (const t of tries) {
+      try {
+        const r = await fetch(`${base}${t}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        if (r.status === 502) return "not answering";
+        if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) continue;
+        const v = (await r.json()).version;
+        if (typeof v === "string" && v) return v.slice(0, 20);
+      } catch (_) { /* try the next */ }
+    }
+    return "";
+  }
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    versionAt("/api/", ["about"]).then((v) => stamp(document.querySelector('[data-sub="floor"]'), v));
+    for (const a of apps.values()) versionAt(`/${a.key}/api/`, ["version", "status"]).then((v) => stamp(a.sub, v));
+  });
+
+  // Updated since this page was opened (tabs keep their page, so an update isn't seen until a reload): say so, and
+  // reload when asked, never by itself. Something may be half typed.
+  const seen = { floor: "" };
+  const isVersion = (v) => /^\d/.test(v);
+  const note = document.createElement("div");
+  note.className = "toast renew"; note.id = "renew"; note.setAttribute("role", "status"); note.hidden = true;
+  const noteSay = document.createElement("span"), noteBtn = document.createElement("button");
+  noteBtn.type = "button"; noteBtn.className = "btn primary"; noteBtn.textContent = "Reload";
+  note.append(noteSay, noteBtn); document.body.append(note);
+  let renewing = 0, stale = "";
+  async function renew(force) {
+    if (document.hidden || (!force && Date.now() - renewing < 30000)) return;
+    renewing = Date.now();
+    const a = apps.get(current), old = [];
+    const floor = await versionAt("/api/", ["about"]);
+    if (isVersion(floor)) { if (!seen.floor) seen.floor = floor; else if (seen.floor !== floor) old.push("floor"); }
+    if (a?.frame && a.opened) {
+      const v = await versionAt(`/${a.key}/api/`, ["version", "status"]);
+      if (isVersion(v) && v !== a.opened) old.push(a.key);
+    }
+    if ((a?.key || "") !== current) return renew(true);            // switched meanwhile: look at the one on screen
+    stale = old[0] || "";
+    noteSay.textContent = stale ? `${stale === "floor" ? "PrintFloor" : a.full} was updated` : "";
+    note.hidden = !stale;
+  }
+  noteBtn.addEventListener("click", () => {
+    note.hidden = true;
+    if (stale === "floor") location.reload(); else apps.get(stale)?.frame?.contentWindow.location.reload();
+  });
+  window.addEventListener("focus", () => renew());
+  document.addEventListener("visibilitychange", () => renew());
+  setInterval(() => renew(), 5 * 60000);
+  renew(true);
 
   // "PrintQueue" is "Queue" in the switch and the menu: every app here starts with Print, so the word only takes room
   const short = (name) => { const s = name.replace(/^print\s*(?=\S)/i, ""); return s[0].toUpperCase() + s.slice(1); };

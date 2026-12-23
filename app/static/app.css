@@ -867,8 +867,9 @@ html { scrollbar-gutter: stable; }
 
 /* Gear: one flyout per app */
 .menu-sub { position: relative; display: grid; }
-.menu .sub-btn { grid-template-columns: 1fr auto; }
-.menu .sub-btn::after { content: "‹"; color: var(--muted); font-weight: 700; }
+.menu .sub-btn { grid-template-columns: 1fr auto auto; }
+.menu .sub-btn .app-ver { grid-column: 2; margin-left: 16px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.menu .sub-btn::after { grid-column: 3; content: "‹"; color: var(--muted); font-weight: 700; }
 .menu-sub.open > .sub-btn { background: var(--surface-2); }
 .submenu { display: none; position: absolute; right: calc(100% + 10px); top: -7px; min-width: 220px; padding: 6px; gap: 2px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(10 14 18 / .18); }

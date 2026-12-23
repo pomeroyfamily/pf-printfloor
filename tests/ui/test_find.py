@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from app import __version__
+
 from .conftest import Screen, _start
 
 SIZES = [(1440, 900), (390, 844)]
@@ -13,6 +15,8 @@ SIZES = [(1440, 900), (390, 844)]
 
 class _App(http.server.BaseHTTPRequestHandler):
     """A made-up app: a page, and api/find that knows two notes. Its answer to "locked" is 401."""
+
+    version = "1.2.3"
 
     def do_GET(self):
         u = urlsplit(self.path)
@@ -24,6 +28,8 @@ class _App(http.server.BaseHTTPRequestHandler):
             notes = [{"kind": "Note", "title": "Owl <b>colors</b>", "sub": "Garage", "to": "#/note/7"},
                      {"kind": "Note", "title": "Owl sizes", "sub": "", "to": "javascript:alert(1)"}]
             body = json.dumps({"items": notes if q == "owl" else []}).encode()
+        if u.path == "/api/status":
+            kind, body = "application/json", json.dumps({"version": _App.version}).encode()
         self.send_response(code)
         self.send_header("content-type", kind)
         self.end_headers()
@@ -65,6 +71,15 @@ def test_short_names_in_the_switch_and_the_menu(s):
     assert [t.split("\n")[0] for t in s.page.locator(".sub-btn").all_inner_texts()] == ["Floor", "Notes", "Shop"]
 
 
+def test_versions_in_the_settings_menu(s):
+    s.press("#settingsBtn")
+    s.page.wait_for_timeout(900)
+    assert s.page.inner_text('[data-sub="floor"] .app-ver') == __version__
+    assert s.page.inner_text('[data-sub="app:notes"] .app-ver') == "1.2.3"           # no api/version: its api/status
+    assert s.page.inner_text('[data-sub="app:down"] .app-ver') == "not answering"
+    assert s.check(s.page.query_selector("#settingsMenu")) == []
+
+
 def test_find_a_note_and_a_printer(s):
     s.press("#findBtn")
     _look(s, "owl")
@@ -96,6 +111,31 @@ def test_find_says_when_there_is_nothing_or_a_login_is_needed(s):
     s.page.keyboard.press("Escape")
     s.page.keyboard.press("Control+k")
     assert s.page.evaluate("findDlg.open")
+
+
+def test_an_updated_app_offers_a_reload(s):
+    """The tabs keep their page, so an app updated meanwhile says so, and reloads only when asked."""
+    s.page.click('#modeSeg [data-mode="app:notes"]')
+    s.page.wait_for_timeout(900)
+    frame = s.page.frame(url=lambda u: "/notes/" in u)
+    frame.evaluate("window.typed = 'half a note'")
+    again = lambda: (s.page.evaluate("window.dispatchEvent(new Event('focus')); document.querySelector('#modeSeg [data-mode=\"app:notes\"]').click()"), s.page.wait_for_timeout(900))   # noqa: E731
+    again()
+    assert not s.page.is_visible("#renew")
+    _App.version = "1.3.0"
+    try:
+        again()
+        assert "PrintNotes was updated" in s.page.inner_text("#renew") and frame.evaluate("window.typed") == "half a note" and s.check() == []
+        s.page.click('#modeSeg [data-mode="floor"]')
+        assert not s.page.is_visible("#renew")                       # not about the page on screen
+        again()
+        s.page.click("#renew button")
+        s.page.wait_for_timeout(1200)
+        assert not s.page.is_visible("#renew") and s.page.frame(url=lambda u: "/notes/" in u).evaluate("window.typed") is None
+        again()
+        assert not s.page.is_visible("#renew")
+    finally:
+        _App.version = "1.2.3"
 
 
 def test_no_search_without_apps(browser, tmp_path_factory):
