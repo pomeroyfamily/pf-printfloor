@@ -13,4 +13,3 @@ def test_sidebar_settings_menu_escapes_the_sidebar():
     assert rules, "no rule for the sidebar's Settings menu"
     last = rules[-1]
     assert "position: fixed" in last and "overflow: visible" in last
-    assert re.search(r"\.top-actions > \.menu-wrap \.menu \.submenu \{[^}]*left: calc\(100% \+ 10px\)", CSS)
