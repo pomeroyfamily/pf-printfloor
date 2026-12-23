@@ -70,7 +70,7 @@ function pnlStartHTML() {
         ${pl.filaments.map((f) => `<label class="pnl-maprow"><i class="pnl-sw" style="background:${esc(f.color || "#888")}"></i>
           <span>${f.id}. ${esc(f.type)}</span><select data-fid="${f.id}">${pnlSlotOptions(map[f.id] ?? -1)}</select></label>`).join("")}</div>` : ""}
       ${i.family === "bambu" ? `<label class="chk-cb"><input type="checkbox" id="pnlLevel" checked> Bed leveling first</label>` : ""}
-      <div class="row-actions"><button type="button" class="btn ghost" data-pa="unpick">Choose another</button>
+      <div class="row-actions"><button type="button" class="btn" data-pa="unpick">Choose another</button>
         <button type="button" class="btn primary" data-pa="start" ${busy || panel.busy ? "disabled" : ""}>Start print</button></div>
     </div>`;
   }

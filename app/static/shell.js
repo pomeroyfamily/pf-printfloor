@@ -8,6 +8,10 @@
   const menuAnchor = document.getElementById("aboutBtn");
   const apps = new Map();          // key -> {key, name, frame}
   let current = "";
+  // How wide the scroll bar is (0 on phones). An app's own page scrolls inside its frame, right at the window's edge;
+  // the bar above keeps the same room, so the app switch and Settings stay where they are (look-b.css, --sbw).
+  const measure = () => { if (!current) document.documentElement.style.setProperty("--sbw", `${window.innerWidth - document.documentElement.getBoundingClientRect().width}px`); };
+  measure(); window.addEventListener("resize", measure);
 
   const hashFor = (key, route) => `#${key}${(route || "").replace(/^#/, "")}`;
   function routeOf(frame) {

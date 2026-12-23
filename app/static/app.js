@@ -325,7 +325,7 @@ function cardHTML(p, inOverlay = false) {
     <div class="card-foot">
       <span class="seen">${slotHTML(p)}</span>
       <span class="foot-actions">
-        ${inOverlay ? `<button type="button" class="btn ghost" data-overlay-close>Close</button>` : ""}
+        ${inOverlay ? `<button type="button" class="btn" data-overlay-close>Close</button>` : ""}
         ${iconStack(p)}
         <button type="button" class="btn" data-details>Details</button>
       </span>
@@ -385,11 +385,11 @@ function ctlHTML(p, where) {
   // Why there are no controls (e.g. Developer Mode off) shows even when nothing is printing.
   const why = blocked || (where === "details" && !p.control?.panel ? p.control?.panel_blocked : "") || "";
   const note = n ? n.text : why;
-  const more = p.control?.panel && where !== "panel" ? `<button type="button" class="btn ghost" data-panel="${esc(p.id)}">More controls…</button>` : "";
+  const more = p.control?.panel && where !== "panel" ? `<button type="button" class="btn" data-panel="${esc(p.id)}">More controls…</button>` : "";
   // Bambu: the panel needs Developer Mode reported on. Not reported yet (A1 / P1 often don't): offer a check.
   const check = where === "details" && p.family === "bambu" && !p.control?.panel && p.status?.connection === "online"
     && p.status?.link !== "cloud"
-    ? `<button type="button" class="btn ghost" data-devcheck="${esc(p.id)}" title="Sends the external spool's own settings back unchanged: only Developer Mode accepts it">Check Developer Mode</button>` : "";
+    ? `<button type="button" class="btn" data-devcheck="${esc(p.id)}" title="Sends the external spool's own settings back unchanged: only Developer Mode accepts it">Check Developer Mode</button>` : "";
   if (!btns.length && where === "cam") return `${more}${n ? `<span class="ctl-msg${n.err ? " err" : ""}">${esc(n.text)}</span>` : ""}`;
   return `<div class="ctl" data-ctl-for="${esc(p.id)}">
     ${btns.length ? `<span class="ctl-btns">${btns.join("")}</span>` : `<span class="muted">Pause, Resume and Stop show here while a print runs.</span>`}
@@ -458,7 +458,7 @@ function compactHTML(p) {
     <div class="card-foot">
       <span class="seen">${slotHTML(p)}</span>
       <span class="foot-actions">
-        <button type="button" class="btn ghost" data-size="expand" aria-label="Expand ${esc(p.name)}">Expand</button>
+        <button type="button" class="btn" data-size="expand" aria-label="Expand ${esc(p.name)}">Expand</button>
         <button type="button" class="btn" data-details>Details</button>
       </span>
     </div>`;
@@ -1510,7 +1510,7 @@ function usageHTML(p) {
     <form class="usage-form" data-usage-form>
       <label class="field"><span>Hours before tracking</span><input name="hours" type="number" min="0" step="0.1" value="${(u.baseline_seconds / 3600).toFixed(1)}"></label>
       <label class="field"><span>Jobs before tracking</span><input name="jobs" type="number" min="0" step="1" value="${u.baseline_jobs}"></label>
-      <div class="row-actions"><button class="btn primary" type="submit">Save</button><button class="btn ghost" type="button" data-usage="cancel">Cancel</button></div>
+      <div class="row-actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-usage="cancel">Cancel</button></div>
       <p class="note">Changes are logged with the date and the old values.</p>
     </form>` : "";
   const link = u.linkable.length ? `
@@ -1592,7 +1592,7 @@ function renderHistory() {
       <div class="row-actions">
         <select data-hist="printer" aria-label="Printer"><option value="">All printers</option>${state.printers.map((p) => `<option value="${esc(p.id)}" ${hist.printer === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
         <select data-hist="result" aria-label="Result"><option value="">Any result</option>${["finished", "failed", "cancelled", "unknown", "running"].map((r) => `<option value="${r}" ${hist.result === r ? "selected" : ""}>${esc(RESULT[r][0])}</option>`).join("")}</select>
-        <a class="btn ghost" href="/api/history.csv" download>Export CSV</a>
+        <a class="btn" href="/api/history.csv" download>Export CSV</a>
       </div>
       ${hist.rows.length ? `<ul class="job-list">${hist.rows.map((j) => jobRow(j, true)).join("")}</ul>` : `<p class="muted">No jobs recorded yet. Jobs are recorded from now on as printers run.</p>`}
       ${hist.more ? `<button type="button" class="btn" data-hist-more>Show more</button>` : ""}
@@ -1654,7 +1654,7 @@ function powerHTML(p) {
         <p id="pwTitle"><b>Emergency stop: cut power to ${esc(p.name)}?</b></p>
         <p>${esc(c.reason)}</p>
         <label class="field"><span>Type <b>${esc(c.type)}</b> to confirm</span><input data-power-type autocomplete="off" spellcheck="false"></label>
-        <div class="row-actions"><button class="btn danger" type="button" data-power-agree disabled>${state.powerBusy?.id === p.id ? "Turning off…" : "I understand, turn it off"}</button><button class="btn ghost" type="button" data-power-cancel>Cancel</button></div>
+        <div class="row-actions"><button class="btn danger" type="button" data-power-agree disabled>${state.powerBusy?.id === p.id ? "Turning off…" : "I understand, turn it off"}</button><button class="btn" type="button" data-power-cancel>Cancel</button></div>
       </div>` : `<div class="row-actions">
         ${(() => { const busy = state.powerBusy && state.powerBusy.id === p.id ? state.powerBusy : null; return `
         <button class="btn" type="button" data-power="on" ${busy || pw.on === true || pw.on_wait_s > 0 ? "disabled" : ""}>${busy?.on === true ? "Turning on…" : pw.on_wait_s > 0 ? `Turn on in ${pw.on_wait_s} s` : "Turn on"}</button>
@@ -2106,6 +2106,8 @@ function curMode() {
 function syncMode() {
   const m = curMode();
   document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+  const strip = $("#modeSeg"), on = strip.querySelector('[aria-pressed="true"]');       // phones: the strip scrolls; keep the app you're in in view
+  if (on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   $("#wallBtn").setAttribute("aria-pressed", String(!!wall.on && m === "floor"));
   // on the camera wall no card size is "on"
   document.querySelectorAll(".size-seg [data-view]").forEach((b) =>
@@ -2771,7 +2773,7 @@ async function renderCloudPicker(err) {
       <label class="chk-cb"><input type="checkbox" name="accepted_risks" ${v.accepted_risks ? "checked" : ""}> I've read the risks above</label>
       <p class="form-error" id="acError" role="alert">${err && err !== "edit" ? esc(err) : ""}</p>
       <div class="row-actions"><button class="btn primary" type="button" data-ac="save">Save</button>
-        ${v.configured ? `<button class="btn ghost" type="button" data-ac="cancel">Cancel</button>` : ""}</div></div>`;
+        ${v.configured ? `<button class="btn" type="button" data-ac="cancel">Cancel</button>` : ""}</div></div>`;
     box.querySelector("[data-ac=cancel]")?.addEventListener("click", () => renderCloudPicker());
     box.querySelector("[data-ac=save]").addEventListener("click", async () => {      // inside Add printer's own form
       const f = box.querySelector("#acForm");
@@ -2789,7 +2791,7 @@ async function renderCloudPicker(err) {
   catch (e) {
     box.innerHTML = `<p class="form-error">${esc(e.message)}</p>
       <div class="row-actions"><button type="button" class="btn" data-ac="edit">Change the cloud login</button>
-      <button type="button" class="btn ghost" data-ac="forget">Remove it</button></div>`;
+      <button type="button" class="btn" data-ac="forget">Remove it</button></div>`;
     wireCloudButtons(box);
     return;
   }

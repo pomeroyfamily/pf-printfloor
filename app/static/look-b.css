@@ -1,79 +1,8 @@
 /* Labs: "Try the new look" (design B, Calm). Off by default; turned on per browser in Settings > Labs,
    which sets <html data-look="b">. Everything here is scoped to that attribute, so the default look is untouched.
    Loaded last, so equal-weight rules here win over theme.css. */
-@font-face { font-family: "Inter"; src: url("/static/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Inter Tight"; src: url("/static/fonts/inter-tight-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
-:root[data-look="b"] { color-scheme: light;
-  --font-sans: "Inter", system-ui, "Segoe UI", sans-serif;
-  --font: var(--font-sans);
-  --font-num: "Inter Tight", "Inter", system-ui, sans-serif;
-  --radius-card: 20px; --radius: 20px; --radius-shell: 22px; --radius-btn: 11px; --radius-row: 14px;
-  --bg: #F2F2F5;
-  --surface: #FFFFFF;
-  --surface-2: #F5F5F7;
-  --ink: #1D1D1F;
-  --muted: #6E6E73;
-  --line: #E3E3E8;
-  --track: #ECECF0;
-  --violet: #0A66D6;
-  --violet-soft: #E6F0FC;
-  --violet-ink: #0A58BA;
-  --on-violet: #FFFFFF;
-  --printing: #0A66D6;
-  --done: #1E9E5A;
-  --paused: #C27A0A;
-  --fail: #D7263D;
-  --idle: #8E8E93;
-  --denied: #8E8E93;
-  --shadow-card: 0 1px 2px rgba(0,0,0,0.05);
-  --shadow-shell: 0 1px 2px rgba(0,0,0,0.04), 0 12px 32px -18px rgba(0,0,0,0.18);
-  --shadow-primary: 0 6px 16px -8px rgba(10,102,214,0.6);
-}
-@media (prefers-color-scheme: dark) { :root[data-look="b"]:not([data-theme="light"]) { color-scheme: dark;
-  --bg: #0E0E11;
-  --surface: #1A1A1F;
-  --surface-2: #1F1F25;
-  --ink: #F5F5F7;
-  --muted: #A1A1AA;
-  --line: #2A2A31;
-  --track: #2C2C33;
-  --violet: #3B8EFF;
-  --violet-soft: #16253D;
-  --violet-ink: #8DBBFF;
-  --on-violet: #0E0E11;
-  --printing: #3B8EFF;
-  --done: #34D07F;
-  --paused: #FFB340;
-  --fail: #FF5A66;
-  --idle: #8E8E96;
-  --denied: #8E8E96;
-  --shadow-card: none;
-  --shadow-shell: 0 12px 32px -18px rgba(0,0,0,0.6);
-  --shadow-primary: none;
-} }
-:root[data-look="b"][data-theme="dark"] { color-scheme: dark;
-  --bg: #0E0E11;
-  --surface: #1A1A1F;
-  --surface-2: #1F1F25;
-  --ink: #F5F5F7;
-  --muted: #A1A1AA;
-  --line: #2A2A31;
-  --track: #2C2C33;
-  --violet: #3B8EFF;
-  --violet-soft: #16253D;
-  --violet-ink: #8DBBFF;
-  --on-violet: #0E0E11;
-  --printing: #3B8EFF;
-  --done: #34D07F;
-  --paused: #FFB340;
-  --fail: #FF5A66;
-  --idle: #8E8E96;
-  --denied: #8E8E96;
-  --shadow-card: none;
-  --shadow-shell: 0 12px 32px -18px rgba(0,0,0,0.6);
-  --shadow-primary: none;
-}
+/* colors, fonts and the shared controls: pf-ui.css */
 :root[data-look="b"] body { font-feature-settings: normal; }
 :root[data-look="b"] h1, :root[data-look="b"] h2, :root[data-look="b"] h3 { font-family: var(--font-num); letter-spacing: -0.02em; }
 
@@ -261,36 +190,44 @@
 /* ---------------------------------------------------------------- shadcn/ui treatment (Danny OK'd the mockup 2026-12-17)
    The look of shadcn/ui (as Basecoat does it) in plain CSS: outline buttons, grey tab strips for the choices, 14px cards,
    36px square-cornered icon buttons, quieter menus. ":root:root" lifts these over the rules above without !important. */
-:root:root[data-look="b"] { --radius-card: 14px; --radius-btn: 8px; --radius-row: 10px;
-  --tab-ink: color-mix(in srgb, var(--muted) 72%, var(--ink)); --xs-shadow: 0 1px 2px rgba(0,0,0,.05); }
 /* top bar: solid, with a hairline under it */
 :root:root[data-look="b"] .top { background: var(--surface); }   /* keep its backdrop-filter: it anchors the fixed Settings menu */
-/* buttons: outline (Filters, Group, Cameras, Details…); primary stays filled; ghost closers stay plain */
-:root:root[data-look="b"] .btn:not(.primary):not(.ghost), :root:root[data-look="b"] .btn.ghost:is(.tool-btn, .cam-btn) {
-  min-height: 36px; padding: 0 14px; border-radius: var(--radius-btn); border: 1px solid var(--line);
-  background: var(--surface); color: var(--ink); font-weight: 500; font-size: 14px; box-shadow: var(--xs-shadow); }
-:root:root[data-look="b"] .btn:not(.primary):not(.ghost):hover, :root:root[data-look="b"] .btn.ghost:is(.tool-btn, .cam-btn):hover { background: var(--surface-2); }
-:root:root[data-look="b"] .btn.primary { border-radius: var(--radius-btn); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 /* icon buttons (camera, settings, +): 36px, square corners, outlined; not the closers or the camera's arrows */
 :root:root[data-look="b"] .icon-btn:not([data-close]):not(.cam-step):not(#camDlg *):not(#screenDlg *) {
   border-radius: var(--radius-btn); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--xs-shadow); }
 @media (min-width: 900px) {
-  :root:root[data-look="b"] .top .side-add { width: 36px; height: 36px; border-radius: var(--radius-btn); border: 0; background: var(--violet); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  :root:root[data-look="b"] .top .side-add.btn { padding: 0; min-height: 0; width: 36px; height: 36px; border-radius: var(--radius-btn); border: 0; background: var(--violet); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   :root:root[data-look="b"] .top-actions > .menu-wrap .gear { width: 36px; height: 36px; border-radius: var(--radius-btn); }
   /* the app switch: a grey tab strip */
   :root:root[data-look="b"] .top .mode-seg { padding: 3px; gap: 2px; border: 0; border-radius: 10px; background: var(--track); }
   :root:root[data-look="b"] .top .mode-seg button { border-radius: 7px; padding: 6px 16px; font-weight: 500; color: var(--tab-ink); }
   :root:root[data-look="b"] .top .mode-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 }
-/* Sort, card size / view, and the small choices: grey tab strips */
-:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) { gap: 2px; padding: 3px; border: 0; border-radius: 10px; background: var(--track); box-shadow: none; }
-:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px;
-  background: transparent; color: var(--tab-ink); font-weight: 500; box-shadow: none; }
-:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) button:hover { color: var(--ink); }
-:root:root[data-look="b"] :is(.sort-seg, .seg:not(.mode-seg)) button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
-/* cards: thin border, a whisper of shadow, 14px corners (the colored status line on top stays) */
-:root:root[data-look="b"] .card { border: 1px solid var(--line); box-shadow: var(--xs-shadow); }
 :root:root[data-look="b"] .card h3 { font-weight: 600; }
-/* menus: shadcn dropdowns */
-:root:root[data-look="b"] :is(.menu, .submenu) { border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 10px 30px -12px rgba(0,0,0,.25); }
-:root:root[data-look="b"] .menu :is(button, a, .menu-row) { border-radius: 6px; }
+/* a printer with a camera and nothing else (no plug): one row, so the camera button lines up with Details */
+:root[data-look="b"] .icon-stack:not(:has(> .icon-btn:nth-child(n+2))) { grid-template-rows: 36px; }
+:root[data-look="b"] .icon-stack:not(:has(> .icon-btn:nth-child(n+2))) > .icon-ph { display: none; }
+
+/* ---------------------------------------------------------------- phones and small windows: the same two lines in every app
+   (the name with Live, then the app switch with Settings), so nothing moves when you switch. PrintFloor's own tools come under them. */
+@media (max-width: 899px) {
+  :root:root:root[data-look="b"] .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; padding: 10px var(--page-x) 10px; }
+  :root:root:root[data-look="b"] :is(.top-title, .top-actions) { display: contents; }
+  :root:root:root[data-look="b"] .top h1 { order: 0; flex: 1 1 100%; padding: 0 90px 0 0; font-size: 18px; line-height: 24px; }
+  :root:root:root[data-look="b"] .top-corner { position: absolute; top: 10px; right: var(--page-x); height: 24px; }
+  :root:root:root[data-look="b"] .top .mode-seg { order: 1; flex: 1 1 0; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+  :root:root:root[data-look="b"] .top .mode-seg[hidden] { display: none; }
+  :root:root:root[data-look="b"] .top .mode-seg button { flex: 1 0 auto; }
+  :root:root:root[data-look="b"] .top .mode-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); }
+  :root:root:root[data-look="b"] .top .update-btn { order: 2; flex: none; }
+  :root:root:root[data-look="b"] .top .menu-wrap:has(> .gear) { order: 3; flex: none; margin: 0; }
+  :root:root:root[data-look="b"] .top .tools { order: 4; flex: 1 1 100%; margin: 0; gap: 8px; }
+  :root:root:root[data-look="b"] .top .floor-tools { order: 5; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
+  :root:root:root[data-look="b"] body[data-app]:not([data-app=""]) .top .floor-tools { display: none; }
+  :root:root:root[data-look="b"] body[data-app]:not([data-app=""]) .top { border-bottom: 0; box-shadow: none; }
+  :root:root:root[data-look="b"] body:not([data-app]:not([data-app=""])) main { padding-left: var(--page-x); padding-right: var(--page-x); }
+}
+
+/* another app showing: its frame goes to the window's edge, where its scroll bar is; the bar above keeps that room */
+:root:root[data-look="b"]:has(> body[data-app]:not([data-app=""])) { scrollbar-gutter: auto; }
+:root:root:root[data-look="b"] body[data-app]:not([data-app=""]) .top { padding-right: calc(var(--page-x) + var(--sbw, 0px)); }
