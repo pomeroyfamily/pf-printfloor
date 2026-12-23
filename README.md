@@ -73,7 +73,7 @@ Taken from [demo mode](#try-it-without-a-printer), with pretend printers.
 
 | | |
 |---|---|
-| ![Light theme](docs/screenshots/dashboard-light.png) **Light theme** (Settings → Appearance: Light, Dark or Auto) | ![Sidebar open](docs/screenshots/sidebar-open.png) **Sidebar**: view, filters, groups, sort, Add printer and Settings |
+| ![Light theme](docs/screenshots/dashboard-light.png) **Light theme** (Settings → General: Light, Dark or Auto) | ![Sidebar open](docs/screenshots/sidebar-open.png) **Sidebar**: view, filters, groups, sort, Add printer and Settings |
 | ![Compact view](docs/screenshots/compact-view.png) **Compact view**: more printers on one screen | ![List view](docs/screenshots/list-view.png) **List view**, sortable by any column |
 | ![Details panel](docs/screenshots/details-panel.png) **Details**: job, progress, print hours and history | ![Add printer](docs/screenshots/add-printer.png) **Add printer**: from your Bambu account, a network search, or by address |
 
@@ -127,7 +127,7 @@ has no printers, so turning it on for a real setup changes nothing.
 ## Installation
 
 After installing, open `http://<that computer's IP>:8765` and press **Add printer**. Later you'll find it at the
-bottom of the sidebar (the **+**), or under **Settings** (⚙ at the top on a phone) → PrintFloor → Add printer.
+bottom of the sidebar (the **+**), or under **Settings** (⚙ at the top) → Printers → Add printer.
 Everything you set up is kept in one data folder; updates never touch it.
 
 ### Windows (easiest)
@@ -261,7 +261,7 @@ Environment variables:
 | `PF_UPDATES` | *(on for the Windows installer)* | `0` turns off the check for offered updates (Windows only; see [Windows (easiest)](#windows-easiest)). |
 | `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Names that start with Print are shown without it (PrintQueue: Queue). Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
-Everything else is configured in the app, under **Settings** → PrintFloor:
+Everything else is configured in the app, under **Settings** (⚙ at the top):
 
 - **Add printer**: from your Bambu account, from a network search (U1 / Klipper / CC), or by IP.
 - **Bambu account**: sign in (email code or authenticator app). The token is stored server-side only.
@@ -301,9 +301,9 @@ Everything else is configured in the app, under **Settings** → PrintFloor:
 - **Control** (in Details, while a print runs): **Pause**, **Resume** and **Stop**. Stop asks for confirmation.
   The answer from the printer shows next to the buttons.
 - **Power button** on a card (only when a plug is assigned): green = on, red = off, yellow = plug not online.
-- **Notifications** (Settings → PrintFloor): add people, paste each one's notification address, and tick which events they
+- **Printer alerts** (Settings → Alerts): add people, paste each one's notification address, and tick which events they
   get, for all printers or per printer. Step by step: [docs/notifications.md](docs/notifications.md).
-- **AI connector (MCP)** (Settings → PrintFloor): lets an AI assistant that supports MCP connectors (Claude, ChatGPT and others)
+- **AI connector (MCP)** (Settings → Connections): lets an AI assistant that supports MCP connectors (Claude, ChatGPT and others)
   read printer status, job history, stats and camera snapshots, so you can ask it from any chat. Read-only. Step by
   step: [docs/ai-connector.md](docs/ai-connector.md).
 - **Live** (top right): shows when the page last heard from the dashboard server; double-click it to reload.
@@ -322,15 +322,15 @@ dashboard, using your dashboard name and the PF PrintFloor icon.
 - **Desktop (Chrome / Edge):** the install icon in the address bar. Chrome and Edge only offer this on
   `https://` or `localhost`; on a plain `http://` network address use a bookmark instead.
 
-In the installed app there's no browser reload button, so **Settings → Reload** appears there. Renaming the
+In the installed app there's no browser reload button: use **Settings → General → Reload**. Renaming the
 dashboard later doesn't rename an icon already on the home screen; remove it and add it again.
 
 ### Your own apps
 
 `PF_APPS` adds your own web apps to the app switch (PrintFloor | your apps). A bare `floor` entry sets where
 PrintFloor's own button goes, e.g. `'queue|Queue|http://…;floor;notes|Notes|http://…'` gives Queue | PrintFloor | Notes. Each one opens under PrintFloor's header
-in the same tab and keeps its place when you switch away and back. Settings gets a flyout per app with
-**Reload**, plus any settings the app adds itself (below).
+in the same tab and keeps its place when you switch away and back. **Settings** shows every app's
+version with a **Reload**, plus any settings the app adds itself (below).
 
 Apps can also be listed in `apps.txt` in PrintFloor's data folder, one `key|Name|http://address` per line (`#` for
 notes). It's read when PrintFloor starts, after `PF_APPS` (which wins if both use the same key), so an app installed
@@ -346,15 +346,17 @@ What an app needs to look right inside PrintFloor:
   with `{"items": [{"kind": "Note", "title": "Paint colors", "sub": "Garage", "to": "#/note/7"}]}`. `to` is one of the
   app's hash routes. PrintFloor asks every app at once and shows what comes back with its own printers; an app that
   has no `api/find` is left out, and one that answers 401 gets "Log in to … to search it".
-- Optional: show its version next to its name in PrintFloor's Settings menu: answer `GET api/version` (or
+- Optional: show its version in PrintFloor's Settings (General): answer `GET api/version` (or
   `api/status`) with `{"version": "1.2.3"}`.
 - Optional: read the theme from `localStorage["theme"]` (`light`, `dark`, anything else = follow the system).
   PrintFloor also sets `data-theme` on the app's `<html>` when you change it.
 - Optional link to another app: `window.top.pfShell?.open("notes", "#/page")`.
-- Optional: put the app's settings in PrintFloor's Settings menu instead of its own toolbar:
-  `window.top.pfShell?.setMenu?.(window, [{ label: "Categories", run: () => openCategories() }])`. The items show
-  in the app's flyout above **Reload**; picking one switches to the app and calls `run`. Call it again to change
-  the list; a reload clears it until the app adds it again. Returns `false` when PrintFloor doesn't know the page.
+- Optional: put the app's settings on PrintFloor's **Settings** page. Answer `GET api/settings-pages` with
+  `{"pages": [{"id": "ink", "topic": "ink", "name": "Ink", "about": "Colors and pens", "order": 45, "title": "Ink colors", "words": "pen"}]}`,
+  and when the app's page is opened with `?set=ink`, show only that part of its settings (PrintFloor makes the frame as tall
+  as the page). Pages with the same `topic` share one entry; PrintFloor's own topics are `general`, `printers`, `people` and
+  `connections`. `words` are extra words "Find a setting" matches. An app that isn't there, or has none, adds nothing.
+  The older `window.top.pfShell?.setMenu?.(window, [{ label: "Categories", run: () => openCategories() }])` still works.
 
 PrintFloor's request checks (names it answers to, cross-site writes) apply to the apps too. Logins stay the app's own.
 

@@ -102,10 +102,13 @@ def test_popups_keyboard(screen, look, item):
         s.page.focus("#settingsBtn")
         s.page.keyboard.press("Enter")
         s.page.wait_for_timeout(200)
-        sub = '#settingsMenu .menu-sub[data-sub="floor"]'
-        if not s.page.eval_on_selector(sub, "e => e.classList.contains('open')"):
-            s.page.focus(sub + " > .sub-btn")
+        topic = {"aboutBtn": "general"}.get(item, "printers")
+        if item == "historyBtn":
+            s.page.keyboard.press("Escape")
+        else:
+            s.page.focus(f'#setNav [data-topic="{topic}"]')
             s.page.keyboard.press("Enter")
+        s.page.wait_for_timeout(300)
         opener = s.page.query_selector(f"#{item}")
     opener.focus()
     s.page.keyboard.press("Enter")

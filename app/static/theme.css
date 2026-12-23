@@ -280,8 +280,6 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
 @media (min-width: 900px) {
   .top-actions > .menu-wrap .menu { position: fixed; left: 260px; right: auto; top: auto; bottom: 28px; margin: 0;
     overflow: visible; z-index: 80; }
-  .top-actions > .menu-wrap .menu .submenu { right: auto; left: calc(100% + 10px); top: auto; bottom: -7px; }
-  .top-actions > .menu-wrap .menu .sub-btn::after { content: "›"; }          /* flyouts open to the right now */
 }
 
 /* ------------------------------------------------------------------ medium windows (561–899px), 0.15.1
@@ -301,7 +299,6 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
    Phones only: on wider screens the app flyouts open beside the menu, and a scrolling menu would clip them
    (0.20.5: clicking PrintQueue showed a scroll bar and no flyout). */
 @media (max-width: 560px) {
-  #settingsMenu { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 }
 
 /* Phones: while another app shows, PrintFloor's View row is gone (not just invisible), so the app switch and

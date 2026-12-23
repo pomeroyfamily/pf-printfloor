@@ -28,6 +28,12 @@ class _App(http.server.BaseHTTPRequestHandler):
             notes = [{"kind": "Note", "title": "Owl <b>colors</b>", "sub": "Garage", "to": "#/note/7"},
                      {"kind": "Note", "title": "Owl sizes", "sub": "", "to": "javascript:alert(1)"}]
             body = json.dumps({"items": notes if q == "owl" else []}).encode()
+        if u.path == "/" and "set=ink" in u.query:
+            body = b"<!doctype html><title>Ink</title><div style='height:220px'>Ink</div>"
+        if u.path == "/api/settings-pages":
+            kind = "application/json"
+            body = json.dumps({"pages": [{"id": "ink", "topic": "ink", "name": "Ink", "about": "Colors", "order": 15, "title": "Ink colors",
+                                          "words": "pen"}, {"id": "../bad", "title": "No"}]}).encode()
         if u.path == "/api/status":
             kind, body = "application/json", json.dumps({"version": _App.version}).encode()
         self.send_response(code)
@@ -67,17 +73,32 @@ def _look(s, q):
 def test_short_names_in_the_switch_and_the_menu(s):
     assert s.page.locator("#modeSeg button").all_inner_texts() == ["Notes", "Floor", "Shop"]
     assert s.page.get_attribute('#modeSeg [data-mode="app:notes"]', "title") == "PrintNotes"
-    s.press("#settingsBtn")
-    assert [t.split("\n")[0] for t in s.page.locator(".sub-btn").all_inner_texts()] == ["Floor", "Notes", "Shop"]
 
 
-def test_versions_in_the_settings_menu(s):
+def test_settings_of_an_app_that_has_them(s):
+    """Versions with a Reload; an app's own part of the page; an app that doesn't answer adds nothing."""
     s.press("#settingsBtn")
     s.page.wait_for_timeout(900)
-    assert s.page.inner_text('[data-sub="floor"] .app-ver') == __version__
-    assert s.page.inner_text('[data-sub="app:notes"] .app-ver') == "1.2.3"           # no api/version: its api/status
-    assert s.page.inner_text('[data-sub="app:down"] .app-ver') == "not answering"
-    assert s.check(s.page.query_selector("#settingsMenu")) == []
+    names = s.page.locator("#setNav button b").all_inner_texts()
+    assert names == ["General", "Ink", "Printers", "Alerts", "Connections"], names
+    s.press('#setNav [data-topic="general"]')
+    s.page.wait_for_timeout(900)
+    ver = {k: s.page.inner_text(f'[data-ver="{k}"] .app-ver') for k in ("floor", "notes", "down")}
+    assert ver == {"floor": __version__, "notes": "1.2.3", "down": "not answering"}
+    assert s.page.locator("#setParts iframe").count() == 0
+    if s.page.is_visible("#setBack"):
+        s.press("#setBack")
+    s.page.fill("#setQ", "pen color")
+    assert s.page.locator("#setNav button").all_inner_texts() == ["Ink\nInk colors"]
+    s.press('#setNav [data-topic="ink"]')
+    s.page.wait_for_timeout(900)
+    f = s.page.query_selector("#setParts iframe")
+    assert "/notes/?shell=1&set=ink" in f.get_attribute("src") and 200 <= f.bounding_box()["height"] <= 330 and s.check() == []
+    s.page.reload()                                                    # the address opens it again
+    s.page.wait_for_selector("#setParts iframe")
+    s.page.click('#modeSeg [data-mode="app:notes"]')                   # an app's tab leaves Settings
+    s.page.wait_for_timeout(500)
+    assert not s.page.is_visible("#settingsPage") and s.page.evaluate("location.hash").startswith("#notes")
 
 
 def test_find_a_note_and_a_printer(s):
@@ -145,7 +166,9 @@ def test_no_search_without_apps(browser, tmp_path_factory):
         assert not scr.page.is_visible("#findBtn")
         scr.page.keyboard.press("Control+k")
         assert not scr.page.evaluate("findDlg.open")
-        assert scr.page.locator('[data-sub="floor"] .sub-btn').text_content() == "PrintFloor"
+        scr.press("#settingsBtn")                             # PrintFloor on its own: only its own settings
+        scr.page.wait_for_timeout(500)
+        assert scr.page.locator("#setNav button b").all_inner_texts() == ["General", "Printers", "Alerts", "Connections"]
         scr.ctx.close()
     finally:
         proc.terminate()

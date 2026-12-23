@@ -83,9 +83,6 @@
   :root[data-look="b"] .top-actions > .menu-wrap .gear { width: 40px; height: 40px; border-radius: 50%; padding: 0; }
   :root[data-look="b"] .top-actions > .menu-wrap .gear::after { content: none; }
   :root[data-look="b"] .top-actions > .menu-wrap .menu { top: calc(100% + 8px); bottom: auto; right: 0; left: auto; margin: 0; }
-  /* the menu hangs from the gear at the right edge: app flyouts open to its left (the sidebar layout opened them right, off screen) */
-  :root[data-look="b"] .top-actions > .menu-wrap .menu .submenu { left: auto; right: calc(100% + 10px); top: -7px; bottom: auto; }
-  :root[data-look="b"] .top-actions > .menu-wrap .menu .sub-btn::after { content: "‹"; }
   :root[data-look="b"] .top::after { content: ""; order: 5; flex-basis: 100%; height: 0; }   /* second row: the view tools */
   :root[data-look="b"] .tools { order: 6; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
   :root[data-look="b"] .tools#topTools::before, :root[data-look="b"] .floor-tools::before { content: none; }
@@ -270,3 +267,47 @@
 
 /* "PrintQueue was updated · Reload" (shell.js) */
 :root:root:root[data-look="b"] .renew:not([hidden]) { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; width: max-content; }
+
+/* ---------------------------------------------------------------- Settings (settings.js): topics on the left, one topic on the right */
+:root[data-look="b"] body[data-settings="1"] main > :not(#settingsPage), :root[data-look="b"] body[data-settings="1"] :is(.floor-tools, #topTools, #sideAdd) { display: none !important; }
+:root[data-look="b"] body[data-settings="1"] #settingsBtn { background: var(--violet-soft); color: var(--violet-ink); border-color: transparent; }
+:root[data-look="b"] .set-page { display: grid; grid-template-columns: 260px minmax(0, 780px); gap: 36px; max-width: 1160px; margin: 0 auto; padding: 8px 0 48px; }
+:root[data-look="b"] .set-side { position: sticky; top: calc(var(--toph, 64px) + 16px); align-self: start; max-height: calc(100vh - var(--toph, 64px) - 32px); overflow-y: auto; }
+:root[data-look="b"] .set-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+:root[data-look="b"] .set-page h2 { margin: 0; font: 700 24px/30px var(--font-num, inherit); letter-spacing: -.02em; }
+:root[data-look="b"] .set-head h2 { font-size: 20px; }
+:root[data-look="b"] #setQ { box-sizing: border-box; width: 100%; height: 38px; margin-bottom: 12px; padding: 0 12px; }
+@media (max-width: 760px) { :root[data-look="b"] #setQ { height: 42px; } }
+:root[data-look="b"] #setNav { display: grid; gap: 2px; }
+:root[data-look="b"] .set-topic { display: grid; gap: 1px; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+:root[data-look="b"] .set-topic b { font-weight: 600; font-size: 14.5px; }
+:root[data-look="b"] .set-topic small { color: var(--muted); font-size: 12.5px; }
+:root[data-look="b"] .set-topic:hover { background: var(--surface-2); }
+:root[data-look="b"] .set-topic[aria-current] { background: var(--violet-soft); color: var(--violet-ink); }
+:root[data-look="b"] .set-topic[aria-current] small { color: inherit; opacity: .85; }
+:root[data-look="b"] .set-about { margin: 2px 0 18px; color: var(--muted); }
+:root[data-look="b"] .set-none { margin: 0; padding: 12px 18px; color: var(--muted); }
+:root[data-look="b"] #setParts { display: grid; gap: 16px; }
+:root[data-look="b"] #setPane > .set-part { display: none; }
+:root[data-look="b"] .set-card { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+:root[data-look="b"] .set-card h3 { margin: 0; padding: 14px 18px 4px; font-size: 15px; font-weight: 700; }
+:root[data-look="b"] .set-row { display: flex; align-items: center; gap: 14px; padding: 12px 18px; }
+:root[data-look="b"] .set-row + .set-row, :root[data-look="b"] .set-foot { border-top: 1px solid var(--line); }
+:root[data-look="b"] .set-row > :first-child { flex: 1; min-width: 0; font-size: 14.5px; }
+:root[data-look="b"] .set-row b { display: block; font-weight: 600; }
+:root[data-look="b"] .set-row small { display: block; color: var(--muted); font-size: 13px; }
+:root[data-look="b"] .set-row > :not(:first-child) { flex: none; }
+:root[data-look="b"] .set-row .dot { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 0; border-radius: 50%; }
+:root[data-look="b"] .set-row .app-ver { color: var(--muted); font-variant-numeric: tabular-nums; }
+:root[data-look="b"] .set-foot { display: flex; justify-content: flex-end; padding: 12px 18px; }
+:root[data-look="b"] .set-frame { display: block; width: 100%; height: 160px; border: 0; background: none; color-scheme: normal; }
+:root[data-look="b"] .set-back { display: none; }
+@media (max-width: 760px) {
+  :root[data-look="b"] .set-page { display: block; padding: 0 0 32px; }
+  :root[data-look="b"] .set-side { position: static; max-height: none; }
+  :root[data-look="b"] .set-page:not([data-at=""]) .set-side, :root[data-look="b"] .set-page[data-at=""] .set-pane { display: none; }
+  :root[data-look="b"] .set-topic { padding: 12px 4px; border-radius: 0; border-bottom: 1px solid var(--line); }
+  :root[data-look="b"] .set-topic[aria-current] { background: none; color: var(--ink); }
+  :root[data-look="b"] .set-back { display: inline-block; min-height: 40px; margin: 0 0 4px -4px; padding: 0 8px 0 4px; border: 0; background: none; color: var(--violet-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  :root[data-look="b"] .set-row { padding: 12px 14px; }
+}

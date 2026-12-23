@@ -60,7 +60,7 @@ webhook).
 
 ## 2. Add people in the dashboard
 
-**Settings** (bottom of the sidebar; ⚙ at the top on a phone) → PrintFloor → **Notifications**.
+**Settings** (⚙ at the top) → Alerts → **Printer alerts**.
 
 1. **Defaults** (top): which events a new person gets. Out of the box: Finished, Paused, Failed and Offline
    mid-print on; Started off.

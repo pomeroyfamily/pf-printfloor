@@ -5,7 +5,6 @@
 (() => {
   const host = document.getElementById("appsHost");
   const seg = document.getElementById("modeSeg");
-  const menuAnchor = document.getElementById("aboutBtn");
   const apps = new Map();          // key -> {key, name, frame}
   let current = "";
   // How wide the scroll bar is (0 on phones). An app's own page scrolls inside its frame, right at the window's edge;
@@ -28,6 +27,7 @@
     } catch (_) { /* not loaded yet */ }
   }
   function syncAddress(push) {
+    if (window.pfSettings?.isOpen()) return;                  // the address is the Settings page's
     const url = current ? hashFor(current, routeOf(apps.get(current).frame)) : location.pathname + location.search;
     if (url === (current ? location.hash : location.pathname + location.search + location.hash)) return;
     history[push ? "pushState" : "replaceState"](null, "", url);
@@ -63,6 +63,7 @@
   function show(key, route, push = true) {
     const a = apps.get(key);
     if (!a) return false;
+    window.pfSettings?.close();
     if (window.setWall && document.body.dataset.wall === "1") window.setWall(false);
     const existed = !!a.frame;
     const f = frameFor(a, route);
@@ -82,7 +83,8 @@
     return true;
   }
   function hide(push = true) {
-    if (!current) return;
+    window.pfSettings?.close();
+    if (!current) { if (location.hash.startsWith("#settings")) syncAddress(push); return; }
     current = "";
     document.body.dataset.app = "";
     host.hidden = true;
@@ -101,18 +103,24 @@
     },
     current: () => current,
     hide,
-    // an app adds its own settings to its flyout: pfShell.setMenu(window, [{ label: "Categories", run: () => … }])
+    // older: an app adds its settings, pfShell.setMenu(window, [{ label: "Categories", run: () => … }]); see settings.js
     setMenu(win, items) {
       const a = [...apps.values()].find((x) => x.frame && x.frame.contentWindow === win);
       if (!a) return false;
       setItems(a, win, Array.isArray(items) ? items : []);
       return true;
     },
-    apps: () => [...apps.values()].map(({ key, name }) => ({ key, name })),
-    theme() { for (const a of apps.values()) if (a.frame) themeInto(a.frame); },
+    apps: () => [...apps.values()].map(({ key, name, full }) => ({ key, name, full })),
+    itemsOf: (key) => apps.get(key)?.items?.list || [],
+    version: (key) => (key === "floor" ? versionAt("/api/", ["about"]) : versionAt(`/${key}/api/`, ["version", "status"])),
+    reload(key) { apps.get(key)?.frame?.contentWindow.location.reload(); },
+    themeInto,
+    address: (push) => syncAddress(push),
+    theme() { for (const a of apps.values()) if (a.frame) themeInto(a.frame); document.querySelectorAll(".set-frame").forEach(themeInto); },
   };
 
   function fromAddress(push) {
+    if (window.pfSettings?.route()) return;
     const m = /^#([a-z][a-z0-9-]*)(\/.*)?$/.exec(location.hash);
     if (m && apps.has(m[1])) {
       const route = m[2] ? "#" + m[2] : "";
@@ -127,43 +135,14 @@
     if (e.key === "theme" && window.applyTheme) window.applyTheme(e.newValue || "auto");
   });
 
-  // the app's own settings, above Reload
+  // the older way for an app to add its settings (setMenu); the Settings page lists them until the app has api/settings-pages
   function setItems(a, win, items) {
-    const list = a.sub.querySelector(".submenu"), first = list.querySelector("[data-app-reload]");
-    list.querySelectorAll("[data-app-item], .menu-sep").forEach((x) => x.remove());
     let doc = null; try { doc = win?.document || null; } catch (_) { /* another address */ }
-    a.items = { doc, n: 0 };
-    for (const it of items) {
-      if (!it || typeof it.run !== "function") continue;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.setAttribute("role", "menuitem");
-      b.dataset.appItem = "";
-      b.textContent = String(it.label || "Settings");
-      b.addEventListener("click", () => {
-        if (current !== a.key) show(a.key);
-        try { it.run(); } catch (err) { console.error(err); }
-      });
-      list.insertBefore(b, first);
-      a.items.n++;
-    }
-    if (a.items.n) {
-      const sep = document.createElement("div");
-      sep.className = "menu-sep";
-      sep.setAttribute("role", "separator");
-      list.insertBefore(sep, first);
-    }
+    a.items = { doc, list: items.filter((it) => it && typeof it.run === "function").map((it) => ({ label: String(it.label || "Settings"),
+      go: () => { window.pfSettings.close(); show(a.key); try { it.run(); } catch (err) { console.error(err); } } })) };
   }
 
-  // The version of everything, next to each name in the Settings menu; asked again each time it opens. An app answers
-  // api/version (or api/status) with {"version": "1.2.3"}; one that doesn't shows nothing.
-  function stamp(sub, text) {
-    const b = sub?.querySelector(".sub-btn");
-    if (!b) return;
-    let v = b.querySelector(".app-ver");
-    if (!v) { v = document.createElement("span"); v.className = "app-ver"; b.append(v); }
-    v.textContent = text;
-  }
+  // An app's version: it answers api/version (or api/status) with {"version": "1.2.3"}.
   async function versionAt(base, tries) {
     for (const t of tries) {
       try {
@@ -176,11 +155,6 @@
     }
     return "";
   }
-  document.getElementById("settingsBtn").addEventListener("click", () => {
-    versionAt("/api/", ["about"]).then((v) => stamp(document.querySelector('[data-sub="floor"]'), v));
-    for (const a of apps.values()) versionAt(`/${a.key}/api/`, ["version", "status"]).then((v) => stamp(a.sub, v));
-  });
-
   // Updated since this page was opened (tabs keep their page, so an update isn't seen until a reload): say so, and
   // reload when asked, never by itself. Something may be half typed.
   const seen = { floor: "" };
@@ -228,28 +202,15 @@
     if (a.full !== a.name) b.title = a.full;
     seg.appendChild(b);
 
-    const sub = document.createElement("div");
-    sub.className = "menu-sub";
-    sub.dataset.sub = "app:" + a.key;
-    sub.innerHTML = `<button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false"></button>
-      <div class="submenu" role="menu"><button type="button" role="menuitem" data-app-reload>Reload</button></div>`;
-    sub.querySelector(".sub-btn").textContent = a.name;
-    sub.querySelector(".submenu").setAttribute("aria-label", `${a.name} settings`);
-    sub.querySelector("[data-app-reload]").addEventListener("click", () => {
-      if (!a.frame) return show(a.key);
-      try { a.frame.contentWindow.location.reload(); } catch (_) { a.frame.src = a.frame.src; }
-    });
-    menuAnchor.parentNode.insertBefore(sub, menuAnchor);
-    apps.set(a.key, { ...a, frame: null, sub, items: null });
+    apps.set(a.key, { ...a, frame: null, items: null });
   }
 
   fetch("/api/shell/apps", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : []))
     .then((list) => {
-      if (!list.length) return;                // no apps of your own: no switch, just PrintFloor
+      if (!list.length) { window.pfSettings?.route(); return; }                // no apps of your own: no switch, just PrintFloor
       const floorBtn = seg.querySelector('[data-mode="floor"]');
       floorBtn.textContent = "Floor"; floorBtn.title = "PrintFloor";
-      document.querySelector('[data-sub="floor"] .sub-btn').textContent = "Floor";
       for (const a of list) {
         if (a.key === "floor") seg.appendChild(floorBtn);       // PrintFloor's place in the switch
         else addApp(a);
