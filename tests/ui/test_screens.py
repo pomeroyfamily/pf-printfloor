@@ -18,45 +18,40 @@ def test_view_fits(screen, look, view, w, h, dark):
 SETTINGS_SIZES = WIDTHS + [SHORT]
 
 
-def _flyout_state(s, sub):
-    return s.page.evaluate("""(sub) => {
-      const box = document.querySelector(`#settingsMenu .menu-sub[data-sub="${sub}"]`);
-      const f = box.querySelector('.submenu'), m = document.getElementById('settingsMenu');
-      const q = f.getBoundingClientRect();
-      const shown = getComputedStyle(f).display !== 'none' && q.width > 0;
-      const hit = shown && f.contains(document.elementFromPoint(q.left + q.width / 2, q.top + Math.min(q.height / 2, 20)));
-      return {open: box.classList.contains('open'), shown, hit,
-              inside: q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight + 1,
-              menuScrollsSideways: getComputedStyle(m).overflowX !== 'visible' && m.scrollWidth > m.clientWidth + 1};
-    }""", sub)
-
-
-@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("dark", [True, False], ids=["dark", "light"])
 @pytest.mark.parametrize("w,h", SETTINGS_SIZES, ids=[f"{w}x{h}" for w, h in SETTINGS_SIZES])
-def test_settings_menu_and_every_app_flyout(screen, look, w, h):
-    s = screen(w, h, look).open()
+def test_settings_every_topic(screen, w, h, dark):
+    s = screen(w, h, "b", dark).open()
     s.press("#settingsBtn")
-    subs = s.page.eval_on_selector_all("#settingsMenu .menu-sub", "e => e.map(x => x.dataset.sub)")
-    assert len(subs) >= 3                                    # PrintFloor + the two test apps
-    for sub in subs:
-        btn = f'#settingsMenu .menu-sub[data-sub="{sub}"] > .sub-btn'
-        if s.phone and _flyout_state(s, sub)["open"]:
-            pass                                             # already open; a tap would fold it
-        else:
-            s.press(btn)
-        st = _flyout_state(s, sub)
-        assert st == {"open": True, "shown": True, "hit": True, "inside": True, "menuScrollsSideways": False}, (sub, st)
-    assert s.check(s.page.query_selector("#settingsMenu")) == [] and s.errors == []
+    s.page.wait_for_timeout(500)
+    topics = s.page.eval_on_selector_all("#setNav button", "e => e.map(x => x.dataset.topic)")
+    assert topics[:2] == ["general", "printers"] and "people" in topics and "connections" in topics
+    for t in topics:
+        if s.page.is_visible("#setBack"):
+            s.press("#setBack")
+        s.press(f'#setNav [data-topic="{t}"]')
+        s.page.wait_for_timeout(200)
+        assert s.page.evaluate("location.hash") == f"#settings/{t}" and s.page.query_selector("#setParts > *")
+        assert not s.page.is_visible("#grid") and s.check() == [], t
+    s.page.keyboard.press("Escape")
+    s.page.wait_for_timeout(200)
+    assert not s.page.is_visible("#settingsPage") and s.page.is_visible("#grid") and s.page.evaluate("location.hash") == "" and s.errors == []
 
 
-DIALOGS = ["addBtn", "accountBtn", "historyBtn", "plugsBtn", "notifyBtn", "connectorBtn", "layoutBtn", "tagsBtn", "aboutBtn"]
+DIALOGS = {"addBtn": "printers", "accountBtn": "printers", "historyBtn": None, "plugsBtn": "printers", "notifyBtn": "people", "connectorBtn": "connections",
+           "layoutBtn": "printers", "tagsBtn": "printers", "aboutBtn": "general"}
 
 
 def _menu_item(s, item_id):
-    """Open Settings → PrintFloor → item, the way a person would."""
-    s.press("#settingsBtn")
-    if not s.page.eval_on_selector('#settingsMenu .menu-sub[data-sub="floor"]', "e => e.classList.contains('open')"):
-        s.press('#settingsMenu .menu-sub[data-sub="floor"] > .sub-btn')
+    """Open the setting, the way a person would (Job history is a button on the Floor page)."""
+    topic = DIALOGS[item_id]
+    if topic is None:
+        if not s.page.is_visible(f"#{item_id}"):
+            s.press("#foldBtn")
+    else:
+        s.press("#settingsBtn")
+        s.page.wait_for_timeout(400)
+        s.press(f'#setNav [data-topic="{topic}"]')
     s.press(f"#{item_id}")
 
 

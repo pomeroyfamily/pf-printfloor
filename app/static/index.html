@@ -52,6 +52,7 @@
           <button type="button" data-sort="status">Status<i class="arr" aria-hidden="true"></i></button>
         </div>
       </div>
+      <button type="button" class="btn tool-btn" id="historyBtn">Job history</button>
       <span class="group-chips" id="filterChips"></span>
     </div>
   </div>
@@ -80,37 +81,11 @@
     <!-- PrintFloor for Windows: a version the maintainer offers (app/updates.py) -->
     <button type="button" class="btn primary update-btn" id="updateBtn" hidden>Update</button>
     <div class="menu-wrap">
-      <button type="button" class="icon-btn gear" id="settingsBtn" aria-haspopup="menu" aria-expanded="false"
-              aria-controls="settingsMenu" aria-label="Settings" title="Settings">
+      <button type="button" class="icon-btn gear" id="settingsBtn" aria-expanded="false"
+              aria-controls="settingsPage" aria-label="Settings" title="Settings">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         <span class="gear-dot" id="settingsDot" hidden></span>
       </button>
-      <div class="menu" id="settingsMenu" role="menu" aria-labelledby="settingsBtn" hidden>
-        <!-- one flyout per app; what covers everything (Appearance, About) stays below -->
-        <div class="menu-sub" data-sub="floor">
-          <button type="button" class="sub-btn" role="menuitem" aria-haspopup="menu" aria-expanded="false">PrintFloor</button>
-          <div class="submenu" role="menu" aria-label="PrintFloor settings">
-            <button type="button" role="menuitem" id="addBtn">Add printer</button>
-            <button type="button" role="menuitem" id="accountBtn">Bambu account</button>
-            <button type="button" role="menuitem" id="historyBtn">Job history</button>
-            <button type="button" role="menuitem" id="plugsBtn">Govee plugs</button>
-            <button type="button" role="menuitem" id="notifyBtn">Notifications</button>
-            <button type="button" role="menuitem" id="connectorBtn">AI connector (MCP)</button>
-            <button type="button" role="menuitem" id="layoutBtn">Dashboard &amp; locations</button>
-            <button type="button" role="menuitem" id="tagsBtn">Manage tags</button>
-            <button type="button" role="menuitem" id="reloadBtn" hidden>Reload</button>
-          </div>
-        </div>
-                <button type="button" role="menuitem" id="aboutBtn">About</button>
-        <div class="menu-row" role="group" aria-label="Appearance">
-          <span>Appearance</span>
-          <div class="seg mini" id="themeSeg">
-            <button type="button" role="menuitemradio" data-theme-pick="auto" aria-checked="true">Auto</button>
-            <button type="button" role="menuitemradio" data-theme-pick="light" aria-checked="false">Light</button>
-            <button type="button" role="menuitemradio" data-theme-pick="dark" aria-checked="false">Dark</button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </header>
@@ -126,6 +101,48 @@
 <main>
   <section class="grid" id="grid" aria-label="Printers"></section>
   <section class="apps" id="appsHost" aria-label="App" hidden></section>
+  <!-- Settings (the gear), by topic: these are PrintFloor's own; your apps add theirs (settings.js) -->
+  <section class="set-page" id="settingsPage" aria-label="Settings" hidden>
+    <div class="set-side">
+      <div class="set-head"><h2>Settings</h2><button type="button" class="icon-btn" id="setClose" aria-label="Close settings" title="Close (Esc)">✕</button></div>
+      <input type="search" id="setQ" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false" maxlength="60">
+      <nav id="setNav" aria-label="Topics"></nav>
+    </div>
+    <div class="set-pane" id="setPane">
+      <button type="button" class="set-back" id="setBack">‹ Settings</button>
+      <h2 id="setTitle"></h2><p class="set-about" id="setAbout"></p>
+      <div id="setParts"></div>
+      <div class="set-part set-card" data-topic="general" data-title="Name and appearance">
+        <div class="set-row"><div><b>Name</b><small>Shown at the top, and in alerts</small></div><button type="button" class="btn" data-press="layoutBtn" aria-label="Change the name">Change</button></div>
+        <div class="set-row"><div><b>Appearance</b><small>For this browser. Auto follows the computer or phone</small></div>
+          <div class="seg mini" id="themeSeg" role="radiogroup" aria-label="Appearance">
+            <button type="button" role="radio" data-theme-pick="auto" aria-checked="true">Auto</button>
+            <button type="button" role="radio" data-theme-pick="light" aria-checked="false">Light</button>
+            <button type="button" role="radio" data-theme-pick="dark" aria-checked="false">Dark</button>
+          </div></div>
+      </div>
+      <div class="set-part set-card" data-topic="general" data-title="Versions and reload"><h3>Versions</h3><div id="setVersions"></div></div>
+      <div class="set-part set-card" data-topic="general" data-title="About">
+        <div class="set-row"><div><b>About PrintFloor</b><small>License, project page, report a problem</small></div><button type="button" class="btn" id="aboutBtn" aria-label="About PrintFloor">About</button></div>
+      </div>
+      <div class="set-part set-card" data-topic="printers" data-title="Your printers"><h3>Your printers</h3><div id="setPrinters"></div>
+        <div class="set-foot"><button type="button" class="btn primary" id="addBtn">Add printer</button></div></div>
+      <div class="set-part set-card" data-topic="printers" data-title="Locations and tags">
+        <div class="set-row"><div><b>Locations</b><small>Rooms and places, and their order</small></div><button type="button" class="btn" id="layoutBtn" aria-label="Change locations">Change</button></div>
+        <div class="set-row"><div><b>Tags</b><small>Rename or remove printer tags</small></div><button type="button" class="btn" id="tagsBtn" aria-label="Change tags">Change</button></div>
+      </div>
+      <div class="set-part set-card" data-topic="printers" data-title="Bambu account and plugs">
+        <div class="set-row"><div><b>Bambu account</b><small><span id="accountNote">Not linked</span></small></div><button type="button" class="btn" id="accountBtn" aria-label="Manage the Bambu account">Manage</button></div>
+        <div class="set-row"><div><b>Govee plugs</b><small>Power for each printer</small></div><button type="button" class="btn" id="plugsBtn" aria-label="Manage Govee plugs">Manage</button></div>
+      </div>
+      <div class="set-part set-card" data-topic="people" data-title="Printer alerts">
+        <div class="set-row"><div><b>Printer alerts</b><small>Finished, failed, paused and more, sent to each person</small></div><button type="button" class="btn" id="notifyBtn" aria-label="Manage printer alerts">Manage</button></div>
+      </div>
+      <div class="set-part set-card" data-topic="connections" data-title="AI connector">
+        <div class="set-row"><div><b>AI connector (MCP) for printers</b><small>Lets an AI assistant look at your printers. It can't change anything</small></div><button type="button" class="btn" id="connectorBtn" aria-label="Manage the AI connector">Manage</button></div>
+      </div>
+    </div>
+  </section>
   <section class="wall" id="wall" aria-label="Camera wall" hidden>
     <div class="wall-tools">
       <button type="button" class="btn" id="fitBtn" title="Selected cameras fill the whole screen, for showing at events">Fit to screen</button>
@@ -408,6 +425,7 @@
 <script src="/static/files.js"></script>
 <script src="/static/panel.js"></script>
 <script src="/static/find.js"></script>
+<script src="/static/settings.js"></script>
 <script src="/static/shell.js"></script>
 </body>
 </html>

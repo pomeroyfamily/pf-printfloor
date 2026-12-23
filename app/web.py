@@ -260,7 +260,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
     import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "theme.css", "look-b.css", "pf-ui.css", "pf-ui.js", "app.js", "files.js", "panel.js", "find.js", "shell.js"))).hexdigest()[:10]
+    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "theme.css", "look-b.css", "pf-ui.css", "pf-ui.js", "app.js", "files.js", "panel.js", "find.js", "settings.js", "shell.js"))).hexdigest()[:10]
     _page = (STATIC / "index.html").read_text(encoding="utf-8").replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
         .replace('href="/static/theme.css"', f'href="/static/theme.css?v={_ver}"') \
         .replace('href="/static/look-b.css"', f'href="/static/look-b.css?v={_ver}"') \
@@ -270,6 +270,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         .replace('src="/static/files.js"', f'src="/static/files.js?v={_ver}"') \
         .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')\
         .replace('src="/static/find.js"', f'src="/static/find.js?v={_ver}"')\
+        .replace('src="/static/settings.js"', f'src="/static/settings.js?v={_ver}"')\
         .replace('src="/static/shell.js"', f'src="/static/shell.js?v={_ver}"')
     # your own apps at /<key>/ (PF_APPS); the guard wraps them too
     apps = shell.apps_from_env()

@@ -2886,10 +2886,9 @@ async function submitAdd(e) {
 async function loadAccount() {
   try { state.account = await api("GET", "/api/bambu-account"); } catch (_) { state.account = null; }
   const a = state.account;
-  const btn = $("#accountBtn");
   const color = !a?.linked ? "var(--idle)" : a.state === "linked" ? "var(--done)" : "var(--paused)";
   const note = !a?.linked ? "Not linked" : a.state === "linked" ? "Linked" : "Sign in again";
-  btn.innerHTML = `<span class="dot" style="background:${color}"></span>Bambu account<small>${esc(note)}</small>`;
+  $("#accountNote").innerHTML = `<span class="dot" style="background:${color}"></span> ${esc(note)}`;
   $("#settingsDot").hidden = !(a?.linked && a.state !== "linked");      // needs attention
   $("#railDot").hidden = $("#settingsDot").hidden;
   $("#settingsBtn").title = $("#settingsDot").hidden ? "Settings" : "Settings: Bambu account needs you to sign in again";
@@ -3155,74 +3154,6 @@ for (const dlg of document.querySelectorAll("dialog")) {
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // click on backdrop
 }
 $("#detailsDlg").addEventListener("close", () => { state.detailsId = null; });
-// Settings menu (gear): Add printer, Bambu account
-// One flyout per app (PrintFloor, then each of your own apps): opens to the left of the menu on a wide screen,
-// in place on a phone. The app on screen opens its own flyout when the menu opens.
-function setSub(sub, open) {
-  document.querySelectorAll("#settingsMenu .menu-sub").forEach((s) => {
-    const on = open && s === sub;
-    s.classList.toggle("open", on);
-    s.querySelector(".sub-btn").setAttribute("aria-expanded", String(on));
-  });
-  if (open) requestAnimationFrame(fitMenu);
-}
-function setMenu(open, focusFirst = false) {
-  $("#settingsMenu").hidden = !open;
-  $("#settingsBtn").setAttribute("aria-expanded", String(open));
-  if (open) setSub($(`#settingsMenu .menu-sub[data-sub="${curMode()}"]`), true);
-  else setSub(null, false);
-  if (open && focusFirst) $("#settingsMenu .menu-sub.open .submenu [role=menuitem]:not([hidden])")?.focus();
-  if (open) fitMenu();
-}
-// A long Settings menu (an app's section open on a phone) scrolls inside itself instead of running off the screen
-function fitMenu() {
-  const m = $("#settingsMenu");
-  if (m.hidden) return;
-  m.style.maxHeight = ""; m.style.translate = "";
-  const r = m.getBoundingClientRect(), vh = window.visualViewport?.height || innerHeight;
-  if (r.left < 8) m.style.translate = `${Math.ceil(8 - r.left)}px 0`;            // narrow phones: keep it on screen
-  const room = r.top >= vh / 2 && getComputedStyle(m).bottom !== "auto" ? r.bottom - 12 : vh - r.top - 12;   // opens upward from the sidebar's bottom
-  if (r.height > room) m.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
-  // an app's flyout beside the menu stays inside the window (short windows cut off its top or bottom)
-  const sub = m.querySelector(".menu-sub.open > .submenu");
-  if (sub && getComputedStyle(sub).position === "absolute") {
-    sub.style.translate = "";
-    const q = sub.getBoundingClientRect();
-    const dy = q.top < 8 ? 8 - q.top : q.bottom > vh - 8 ? Math.max(8 - q.top, vh - 8 - q.bottom) : 0;
-    if (dy) sub.style.translate = `0 ${Math.round(dy)}px`;
-  }
-}
-addEventListener("resize", fitMenu);
-$("#settingsBtn").addEventListener("click", (e) => setMenu($("#settingsMenu").hidden, e.detail === 0));
-$("#settingsMenu").addEventListener("click", (e) => {
-  const sb = e.target.closest(".sub-btn");
-  if (sb) {
-    const s = sb.closest(".menu-sub");
-    // with a mouse on a wide screen, pointing already opened it: a click keeps it open instead of closing it again
-    const hoverOpens = e.pointerType === "mouse" && matchMedia("(min-width: 561px)").matches;
-    setSub(s, hoverOpens || !s.classList.contains("open")); return;
-  }
-  if (e.target.closest("[role=menuitem]")) setMenu(false);
-});
-$("#settingsMenu").addEventListener("pointerover", (e) => {     // mouse: pointing at an app opens its flyout
-  const sb = e.target.closest(".sub-btn");
-  if (sb && e.pointerType === "mouse" && matchMedia("(min-width: 561px)").matches) setSub(sb.closest(".menu-sub"), true);
-});
-$("#settingsMenu").addEventListener("keydown", (e) => {
-  const sb = e.target.closest(".sub-btn");
-  if (sb && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Enter" || e.key === " ")) {
-    e.preventDefault(); setSub(sb.closest(".menu-sub"), true);
-    sb.closest(".menu-sub").querySelector(".submenu [role=menuitem]:not([hidden])")?.focus(); return;
-  }
-  const items = [...$("#settingsMenu").querySelectorAll("[role=menuitem], [role=menuitemradio]")]
-    .filter((x) => !x.hidden && x.offsetParent !== null);
-  const i = items.indexOf(document.activeElement);
-  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-  if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-  if (e.key === "Escape") { setMenu(false); $("#settingsBtn").focus(); }
-  if (e.key === "Tab") setMenu(false);
-});
-document.addEventListener("click", (e) => { if (!e.target.closest(".menu-wrap")) setMenu(false); });
 $("#addBtn").addEventListener("click", openAdd);
 $("#sideAdd").addEventListener("click", openAdd);
 $("#railAdd").addEventListener("click", openAdd);
@@ -3502,11 +3433,6 @@ $("#aboutBtn").addEventListener("click", async () => {
       </div>`;
   } catch (err) { body.innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
 });
-// installed as an app (home screen): no browser reload button, so offer one in Settings
-if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
-  $("#reloadBtn").hidden = false;
-  $("#reloadBtn").addEventListener("click", () => location.reload());
-}
 loadTags();
 setupUsage();
 setupHistory();

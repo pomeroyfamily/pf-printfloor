@@ -20,7 +20,7 @@ Govee has no "sign in with Govee" for other apps. Each Govee account requests it
 
 ## 2. Link it to the dashboard
 
-1. **Settings** (bottom of the sidebar; ⚙ at the top on a phone) → PrintFloor → **Govee plugs**.
+1. **Settings** (⚙ at the top) → Printers → **Govee plugs**.
 2. Paste the key → **Link Govee account**.
 3. The window now lists every plug on your Govee account. If a plug is missing, check it is set up in the Govee
    Home app and online.

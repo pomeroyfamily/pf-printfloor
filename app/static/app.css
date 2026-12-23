@@ -273,7 +273,6 @@ button.pill:hover { background: color-mix(in srgb, var(--state) 22%, transparent
 .menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--surface-2); outline: none; }
 .menu [role=menuitem] .dot { grid-row: span 2; margin: 0; width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .menu [role=menuitem] small { grid-column: 2; color: var(--muted); font-weight: 500; font-size: 12px; }
-#addBtn::before { content: "+"; font-weight: 700; width: 8px; text-align: center; }
 
 body[data-view="compact"] .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: stretch; }
 .card-overlay { width: min(400px, calc(100vw - 32px)); border-radius: var(--radius); background: transparent; overflow: visible; }
@@ -865,22 +864,6 @@ html { scrollbar-gutter: stable; }
   .top-actions .cam-btn { flex: none; }
 }
 
-/* Gear: one flyout per app */
-.menu-sub { position: relative; display: grid; }
-.menu .sub-btn { grid-template-columns: 1fr auto auto; }
-.menu .sub-btn .app-ver { grid-column: 2; margin-left: 16px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.menu .sub-btn::after { grid-column: 3; content: "‹"; color: var(--muted); font-weight: 700; }
-.menu-sub.open > .sub-btn { background: var(--surface-2); }
-.submenu { display: none; position: absolute; right: calc(100% + 10px); top: -7px; min-width: 220px; padding: 6px; gap: 2px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(10 14 18 / .18); }
-.menu-sub.open > .submenu { display: grid; }
-.submenu .menu-sep { height: 1px; margin: 4px 2px; background: var(--line); }
-@media (max-width: 560px) {
-  .menu .sub-btn::after { content: "▾"; }
-  .menu-sub.open > .sub-btn::after { content: "▴"; }
-  .submenu { position: static; box-shadow: none; border: 0; border-left: 2px solid var(--line); border-radius: 0;
-    margin: 0 0 4px 10px; padding: 0 0 0 6px; min-width: 0; }
-}
 html { scroll-padding-top: calc(var(--toph, 0px) + 8px); }
 
 /* your own apps inside PrintFloor (shell.js): one frame per app under the pinned header */
