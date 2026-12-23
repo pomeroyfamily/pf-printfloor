@@ -9,14 +9,16 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PF PrintFloor">
-<meta name="theme-color" content="#F3F2F8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#100D1C" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F2F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0E11" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/theme.css">
 <link rel="stylesheet" href="/static/look-b.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%236A3DF0' stroke-width='5' stroke-dasharray='55 100' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/pf-ui.css">
+<script src="/static/pf-ui.js" defer></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%230A66D6' stroke-width='5' stroke-dasharray='55 100' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
 </head>
 <body>
 <header class="top">
@@ -35,11 +37,11 @@
     <h1 id="dashName">PF PrintFloor</h1>
     <div class="tools" id="topTools">
       <div class="menu-wrap">
-        <button type="button" class="btn ghost tool-btn" id="filtersBtn" aria-haspopup="true" aria-expanded="false" aria-controls="filtersPop">Filters</button>
+        <button type="button" class="btn tool-btn" id="filtersBtn" aria-haspopup="true" aria-expanded="false" aria-controls="filtersPop">Filters</button>
         <div class="menu pop" id="filtersPop" hidden></div>
       </div>
       <div class="menu-wrap">
-        <button type="button" class="btn ghost tool-btn" id="groupBtn" aria-haspopup="true" aria-expanded="false" aria-controls="groupPop">Group</button>
+        <button type="button" class="btn tool-btn" id="groupBtn" aria-haspopup="true" aria-expanded="false" aria-controls="groupPop">Group</button>
         <div class="menu pop" id="groupPop" hidden></div>
       </div>
       <div class="sort" role="group" aria-label="Sort cards"><span>Sort</span>
@@ -63,7 +65,7 @@
         <button type="button" data-view="lanes" aria-pressed="false" title="Printers in lanes by status">Lanes</button>
         <button type="button" data-view="list" aria-pressed="false">List</button>
       </div>
-      <button type="button" class="btn ghost cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
+      <button type="button" class="btn cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
     </div>
     <!-- the main action, at the bottom of the open sidebar (PrintFloor only) -->
     <button type="button" class="btn primary side-add" id="sideAdd" aria-label="Add printer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add printer</span></button>
@@ -150,7 +152,7 @@
     <button type="button" class="icon-btn" data-close aria-label="Close camera">✕</button>
   </div>
   <div class="cam-view"><button type="button" class="icon-btn cam-step" data-cam-step="-1" aria-label="Previous printer" title="Previous printer">‹</button><button type="button" class="icon-btn cam-step" data-cam-step="1" aria-label="Next printer" title="Next printer">›</button><img id="camImg" alt="Live camera" hidden><iframe id="camFrame" title="Smooth camera video" hidden allow="autoplay"></iframe><p class="muted" id="camMsg">Connecting to the camera…</p></div>
-  <div class="cam-foot"><div id="camCtl"></div><button type="button" class="btn ghost" id="camSmooth" aria-pressed="false" hidden>Smooth video (home network only)</button></div>
+  <div class="cam-foot"><div id="camCtl"></div><button type="button" class="btn" id="camSmooth" aria-pressed="false" hidden>Smooth video (home network only)</button></div>
 </dialog>
 
 <!-- U1 Remote Screen (extended firmware): the printer's touchscreen, live, with touch -->
@@ -160,7 +162,7 @@
     <button type="button" class="icon-btn" data-close aria-label="Close Remote Screen">✕</button>
   </div>
   <div class="cam-view screen-view"><img id="screenImg" alt="The printer's touchscreen" draggable="false" hidden><i class="touch-ring" id="screenRing" hidden></i><p class="muted" id="screenMsg">Connecting to the printer…</p></div>
-  <div class="cam-foot"><a class="btn ghost" id="screenDirect" target="_blank" rel="noopener noreferrer">Open on the printer (home network only)</a></div>
+  <div class="cam-foot"><a class="btn" id="screenDirect" target="_blank" rel="noopener noreferrer">Open on the printer (home network only)</a></div>
 </dialog>
 
 <!-- Job preview, bigger (click a card's preview picture) -->
@@ -201,7 +203,7 @@
   <div class="modal-body">
     <p id="whyText" class="why-text"></p>
     <p id="whyJob" class="muted"></p>
-    <div class="row-actions"><button type="button" class="btn ghost" data-close>Close</button>
+    <div class="row-actions"><button type="button" class="btn" data-close>Close</button>
       <button type="button" class="btn primary" data-details data-close>Details</button></div>
   </div>
 </dialog>
@@ -213,7 +215,7 @@
   </div>
   <div class="modal-body">
     <p id="stopText"></p>
-    <div class="row-actions"><button type="button" class="btn ghost" data-close>Keep printing</button>
+    <div class="row-actions"><button type="button" class="btn" data-close>Keep printing</button>
       <button type="button" class="btn danger armed" id="stopYes">Stop print</button></div>
   </div>
 </dialog>
@@ -227,7 +229,7 @@
     <p id="updateText"></p>
     <p class="muted" id="updateNote">PrintFloor restarts while it updates; this page comes back by itself in about a minute. Your printers and settings are kept.</p>
     <p><a id="updateNotes" href="#" target="_blank" rel="noopener">What's new</a></p>
-    <div class="row-actions"><button type="button" class="btn ghost" data-close>Later</button>
+    <div class="row-actions"><button type="button" class="btn" data-close>Later</button>
       <button type="button" class="btn primary" id="updateYes">Update now</button></div>
   </div>
 </dialog>
@@ -242,7 +244,7 @@
 </dialog>
 
 <!-- Details -->
-<dialog class="sheet" id="detailsDlg" aria-labelledby="detailsTitle">
+<dialog class="sheet wide" id="detailsDlg" aria-labelledby="detailsTitle">
   <div class="sheet-head">
     <div>
       <h2 id="detailsTitle"></h2>
@@ -289,7 +291,7 @@
       <p class="form-error" id="addError" role="alert"></p>
     </div>
     <div class="modal-foot">
-      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="button" class="btn" data-close>Cancel</button>
       <button type="submit" class="btn primary" id="addSubmit">Add printer</button>
     </div>
   </form>
@@ -348,11 +350,11 @@
       <h3 class="minor">Locations</h3>
       <p class="note">New printers go to the default. Drag or use the arrows to set the order; sections and filters use it.</p>
       <ul class="loc-admin" id="layLocs"></ul>
-      <button type="button" class="btn ghost" id="layAdd">+ Add location</button>
+      <button type="button" class="btn" id="layAdd">+ Add location</button>
       <p class="form-error" id="layError" role="alert"></p>
     </div>
     <div class="modal-foot">
-      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="button" class="btn" data-close>Cancel</button>
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>
@@ -377,9 +379,9 @@
 <!-- Print queue -->
 <dialog class="modal fb-modal fb-dlg" id="fbBrowseDlg" aria-labelledby="fbBrowseTitle">
   <div class="modal-head"><h2 id="fbBrowseTitle">Browse</h2>
-    <label class="fb-size" id="fbBrowseSizeWrap" title="Icon size"><span aria-hidden="true">▫</span>
+    <label class="fb-size" id="fbBrowseSizeWrap" title="Icon size"><span class="sz-s" aria-hidden="true">A</span>
       <input type="range" id="fbBrowseSize" min="80" max="320" step="10" value="160" aria-label="Icon size">
-      <span aria-hidden="true">◻</span></label>
+      <span class="sz-l" aria-hidden="true">A</span></label>
     <div class="seg mini" id="fbBrowseView" role="group" aria-label="View">
       <button type="button" data-v="list" aria-pressed="false">List</button>
       <button type="button" data-v="icons" aria-pressed="true">Icons</button></div>
@@ -387,7 +389,7 @@
   <nav class="fb-crumbs" id="fbCrumbs" aria-label="Folder"></nav>
   <div class="modal-body fb-body" id="fbBrowseBody"></div>
   <div class="modal-foot">
-    <button type="button" class="btn ghost" data-close>Cancel</button>
+    <button type="button" class="btn" data-close>Cancel</button>
     <button type="button" class="btn" id="fbBrowseDir">Use this folder</button>
   </div>
 </dialog>

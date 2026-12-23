@@ -1,0 +1,121 @@
+/* pf-ui.css -- the colors and the controls every one of the apps shares: buttons, fields, choices, popups, menus, messages.
+   The SAME file in every app (each app's tests compare it). Change it in pf-printfloor, then copy it to the others.
+   An app's own stylesheet only holds what is the app's own. Load it last.
+   ":root:root:root" lifts these rules over an app's older ones without !important. */
+@font-face { font-family: "Inter"; src: url("fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Inter Tight"; src: url("fonts/inter-tight-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* ---------------------------------------------------------------- colors, type, sizes */
+:root:root:root[data-look="b"] { color-scheme: light;
+  --bg: #F2F2F5; --surface: #FFFFFF; --surface-2: #F5F5F7; --ink: #1D1D1F; --muted: #6E6E73; --line: #E3E3E8; --track: #ECECF0;
+  --violet: #0A66D6; --violet-soft: #E6F0FC; --violet-ink: #0A58BA; --on-violet: #FFFFFF;
+  --printing: #0A66D6; --done: #1E9E5A; --paused: #C27A0A; --fail: #D7263D; --idle: #8E8E93; --denied: #8E8E93;
+  --shadow-card: 0 1px 2px rgba(0,0,0,.05); --shadow-shell: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -18px rgba(0,0,0,.18);
+  --shadow-primary: 0 1px 2px rgba(0,0,0,.1); --shadow-pop: 0 10px 30px -12px rgba(0,0,0,.25); --shadow-dialog: 0 30px 80px rgba(0,0,0,.45);
+  --font-sans: "Inter", system-ui, "Segoe UI", sans-serif; --font: var(--font-sans); --font-num: "Inter Tight", "Inter", system-ui, sans-serif;
+  --radius-card: 14px; --radius: 14px; --radius-shell: 18px; --radius-pop: 10px; --radius-row: 10px; --radius-btn: 8px; --radius-input: 8px;
+  --ctl-h: 36px; --ctl-h-sm: 30px; --ctl-x: 14px; --ctl-fs: 14px; --field-fs: 14px; --page-x: 28px;
+  --tab-ink: color-mix(in srgb, var(--muted) 72%, var(--ink)); --xs-shadow: 0 1px 2px rgba(0,0,0,.05); }
+@media (prefers-color-scheme: dark) { :root:root:root[data-look="b"]:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #0E0E11; --surface: #1A1A1F; --surface-2: #1F1F25; --ink: #F5F5F7; --muted: #A1A1AA; --line: #2A2A31; --track: #2C2C33;
+  --violet: #3B8EFF; --violet-soft: #16253D; --violet-ink: #8DBBFF; --on-violet: #0E0E11;
+  --printing: #3B8EFF; --done: #34D07F; --paused: #FFB340; --fail: #FF5A66; --idle: #8E8E96; --denied: #8E8E96;
+  --shadow-card: none; --shadow-shell: 0 12px 32px -18px rgba(0,0,0,.6); --shadow-primary: none; --shadow-pop: 0 10px 30px -12px rgba(0,0,0,.6); } }
+:root:root:root[data-look="b"][data-theme="dark"] { color-scheme: dark;
+  --bg: #0E0E11; --surface: #1A1A1F; --surface-2: #1F1F25; --ink: #F5F5F7; --muted: #A1A1AA; --line: #2A2A31; --track: #2C2C33;
+  --violet: #3B8EFF; --violet-soft: #16253D; --violet-ink: #8DBBFF; --on-violet: #0E0E11;
+  --printing: #3B8EFF; --done: #34D07F; --paused: #FFB340; --fail: #FF5A66; --idle: #8E8E96; --denied: #8E8E96;
+  --shadow-card: none; --shadow-shell: 0 12px 32px -18px rgba(0,0,0,.6); --shadow-primary: none; --shadow-pop: 0 10px 30px -12px rgba(0,0,0,.6); }
+/* fingers: bigger targets, and 16px fields so a phone doesn't zoom in on them */
+@media (pointer: coarse) { :root:root:root[data-look="b"] { --ctl-h: 40px; --ctl-h-sm: 36px; --field-fs: 16px; } }
+@media (max-width: 899px) { :root:root:root[data-look="b"] { --page-x: 16px; } }
+@media (max-width: 559px) { :root:root:root[data-look="b"] { --page-x: 12px; } }
+
+/* ---------------------------------------------------------------- buttons
+   .btn = outline · .primary = the one main action · .ghost = quiet · .danger = red words · .sm = in rows and lists */
+:where(:root[data-look="b"] .btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }   /* :where: an app can still hide one */
+:root:root:root[data-look="b"] .btn { min-height: var(--ctl-h); padding: 0 var(--ctl-x);
+  border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface); color: var(--ink); box-shadow: var(--xs-shadow);
+  font: 500 var(--ctl-fs)/1.25 var(--font); white-space: nowrap; text-decoration: none; cursor: pointer; }
+:root:root:root[data-look="b"] .btn[hidden] { display: none; }
+:root:root:root[data-look="b"] .btn:hover { background: var(--surface-2); border-color: var(--line); opacity: 1; }
+:root:root:root[data-look="b"] .btn.ghost:not(.tool-btn, .cam-btn) { border-color: transparent; background: transparent; box-shadow: none; }
+:root:root:root[data-look="b"] .btn.ghost:not(.tool-btn, .cam-btn):hover { background: var(--surface-2); }
+:root:root:root[data-look="b"] .btn:is([aria-pressed="true"], [aria-expanded="true"]):not(.primary) { background: var(--violet-soft); color: var(--violet-ink); border-color: transparent; }
+:root:root:root[data-look="b"] .btn.primary { background: var(--violet); border-color: var(--violet); color: var(--on-violet); box-shadow: var(--shadow-primary); }
+:root:root:root[data-look="b"] .btn.primary:hover { background: color-mix(in srgb, var(--violet) 88%, var(--ink)); }
+:root:root:root[data-look="b"] .btn.danger { color: color-mix(in srgb, var(--fail) 88%, var(--ink)); border-color: var(--line); }
+:root:root:root[data-look="b"] .btn.danger:is(.armed, .primary) { background: #D7263D; border-color: #D7263D; color: #FFFFFF; }
+:root:root:root[data-look="b"] .btn.sm { min-height: var(--ctl-h-sm); padding: 0 10px; font-size: 13px; }
+:root:root:root[data-look="b"] .btn:disabled { opacity: .5; cursor: default; box-shadow: none; }
+:root:root:root[data-look="b"] .btn[data-size="icon"] { width: var(--ctl-h); padding: 0; }
+/* icon buttons: square; the closer of a popup is quiet */
+:root:root:root[data-look="b"] .icon-btn { border-radius: var(--radius-btn); }
+:root:root:root[data-look="b"] dialog :is(.modal-head, .sheet-head) > :is([data-close], #sheetClose) { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: -4px -6px 0 0;
+  border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--muted); box-shadow: none; font-size: 16px; }
+:root:root:root[data-look="b"] dialog :is(.modal-head, .sheet-head) > :is([data-close], #sheetClose):hover { background: var(--surface-2); color: var(--ink); }
+
+/* ---------------------------------------------------------------- choices: a grey strip, the picked one white */
+:root:root:root[data-look="b"] :is(.seg, .sort-seg) { gap: 2px; padding: 3px; border: 0; border-radius: var(--radius-pop); background: var(--track); box-shadow: none; max-width: 100%; overflow: auto hidden; scrollbar-width: none; }
+:root:root:root[data-look="b"] :is(.seg, .sort-seg) button { min-height: calc(var(--ctl-h) - 6px); padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--tab-ink);
+  font: 500 var(--ctl-fs)/1.25 var(--font); box-shadow: none; white-space: nowrap; }
+:root:root:root[data-look="b"] :is(.seg, .sort-seg) button:hover { color: var(--ink); }
+:root:root:root[data-look="b"] :is(.seg, .sort-seg) button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+:root:root:root[data-look="b"] .seg.mini button { min-height: var(--ctl-h-sm); padding: 0 10px; font-size: 13px; }
+
+/* ---------------------------------------------------------------- fields */
+:root:root:root[data-look="b"] :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=submit], [type=button]), select, textarea) {
+  border: 1px solid var(--line); border-radius: var(--radius-input); background-color: var(--surface); color: var(--ink); font-family: var(--font); font-weight: 400; }
+:root:root:root[data-look="b"] :is(.field, .form, .toolbar, .tools) :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select) { min-height: var(--ctl-h); font-size: var(--field-fs); }
+:root:root:root[data-look="b"] select.tool-btn, :root:root:root[data-look="b"] .tools select { min-height: var(--ctl-h); padding: 0 8px 0 10px; font-size: var(--ctl-fs); font-weight: 500; box-shadow: var(--xs-shadow); }
+:root:root:root[data-look="b"] textarea { font-size: var(--field-fs); }
+:root:root:root[data-look="b"] ::placeholder { color: var(--muted); opacity: 1; }
+:root:root:root[data-look="b"] .field > span:first-child { font-size: 13px; font-weight: 500; }
+:root:root:root[data-look="b"] :is(input[type=checkbox], input[type=radio], input[type=range]) { accent-color: var(--violet); }
+:root:root:root[data-look="b"] :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+:root:root:root[data-look="b"] :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea):focus-visible { outline-offset: -1px; border-color: var(--violet); box-shadow: none; }
+
+/* ---------------------------------------------------------------- cards, small labels */
+:root:root:root[data-look="b"] :is(.panel, .card) { border-radius: var(--radius-card); border: 1px solid var(--line); box-shadow: var(--xs-shadow); }
+:root:root:root[data-look="b"] .chip:not(button) { border-radius: 999px; font-size: 12px; font-weight: 500; }
+
+/* ---------------------------------------------------------------- an app inside the frame of the others: its toolbar goes on from the bar above it
+   (same color and edges). The scroll bar's room is always kept, so both rows end at the same place */
+:where(:root[data-look="b"]) { scrollbar-gutter: stable; }
+:root:root:root[data-look="b"]:is(.in-shell, :has(> body.in-shell)) .top:not([hidden]) { min-height: 0; padding: 12px var(--page-x);
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; backdrop-filter: none; }
+@media (max-width: 899px) { :root:root:root[data-look="b"]:is(.in-shell, :has(> body.in-shell)) .top:not([hidden]) { padding: 2px var(--page-x) 10px; } }
+:root:root:root[data-look="b"]:is(.in-shell, :has(> body.in-shell)) .top .tools { margin-top: 0; }
+
+/* ---------------------------------------------------------------- popups: a card in the middle; the head and the buttons stay, the middle scrolls */
+:root:root:root[data-look="b"] dialog:is(.modal, .sheet, .pf-pop) { margin: auto; padding: 0; height: fit-content; max-height: min(90dvh, 920px); border: 1px solid var(--line); border-radius: var(--radius-shell);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-dialog); }
+:root:root:root[data-look="b"] dialog:is(.sheet, .pf-pop) { width: min(620px, calc(100vw - 24px)); }
+:root:root:root[data-look="b"] dialog.sheet.wide { width: min(1040px, calc(100vw - 24px)); }
+:root:root:root[data-look="b"] dialog:is(.sheet, .pf-pop)[open] { display: flex; flex-direction: column; }
+:root:root:root[data-look="b"] dialog:is(.sheet, .pf-pop) > .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+:root:root:root[data-look="b"] dialog::backdrop { background: rgba(8,8,10,.55); backdrop-filter: blur(2px); }
+:root:root:root[data-look="b"] dialog :is(.modal-head, .sheet-head) { align-items: flex-start; padding: 18px 20px 10px; border: 0; }
+:root:root:root[data-look="b"] dialog :is(.modal-head, .sheet-head) h2 { font: 700 20px/26px var(--font-num); letter-spacing: -.02em; }
+:root:root:root[data-look="b"] dialog :is(.modal-foot, .sheet-foot):not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+
+/* ---------------------------------------------------------------- menus */
+:root:root:root[data-look="b"] :is(.menu:not(:has(> .menu-list)), .submenu, .menu-list) { padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-pop); background: var(--surface); box-shadow: var(--shadow-pop); }
+:root:root:root[data-look="b"] :is(.menu [role=menuitem], .submenu [role=menuitem], .menu-list > :is(a, button)) { border-radius: 6px; font-size: 14px; font-weight: 500; }
+:root:root:root[data-look="b"] :is(.menu [role=menuitem], .submenu [role=menuitem], .menu-list > :is(a, button)):is(:hover, :focus-visible) { background: var(--surface-2); }
+
+/* ---------------------------------------------------------------- messages: a card at the bottom (.pf- names: for an app whose library has its own .toast and .sheet) */
+:root:root:root[data-look="b"] :is(.toast, .pf-toast) { position: fixed; top: auto; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; width: max-content; max-width: min(560px, calc(100vw - 32px));
+  padding: 11px 16px; border: 1px solid var(--line); border-radius: var(--radius-pop); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); font: 500 14px/20px var(--font); }
+:root:root:root[data-look="b"] :is(.toast, .pf-toast):is(.bad, .warn) { border-left: 4px solid var(--fail); }
+:root:root:root[data-look="b"] .toast.warn { border-left-color: var(--paused); }
+
+/* ---------------------------------------------------------------- nothing here / nothing found */
+:root:root:root[data-look="b"] .empty-state { max-width: 420px; margin: 10vh auto; display: grid; gap: 10px; justify-items: center; text-align: center; }
+:root:root:root[data-look="b"] .empty-state[hidden] { display: none; }
+:root:root:root[data-look="b"] .empty-state h2 { font: 700 20px/26px var(--font-num); }
+:root:root:root[data-look="b"] .empty-state p { color: var(--muted); }
+
+/* ---------------------------------------------------------------- "are you sure?" (pf-ui.js) */
+:root:root:root[data-look="b"] dialog.pf-ask { width: min(420px, calc(100vw - 32px)); }
+:root:root:root[data-look="b"] dialog.pf-ask p { margin: 0; padding: 0 20px 18px; color: var(--muted); font-size: 14.5px; line-height: 21px; white-space: pre-line; overflow-wrap: anywhere; }
