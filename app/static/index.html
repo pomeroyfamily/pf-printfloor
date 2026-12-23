@@ -66,6 +66,8 @@
         <button type="button" data-view="list" aria-pressed="false">List</button>
       </div>
       <button type="button" class="btn cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
+      <!-- small windows: Filters, Group and Sort fold behind this -->
+      <button type="button" class="icon-btn fold-btn" id="foldBtn" aria-expanded="false" aria-controls="topTools" aria-label="Filter, group and sort" title="Filter, group and sort"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span class="gear-dot" id="foldDot" hidden></span></button>
     </div>
     <!-- the main action, at the bottom of the open sidebar (PrintFloor only) -->
     <button type="button" class="btn primary side-add" id="sideAdd" aria-label="Add printer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add printer</span></button>
@@ -73,6 +75,8 @@
     <div class="seg mode-seg" id="modeSeg" role="group" aria-label="App" hidden>
       <button type="button" data-mode="floor" aria-pressed="true">PrintFloor</button>
     </div>
+    <!-- one search over PrintFloor and your own apps (find.js); hidden when there are none -->
+    <button type="button" class="icon-btn find-btn" id="findBtn" aria-haspopup="dialog" aria-label="Search everything" title="Search everything (Ctrl+K)" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
     <!-- PrintFloor for Windows: a version the maintainer offers (app/updates.py) -->
     <button type="button" class="btn primary update-btn" id="updateBtn" hidden>Update</button>
     <div class="menu-wrap">
@@ -110,6 +114,12 @@
     </div>
   </div>
 </header>
+
+<dialog class="sheet find-dlg" id="findDlg" aria-label="Search everything">
+  <div class="find-head"><input type="search" id="findQ" placeholder="Search everything" aria-label="Search everything" autocomplete="off" spellcheck="false" maxlength="100"
+      role="combobox" aria-expanded="true" aria-controls="findOut" aria-autocomplete="list"><button type="button" class="btn" data-close>Close</button></div>
+  <div class="sheet-body find-body"><div id="findOut" role="listbox" aria-label="Found"></div><p class="find-note" id="findSay" role="status"></p></div>
+</dialog>
 
 <div class="banner" id="liveBanner" hidden>Lost connection to the dashboard server. Reconnecting…</div>
 
@@ -397,6 +407,7 @@
 <script src="/static/app.js"></script>
 <script src="/static/files.js"></script>
 <script src="/static/panel.js"></script>
+<script src="/static/find.js"></script>
 <script src="/static/shell.js"></script>
 </body>
 </html>

@@ -30,12 +30,12 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _start(tmp_path_factory, extra=None):
+def _start(tmp_path_factory, extra=None, apps="notes|Notes|http://127.0.0.1:9;floor;tools|Tools|http://127.0.0.1:9"):
     port = _free_port()
     env = {**os.environ, **(extra or {}), "PF_DEMO": "1", "PRINTER_DASH_PORT": str(port),
            "PRINTER_DASH_DATA": str(tmp_path_factory.mktemp("pfdata")),
            # two of "your own apps" so the app switch and app flyouts show (nothing answers there; that's fine)
-           "PF_APPS": "notes|Notes|http://127.0.0.1:9;floor;tools|Tools|http://127.0.0.1:9"}
+           "PF_APPS": apps}
     proc = subprocess.Popen([sys.executable, "-m", "app"], cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url = f"http://127.0.0.1:{port}"

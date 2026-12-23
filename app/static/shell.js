@@ -42,6 +42,7 @@
     f.src = `/${a.key}/?shell=1${route || ""}`;
     f.addEventListener("load", () => {
       themeInto(f);
+      try { window.pfFind?.keys(f.contentWindow); } catch (_) { /* another address */ }
       try {
         f.contentWindow.addEventListener("hashchange", () => { if (current === a.key) syncAddress(false); });
       } catch (_) { /* another address: nothing to follow */ }
@@ -150,12 +151,17 @@
     }
   }
 
+  // "PrintQueue" is "Queue" in the switch and the menu: every app here starts with Print, so the word only takes room
+  const short = (name) => { const s = name.replace(/^print\s*(?=\S)/i, ""); return s[0].toUpperCase() + s.slice(1); };
+
   function addApp(a) {
+    a = { ...a, full: a.name, name: short(a.name) };
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.mode = "app:" + a.key;
     b.setAttribute("aria-pressed", "false");
     b.textContent = a.name;
+    if (a.full !== a.name) b.title = a.full;
     seg.appendChild(b);
 
     const sub = document.createElement("div");
@@ -178,11 +184,14 @@
     .then((list) => {
       if (!list.length) return;                // no apps of your own: no switch, just PrintFloor
       const floorBtn = seg.querySelector('[data-mode="floor"]');
+      floorBtn.textContent = "Floor"; floorBtn.title = "PrintFloor";
+      document.querySelector('[data-sub="floor"] .sub-btn').textContent = "Floor";
       for (const a of list) {
         if (a.key === "floor") seg.appendChild(floorBtn);       // PrintFloor's place in the switch
         else addApp(a);
       }
       seg.hidden = false;
+      window.pfFind?.start();                  // one search over all of them (find.js)
       fromAddress(false);
     })
     .catch(() => { /* no apps */ });

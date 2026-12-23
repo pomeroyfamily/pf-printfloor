@@ -1,0 +1,131 @@
+"""Search everything (find.js), the short app names, and the tools folded behind one button on phones."""
+import http.server
+import json
+import threading
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from .conftest import Screen, _start
+
+SIZES = [(1440, 900), (390, 844)]
+
+
+class _App(http.server.BaseHTTPRequestHandler):
+    """A made-up app: a page, and api/find that knows two notes. Its answer to "locked" is 401."""
+
+    def do_GET(self):
+        u = urlsplit(self.path)
+        q = parse_qs(u.query).get("q", [""])[0]
+        code, kind, body = 200, "text/html", b"<!doctype html><title>Notes</title><h1>Notes</h1>"
+        if u.path == "/api/find":
+            kind = "application/json"
+            code = 401 if q == "locked" else 200
+            notes = [{"kind": "Note", "title": "Owl <b>colors</b>", "sub": "Garage", "to": "#/note/7"},
+                     {"kind": "Note", "title": "Owl sizes", "sub": "", "to": "javascript:alert(1)"}]
+            body = json.dumps({"items": notes if q == "owl" else []}).encode()
+        self.send_response(code)
+        self.send_header("content-type", kind)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture(scope="module")
+def url(tmp_path_factory):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _App)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    addr = f"http://127.0.0.1:{srv.server_address[1]}"
+    proc, base = _start(tmp_path_factory, apps=f"notes|PrintNotes|{addr};floor;down|Print Shop|http://127.0.0.1:9")
+    yield base
+    proc.terminate()
+    proc.wait(10)
+    srv.shutdown()
+
+
+@pytest.fixture(params=SIZES, ids=["desktop", "phone"])
+def s(browser, url, request):
+    scr = Screen(browser, url, *request.param).open()
+    yield scr
+    assert scr.errors == []
+    scr.ctx.close()
+
+
+def _look(s, q):
+    s.page.fill("#findQ", q)
+    s.page.wait_for_timeout(900)
+
+
+def test_short_names_in_the_switch_and_the_menu(s):
+    assert s.page.locator("#modeSeg button").all_inner_texts() == ["Notes", "Floor", "Shop"]
+    assert s.page.get_attribute('#modeSeg [data-mode="app:notes"]', "title") == "PrintNotes"
+    s.press("#settingsBtn")
+    assert [t.split("\n")[0] for t in s.page.locator(".sub-btn").all_inner_texts()] == ["Floor", "Notes", "Shop"]
+
+
+def test_find_a_note_and_a_printer(s):
+    s.press("#findBtn")
+    _look(s, "owl")
+    assert s.page.locator(".find-row b").all_inner_texts() == ["Owl <b>colors</b>", "Owl sizes"]     # words, never markup
+    assert "Shop didn't answer" in s.page.inner_text("#findOut")
+    assert s.check() == []
+    s.page.keyboard.press("ArrowDown")
+    s.page.keyboard.press("Enter")                       # an address that isn't a page of the app: just the app
+    s.page.wait_for_timeout(500)
+    assert s.page.evaluate("location.hash") == "#notes" and not s.page.evaluate("findDlg.open")
+    s.press("#findBtn")
+    _look(s, "owl")
+    s.page.keyboard.press("Enter")
+    s.page.wait_for_timeout(500)
+    assert s.page.evaluate("location.hash") == "#notes/note/7"
+    s.press("#findBtn")
+    _look(s, "p1s")
+    s.page.locator(".find-row", has_text="Printer").first.click()
+    s.page.wait_for_selector("#detailsDlg[open]")
+    assert s.page.evaluate("document.body.dataset.app") == ""
+
+
+def test_find_says_when_there_is_nothing_or_a_login_is_needed(s):
+    s.press("#findBtn")
+    _look(s, "zzzz")
+    assert 'Nothing matches "zzzz"' in s.page.inner_text("#findSay")
+    _look(s, "locked")
+    assert "Log in to Notes to search it" in s.page.inner_text("#findOut")
+    s.page.keyboard.press("Escape")
+    s.page.keyboard.press("Control+k")
+    assert s.page.evaluate("findDlg.open")
+
+
+def test_no_search_without_apps(browser, tmp_path_factory):
+    proc, base = _start(tmp_path_factory, apps="")
+    try:
+        scr = Screen(browser, base, 1440, 900).open()
+        assert not scr.page.is_visible("#findBtn")
+        scr.page.keyboard.press("Control+k")
+        assert not scr.page.evaluate("findDlg.open")
+        assert scr.page.locator('[data-sub="floor"] .sub-btn').text_content() == "PrintFloor"
+        scr.ctx.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+
+
+def test_phone_tools_fold_behind_one_button(browser, url):
+    s = Screen(browser, url, 390, 844).open()
+    assert not s.page.is_visible("#filtersBtn") and s.page.is_visible("#foldBtn") and not s.page.is_visible("#foldDot")
+    first = s.page.locator(".card").first.bounding_box()["y"]
+    assert first < 180                                     # was about 230 with three rows of tools
+    s.press("#foldBtn")
+    s.press("#filtersBtn")
+    s.page.locator("#filtersPop input").first.check()
+    s.page.keyboard.press("Escape")
+    s.press("#foldBtn")
+    assert not s.page.is_visible("#filtersBtn") and s.page.is_visible("#foldDot")
+    assert "1 filter on" in s.page.get_attribute("#foldBtn", "aria-label")
+    assert s.check() == [] and s.errors == []
+    s.ctx.close()
+    wide = Screen(browser, url, 1440, 900).open()
+    assert wide.page.is_visible("#filtersBtn") and not wide.page.is_visible("#foldBtn")
+    wide.ctx.close()
