@@ -179,6 +179,34 @@ def test_camera_wall_and_camera_popup(screen, look, w, h):
 
 
 @pytest.mark.parametrize("look", LOOKS)
+def test_camera_full_screen_can_be_left_on_an_ipad(screen, look):
+    """On an iPad the status bar sits over the top of the page: nothing to tap may be under it, and there's a second way
+    out at the bottom. The page fills the window by itself there, without the browser's own full screen."""
+    s = screen(1106, 829, look).open()
+    s.page.add_init_script("""Object.defineProperty(navigator, 'standalone', { get: () => true });
+        window.asked = 0; Element.prototype.requestFullscreen = function () { window.asked++; return Promise.resolve(); };""")
+    s.page.reload()
+    s.page.wait_for_selector(".card")
+    cdp = s.page.context.new_cdp_session(s.page)          # kept, or the insets go with it
+    cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 32, "bottom": 20}})
+    s.press(".card [data-camera]")
+    s.page.wait_for_selector("#camDlg[open]")
+    for out in ("#camFull", "#camFullExit"):
+        s.press("#camFull")
+        s.page.wait_for_timeout(300)
+        tops = s.page.evaluate("[...document.querySelectorAll('#camDlg .sheet-head button, #camTitle')].map(b => b.getBoundingClientRect().top)")
+        assert min(tops) >= 40, f"under the status bar: {tops}"
+        assert s.page.evaluate("innerHeight - document.querySelector('#camFullExit').getBoundingClientRect().bottom") >= 24
+        s.page.screenshot(path="/tmp/ui/cam-ipad.png")
+        s.press(out)
+        s.page.wait_for_timeout(300)
+        assert not s.page.evaluate("document.querySelector('#camDlg').classList.contains('full')")
+        assert not s.page.is_visible("#camFullExit")
+    assert s.page.evaluate("window.asked") == 0
+    assert s.errors == []
+
+
+@pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("w,h", [(1920, 740), WIDTHS[0], WIDTHS[3]], ids=["wide-short", "desktop", "phone"])
 def test_top_bar_stays_when_the_page_scrolls(screen, big_url, look, w, h):
     """Scrolling the printers never moves the top bar (Danny: the top bar must stay)."""
