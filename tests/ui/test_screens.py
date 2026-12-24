@@ -147,11 +147,16 @@ def test_an_app_fills_the_window_without_the_page_scrolling(screen, look, w, h):
 def test_camera_wall_and_camera_popup(screen, look, w, h):
     """Cameras: the wall shows pictures that fit; a camera opens big; ‹ › step to the next camera."""
     s = screen(w, h, look).open()
+    phone = s.page.is_visible("#foldBtn")                 # there it's behind the one button
+    if phone:
+        s.press("#foldBtn")
     s.press("#wallBtn")
+    if phone:
+        s.press(".pf-more .sheet-head button")
     s.page.wait_for_function("() => [...document.querySelectorAll('.wall img')].some(i => i.naturalWidth > 0)",
                              timeout=15000)
     assert s.check() == [] and s.errors == []
-    s.press("#wallBtn")                                   # back to the printers
+    s.press("[data-chip-wall]" if phone else "#wallBtn")  # back to the printers
     s.press(".card [data-camera]")
     s.page.wait_for_selector("dialog[open]")
     s.page.wait_for_function("() => [...document.querySelectorAll('dialog[open] img')].some(i => i.naturalWidth > 0)", timeout=15000)

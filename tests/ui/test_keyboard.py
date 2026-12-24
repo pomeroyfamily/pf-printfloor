@@ -58,7 +58,7 @@ def test_tab_order_reading_order_every_control_focus_visible(screen, look, w, h)
         problems = []
         # where everything is, measured all at once after the walk (not while the page may still be moving)
         pos = s.page.evaluate("() => { const TAB = " + TABBABLE + "; const key = " + KEY + "; "
-                              "return Object.fromEntries(TAB.map(e => { const r = e.getBoundingClientRect(); "
+                              "return Object.fromEntries(TAB.map(e => { const r = (e.closest('.st-chips') || e).getBoundingClientRect(); "
                               "return [key(e).split('@')[0], [r.top, r.left, r.height]]; })); }")
         for f in order:
             if f["key"] in pos:

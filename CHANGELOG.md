@@ -2,6 +2,34 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.30.0
+
+- **Phones: two lines at the top instead of a crowd.** The app you're in (tap its name to switch), search and Settings;
+  then how many printers are printing, paused, finished… (tap one to see just those) and one **Filter** button that holds
+  view, cameras, sort, group, filters and job history.
+- A printer that is getting ready says "Getting ready…" instead of "No job running".
+- The README describes PrintFloor as it is now: it controls printers, not only watches them. New screenshots.
+
+## 0.29.1
+
+- Camera full screen can be left on an iPad.
+
+## 0.29.0
+
+- One Settings page, by topic, for PrintFloor and your own apps, with a search.
+
+## 0.28.0
+
+- Every app's version in Settings, and a Reload button when an open app was updated.
+
+## 0.27.0
+
+- Search everything (Ctrl+K) across PrintFloor and your own apps. Short app names on the tabs.
+
+## 0.26.0
+
+- One look for every app: shared colors, buttons, menus and messages. The app switch stays put on phones.
+
 ## 0.25.1
 
 - A print that finishes, fails or is cancelled while PrintFloor is off (an update, a restart) is now recorded, and

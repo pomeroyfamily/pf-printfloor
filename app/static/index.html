@@ -17,7 +17,6 @@
 <link rel="stylesheet" href="/static/theme.css">
 <link rel="stylesheet" href="/static/look-b.css">
 <link rel="stylesheet" href="/static/pf-ui.css">
-<script src="/static/pf-ui.js" defer></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%230A66D6' stroke-width='5' stroke-dasharray='55 100' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -35,6 +34,8 @@
   </div>
   <div class="top-title">
     <h1 id="dashName">PF PrintFloor</h1>
+    <!-- phones: the app you're in, and the list of the others -->
+    <span class="mode-pick" id="modePickWrap" hidden><select id="modePick" aria-label="App"></select></span>
     <div class="tools" id="topTools">
       <div class="menu-wrap">
         <button type="button" class="btn tool-btn" id="filtersBtn" aria-haspopup="true" aria-expanded="false" aria-controls="filtersPop">Filters</button>
@@ -67,8 +68,9 @@
         <button type="button" data-view="list" aria-pressed="false">List</button>
       </div>
       <button type="button" class="btn cam-btn" id="wallBtn" aria-pressed="false">Cameras</button>
-      <!-- small windows: Filters, Group and Sort fold behind this -->
-      <button type="button" class="icon-btn fold-btn" id="foldBtn" aria-expanded="false" aria-controls="topTools" aria-label="Filter, group and sort" title="Filter, group and sort"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span class="gear-dot" id="foldDot" hidden></span></button>
+      <!-- small windows: one line, the statuses and one button; card size, sort, filters, group and history are behind it (pfMore) -->
+      <div class="st-chips" id="statusChips" role="group" aria-label="Show"></div>
+      <button type="button" class="btn pf-morebtn" id="foldBtn" aria-label="Filter and view"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span>Filter</span><span class="pf-dot" id="foldDot" hidden></span></button>
     </div>
     <!-- the main action, at the bottom of the open sidebar (PrintFloor only) -->
     <button type="button" class="btn primary side-add" id="sideAdd" aria-label="Add printer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add printer</span></button>
@@ -421,6 +423,7 @@
   </div>
 </dialog>
 
+<script src="/static/pf-ui.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/files.js"></script>
 <script src="/static/panel.js"></script>

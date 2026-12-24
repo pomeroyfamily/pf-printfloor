@@ -216,6 +216,9 @@
         else addApp(a);
       }
       seg.hidden = false;
+      const pick = document.getElementById("modePick");         // the same list for phones
+      pick.replaceChildren(...[...seg.querySelectorAll("[data-mode]")].map((b) => new Option(b.textContent, b.dataset.mode)));
+      pick.parentNode.hidden = false; window.syncMode?.();
       window.pfFind?.start();                  // one search over all of them (find.js)
       fromAddress(false);
     })

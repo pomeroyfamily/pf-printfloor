@@ -1,7 +1,7 @@
 // Layout checks run in the page. Returns a list of problems (empty = fine).
 // root: an element to check inside (default: the whole page). Things meant to scroll sideways are listed in SIDEWAYS.
 (root) => {
-  const SIDEWAYS = '.lane-cards, .pq-list, .pq-cards, .pq-cols, .mode-seg, .size-seg, .cam-strip';
+  const SIDEWAYS = '.st-chips, .lane-cards, .pq-list, .pq-cards, .pq-cols, .mode-seg, .size-seg, .cam-strip';
   const out = [];
   const vw = document.documentElement.clientWidth, vh = innerHeight;
   const scope = root || document.body;
