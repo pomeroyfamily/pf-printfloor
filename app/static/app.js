@@ -2039,7 +2039,7 @@ function setFit(on) {
   const grid = $("#wallGrid");
   if (!on) { grid.style.gridTemplateColumns = ""; grid.style.gridAutoRows = ""; }
   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-  if (on && !fsEl) {
+  if (on && !fsEl && !ownFullscreen()) {
     const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
     try { req?.call(el)?.catch?.(() => {}); } catch (_) { /* fills the window instead */ }
   } else if (!on && fsEl && !$("#camDlg").open) {
@@ -3313,12 +3313,16 @@ function setupScreen() {
 }
 setupScreen();
 
+// iPhone and iPad: PrintFloor fills the window by itself. Opened from the home screen there's nothing more to gain,
+// and the page keeps control of what sits below the status bar.
+const ownFullscreen = () => navigator.standalone === true || /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function setCamFull(on) {
   const dlg = $("#camDlg");
   dlg.classList.toggle("full", on);
   $("#camFull").setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-  if (on && !fsEl) {
+  if (on && !fsEl && !ownFullscreen()) {
     const req = dlg.requestFullscreen || dlg.webkitRequestFullscreen;
     try { const r = req?.call(dlg); r?.catch?.(() => {}); } catch (_) { /* not allowed: the CSS version stays */ }
   } else if (!on && fsEl) {
@@ -3326,6 +3330,7 @@ function setCamFull(on) {
   }
 }
 $("#camFull").addEventListener("click", () => setCamFull(!camFullNow()));
+$("#camFullExit").addEventListener("click", () => setCamFull(false));
 $("#camImg").addEventListener("dblclick", () => setCamFull(!camFullNow()));
 for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) {
   document.addEventListener(ev, () => {        // left full screen with Esc or the system gesture
