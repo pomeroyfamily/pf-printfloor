@@ -83,3 +83,17 @@ def test_back_after_a_restart(ctx, tmp_path):
     finally:
         proc.terminate()
         proc.wait(15)
+
+
+def test_opened_again_as_an_app_goes_where_asked(ctx, pf_url):
+    """The browser hands a second start of the installed app to the open window (launchQueue)."""
+    p = ctx.new_page()
+    p.add_init_script("""Object.defineProperty(window, 'launchQueue', { value: { setConsumer(f) { window.launched = f; } } })""")
+    p.goto(pf_url)
+    p.wait_for_selector(".card", timeout=8000)
+    p.evaluate("u => launched({ targetURL: u })", pf_url + "/#notes")
+    p.wait_for_selector('iframe[data-app="notes"]', timeout=4000)
+    p.evaluate("u => launched({ targetURL: u })", pf_url + "/")                      # the plain icon: stay where you were
+    p.wait_for_timeout(300)
+    assert p.evaluate("location.hash").startswith("#notes")
+    p.evaluate("launched({ targetURL: null })")

@@ -199,6 +199,7 @@ def test_installable_app_manifest_uses_dashboard_name(client):
     m = client.get("/manifest.webmanifest")
     assert m.status_code == 200 and m.headers["content-type"].startswith("application/manifest+json")
     assert m.json()["name"] == "PF PrintFloor" and m.json()["display"] == "standalone"
+    assert m.json()["launch_handler"] == {"client_mode": "focus-existing"}       # opened again: the same window
     for icon in m.json()["icons"]:
         assert client.get(icon["src"]).status_code == 200
     assert client.get("/static/icons/icon-180.png").status_code == 200           # iOS home screen icon
