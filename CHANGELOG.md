@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.31.0
+
+- AMS slots: tap one and a box opens with its type and color; Save sends both and closes. Closing it with changes asks first.
+- Temperatures, fans and speed: a number you typed but didn't send says "Not set yet", survives updates, and closing asks first. Enter sends it.
+- On a phone the control panel's title no longer slides under the clock.
+
 ## 0.30.0
 
 - **Phones: two lines at the top instead of a crowd.** The app you're in (tap its name to switch), search and Settings;
