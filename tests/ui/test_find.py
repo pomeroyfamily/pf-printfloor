@@ -96,9 +96,17 @@ def test_settings_of_an_app_that_has_them(s):
     assert "/notes/?shell=1&set=ink" in f.get_attribute("src") and 200 <= f.bounding_box()["height"] <= 330 and s.check() == []
     s.page.reload()                                                    # the address opens it again
     s.page.wait_for_selector("#setParts iframe")
-    s.page.click('#modeSeg [data-mode="app:notes"]')                   # an app's tab leaves Settings
+    _go(s, "app:notes")                   # an app's tab leaves Settings
     s.page.wait_for_timeout(500)
     assert not s.page.is_visible("#settingsPage") and s.page.evaluate("location.hash").startswith("#notes")
+
+
+def _go(s, app):
+    """To another app: its tab, or on a phone the list on the app's name."""
+    if s.page.is_visible("#modePick"):
+        s.page.select_option("#modePick", app)
+    else:
+        s.page.click(f'#modeSeg [data-mode="{app}"]')
 
 
 def test_find_a_note_and_a_printer(s):
@@ -136,7 +144,7 @@ def test_find_says_when_there_is_nothing_or_a_login_is_needed(s):
 
 def test_an_updated_app_offers_a_reload(s):
     """The tabs keep their page, so an app updated meanwhile says so, and reloads only when asked."""
-    s.page.click('#modeSeg [data-mode="app:notes"]')
+    _go(s, "app:notes")
     s.page.wait_for_timeout(900)
     frame = s.page.frame(url=lambda u: "/notes/" in u)
     frame.evaluate("window.typed = 'half a note'")
@@ -147,7 +155,7 @@ def test_an_updated_app_offers_a_reload(s):
     try:
         again()
         assert "PrintNotes was updated" in s.page.inner_text("#renew") and frame.evaluate("window.typed") == "half a note" and s.check() == []
-        s.page.click('#modeSeg [data-mode="floor"]')
+        _go(s, "floor")
         assert not s.page.is_visible("#renew")                       # not about the page on screen
         again()
         s.page.click("#renew button")
@@ -175,20 +183,44 @@ def test_no_search_without_apps(browser, tmp_path_factory):
         proc.wait(10)
 
 
-def test_phone_tools_fold_behind_one_button(browser, url):
+def test_phone_header_is_two_lines_with_everything_else_behind_one_button(browser, url):
+    """Danny, 2026-12-24: "the top is just so noisy". The app and search, then the statuses and Filter; nothing more."""
     s = Screen(browser, url, 390, 844).open()
-    assert not s.page.is_visible("#filtersBtn") and s.page.is_visible("#foldBtn") and not s.page.is_visible("#foldDot")
-    first = s.page.locator(".card").first.bounding_box()["y"]
-    assert first < 180                                     # was about 230 with three rows of tools
+    assert s.page.locator(".card").first.bounding_box()["y"] < 130
+    assert not s.page.is_visible("#modeSeg") and not s.page.is_visible(".size-seg") and not s.page.is_visible("#foldDot")
+    assert s.page.locator("#modePick option").all_inner_texts() == ["Notes", "Floor", "Shop"] and s.page.input_value("#modePick") == "floor"
+    # one tap on a status shows just those; again, all of them
+    n = lambda: s.page.locator("#grid .card:visible").count()   # noqa: E731
+    everything = n()
+    s.press('[data-chip="printing"]')
+    assert 0 < n() < everything and s.page.is_visible("#foldDot") and "1 filter on" in s.page.get_attribute("#foldBtn", "aria-label")
+    s.press('[data-chip="printing"]')
+    assert n() == everything
+    # the rest is in one sheet, with the filters open
     s.press("#foldBtn")
-    s.press("#filtersBtn")
-    s.page.locator("#filtersPop input").first.check()
+    for x in (".size-seg", "#sortSeg", "#groupBtn", "#filtersPop", "#wallBtn"):
+        assert s.page.locator(f".pf-more {x}").is_visible(), x
+    assert s.check(s.page.query_selector(".pf-more")) == []
+    s.press(".pf-more #groupBtn")
+    assert s.page.is_visible("#groupPop") and not s.page.is_visible("#filtersPop")
+    s.press('.pf-more [data-view="lanes"]')
+    s.press(".pf-more #historyBtn")
+    s.page.wait_for_timeout(300)
+    assert not s.page.is_visible(".pf-more") and s.page.query_selector("dialog[open]")      # it makes way for the history
     s.page.keyboard.press("Escape")
+    # the camera wall can be left from the first line
     s.press("#foldBtn")
-    assert not s.page.is_visible("#filtersBtn") and s.page.is_visible("#foldDot")
-    assert "1 filter on" in s.page.get_attribute("#foldBtn", "aria-label")
-    assert s.check() == [] and s.errors == []
+    s.press("#wallBtn")
+    s.press(".pf-more .sheet-head button")
+    s.press("[data-chip-wall]")
+    assert s.page.is_visible("#grid")
+    s.page.select_option("#modePick", "app:notes")
+    s.page.wait_for_timeout(300)
+    assert s.page.evaluate("document.body.dataset.app") == "notes" and not s.page.is_visible("#statusChips")
+    s.page.select_option("#modePick", "floor")
+    assert s.page.is_visible("#statusChips") and s.check() == [] and s.errors == []
+    # a wider window has its tools back in place
+    s.page.set_viewport_size({"width": 1440, "height": 900})
+    s.page.wait_for_timeout(300)
+    assert s.page.locator(".top #filtersBtn").is_visible() and s.page.locator(".top .size-seg").is_visible() and not s.page.is_visible("#foldBtn")
     s.ctx.close()
-    wide = Screen(browser, url, 1440, 900).open()
-    assert wide.page.is_visible("#filtersBtn") and not wide.page.is_visible("#foldBtn")
-    wide.ctx.close()

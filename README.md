@@ -1,11 +1,13 @@
 # PF PrintFloor
 
-**Pomeroy Family PrintFloor**: a self-hosted web dashboard that shows the live status of a mixed 3D-printer
-fleet (Bambu Lab, Snapmaker U1 / Klipper and Elegoo Centauri Carbon) on one page.
+**Pomeroy Family PrintFloor**: a self-hosted web dashboard to **watch and control** a mixed 3D-printer farm (Bambu Lab,
+Snapmaker U1 / Klipper, Elegoo Centauri Carbon and Anycubic Kobra) from one page, on a computer or a phone.
 
-It shows status, cameras and job history for every printer, and can also **pause, resume and stop** prints,
-**start** a file and adjust a running printer (light, speed, temperatures, fans) where the printer allows it,
-and switch a printer's **smart plug** (Govee). Anything that stops a print or cuts power asks first.
+- **Watch**: live status, cameras, job history, and alerts on your phone.
+- **Control**: start a print, pause, resume and stop it, change light, speed, temperatures and fans, set what's loaded in
+  the AMS, and switch a printer's smart plug. What each printer allows is in [Supported printers](#supported-printers).
+  Anything that stops a print or cuts power asks first.
+- **One place**: your own web apps can open inside it, with one search and one Settings page for all.
 
 ![PF PrintFloor dashboard, full cards](docs/screenshots/dashboard-full.png)
 
@@ -27,6 +29,7 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
 - [Configuration](#configuration)
 - [Using the dashboard](#using-the-dashboard)
   - [Install it as an app](#install-it-as-an-app-ipad-iphone-desktop)
+  - [On a phone](#on-a-phone)
   - [Your own apps](#your-own-apps)
 - [Remote access and security](#remote-access-and-security)
 - [Behavior notes and known limitations](#behavior-notes-and-known-limitations)
@@ -38,34 +41,41 @@ and switch a printer's **smart plug** (Govee). Anything that stops a print or cu
 
 ## Features
 
+**Watch**
+
 - **Live status per printer**: state, progress, time left and finish time, layer, temperatures, fans, errors.
-- **Why a print paused or failed**, in plain words, on the card (status-label tooltip) and in Details.
+- **Why a print paused or failed**, in plain words: on the card, and when you tap the Paused / Failed label.
 - **Filament**: AMS / Canvas / U1 toolhead colors and materials, with the active slot highlighted.
-- **Views**: Full cards, Compact cards and a List; all cards are always the same size.
-- **Sorting** by your own order (drag and drop), time left, name or status; in the list view, also by job,
-  progress or location (click a column name; click again to reverse).
-- **Filters**: status, location, maker, model and tags, combined ("finished Bambu Lab printers tagged Multi Color").
-- **Group**: split the dashboard into lanes by status, maker, model or location; fold any lane.
-- **Locations**: name places (e.g. "Garage", "Second Shop"), filter and group by them.
-- **Dashboard name** shown as a banner (can be hidden).
-- **Cameras**: per-card camera button, full-screen camera, a camera wall, and a **Fit to screen** show mode;
-  external camera URL per printer.
-- **Pause, resume and stop** a print from Details or the camera popup (Stop asks first). Bambu printers need
-  Developer Mode for this ([notes](#printer-control-pause--resume--stop)).
-- **Control panel** (sliders button on the card, or More controls… in Details): start a print from the printer's
-  own files or from a mapped drive (Browse), pick which AMS slot prints each color, and set the light, speed,
-  temperatures, fans and what's loaded in each AMS slot. Bambu Lab (Developer Mode) and Klipper / U1.
-- **Smart plugs (Govee)**: on/off per printer, emergency stop with typed confirmation, optional automatic
-  daily power cycle.
-- **Notifications** to each person's own app (ntfy, Telegram, Discord, email, Pushover and more): finished,
-  paused, failed, offline mid-print, started; per person and per printer
-  ([guide](docs/notifications.md)).
-- **Uptime / last reboot** on the card where the printer allows it (see [notes](#uptime-and-reboot-detection)).
-- **Job history and usage**: total hours, jobs, success rate, per-printer history, imported from the
-  printer's own history where available.
-- **Remote Bambu printers** through the Bambu cloud when they are not on the local network.
-- **Firmware "update available"** notice for Bambu printers (notification only).
-- **Light / Dark / Auto** appearance.
+- **Four views**: Full cards, Compact cards, **Lanes** (grouped, each lane scrolls sideways, card size slider) and a List.
+- **Find what you need**: filter by status, location, maker, model and tags; sort by your own order (drag and drop), time
+  left, name or status; group by status, maker, model or location.
+- **Cameras**: from each card, full screen, a camera wall, and **Fit to screen** for a TV at a show. External camera
+  address per printer.
+- **Job history and usage**: total hours, jobs, success rate, per-printer history, imported from the printer's own
+  history where available. Prints that ended while PrintFloor was off are recorded too.
+- **Alerts** to each person's own app (ntfy, Telegram, Discord, email, Pushover and more): finished, paused, failed,
+  offline mid-print, started; per person and per printer ([guide](docs/notifications.md)).
+- **Uptime / last reboot** where the printer allows it (see [notes](#uptime-and-reboot-detection)), and a **firmware
+  update** notice for Bambu printers.
+
+**Control**
+
+- **Pause, resume and stop** from Details or the camera popup. Stop asks first.
+- **Control panel** (sliders button on the card, or More controls… in Details): **start a print** from the printer's own
+  files or from a mapped drive, pick which AMS slot prints each color, and set the light, speed, temperatures, fans and
+  what's loaded in each AMS slot. Bambu Lab in Developer Mode, and Klipper / U1
+  ([notes](#printer-control)).
+- **U1 touchscreen** in the browser, with the [extended firmware](docs/printers/snapmaker-u1.md).
+- **Smart plugs (Govee)**: on/off per printer, emergency stop with typed confirmation, optional automatic daily power
+  cycle ([guide](docs/govee.md)).
+
+**Around it**
+
+- **Remote Bambu printers** through the Bambu cloud when they aren't on the local network (status only).
+- **[Your own apps](#your-own-apps)** inside PrintFloor: same address, one search (Ctrl+K), one Settings page.
+- **AI connector (MCP)**: ask Claude, ChatGPT and others about your printers. This one *is* read-only: an assistant can look,
+  not touch ([guide](docs/ai-connector.md)).
+- **Light / Dark / Auto** appearance, and a keyboard-friendly, installable page for phones and tablets.
 
 ### Screenshots
 
@@ -73,28 +83,31 @@ Taken from [demo mode](#try-it-without-a-printer), with pretend printers.
 
 | | |
 |---|---|
-| ![Light theme](docs/screenshots/dashboard-light.png) **Light theme** (Settings → General: Light, Dark or Auto) | ![Sidebar open](docs/screenshots/sidebar-open.png) **Sidebar**: view, filters, groups, sort, Add printer and Settings |
-| ![Compact view](docs/screenshots/compact-view.png) **Compact view**: more printers on one screen | ![List view](docs/screenshots/list-view.png) **List view**, sortable by any column |
-| ![Details panel](docs/screenshots/details-panel.png) **Details**: job, progress, print hours and history | ![Add printer](docs/screenshots/add-printer.png) **Add printer**: from your Bambu account, a network search, or by address |
+| ![Light theme](docs/screenshots/dashboard-light.png) **Light theme** (Settings → General: Auto, Light or Dark) | ![Lanes view](docs/screenshots/lanes-view.png) **Lanes**: one lane per status, maker, model or location |
+| ![Compact view](docs/screenshots/compact-view.png) **Compact**: more printers on one screen | ![List view](docs/screenshots/list-view.png) **List**, sortable by any column |
+| ![Camera wall](docs/screenshots/camera-wall.png) **Cameras**: every camera at once | ![Details panel](docs/screenshots/details-panel.png) **Details**: job, progress, print hours and history |
+| ![Settings](docs/screenshots/settings.png) **Settings**, by topic, with a search | ![Add printer](docs/screenshots/add-printer.png) **Add printer**: from your Bambu account, a network search, or by address |
 
-**On a phone**, light or dark:
+**On a phone**:
 
-| | |
-|---|---|
-| ![Phone, light theme](docs/screenshots/phone-light.png) | ![Phone, dark theme](docs/screenshots/phone-dark.png) |
+| | | |
+|---|---|---|
+| ![Phone, dark theme](docs/screenshots/phone-dark.png) | ![Phone, filter and view](docs/screenshots/phone-filter.png) | ![Phone, light theme](docs/screenshots/phone-light.png) |
 
 ## Supported printers
 
-| Printer | Driver | Connection | Camera | Pause reason | Uptime / reboot |
-|---|---|---|---|---|---|
-| [Bambu Lab X1 Carbon](docs/printers/bambu-lab.md) | `bambu.x1c` | Local MQTT, or Bambu cloud | Yes, ~10 fps video (turn on LAN Mode Liveview) | Yes | Reboot detection |
-| [Bambu Lab P1P](docs/printers/bambu-lab.md) | `bambu.p1p` | Local MQTT, or Bambu cloud | Yes (~0.5–2 fps stills) | Yes | Reboot detection |
-| [Bambu Lab A1 / A1 Mini](docs/printers/bambu-lab.md) | `bambu.a1`, `bambu.a1mini` | Local MQTT, or Bambu cloud | Yes (~0.5–2 fps stills) | Yes | Reboot detection |
-| [Snapmaker U1](docs/printers/snapmaker-u1.md) | `snapmaker.u1` | Moonraker HTTP (local only) | Yes; smooth video with [extended firmware](docs/printers/snapmaker-u1.md#camera-stock-firmware-vs-extended-firmware) | Yes | Real uptime |
-| [Generic Klipper](docs/printers/klipper.md) | `klipper.generic` | Moonraker HTTP (local only) | External URL | Yes (if reported) | Real uptime |
-| [Elegoo Centauri Carbon](docs/printers/elegoo-centauri-carbon.md) | `elegoo.cc1` | SDCP WebSocket (local only) | Yes (MJPEG, [viewer limit](docs/printers/elegoo-centauri-carbon.md#camera)) | No (shown as "Paused") | Reboot detection |
-| [Anycubic Kobra S1 / S1 Max](docs/printers/anycubic.md) (experimental) | `anycubic.kobra_s1`, `anycubic.kobra_s1_max`, `anycubic.other_kobra` | Printer's LAN Mode (MQTT, local), or [Anycubic cloud](docs/printers/anycubic.md#anycubic-cloud) (unofficial, your own credentials, read-only) | Yes (FLV video, LAN Mode only) | Error code if reported | No |
-| [Anycubic Kobra with Rinkhals](docs/printers/anycubic.md#rinkhals-community-firmware) (experimental) | `anycubic.rinkhals` | Moonraker HTTP (local only) | External URL | Yes (if reported) | Real uptime |
+| Printer | Driver | Connection | Control | Camera | Pause reason | Uptime / reboot |
+|---|---|---|---|---|---|---|
+| [Bambu Lab X1 Carbon](docs/printers/bambu-lab.md) | `bambu.x1c` | Local MQTT, or Bambu cloud | **Full** in [Developer Mode](#printer-control) | Yes, ~10 fps video (turn on LAN Mode Liveview) | Yes | Reboot detection |
+| [Bambu Lab P1P](docs/printers/bambu-lab.md) | `bambu.p1p` | Local MQTT, or Bambu cloud | **Full** in [Developer Mode](#printer-control) | Yes (~0.5–2 fps stills) | Yes | Reboot detection |
+| [Bambu Lab A1 / A1 Mini](docs/printers/bambu-lab.md) | `bambu.a1`, `bambu.a1mini` | Local MQTT, or Bambu cloud | **Full** in [Developer Mode](#printer-control) | Yes (~0.5–2 fps stills) | Yes | Reboot detection |
+| [Snapmaker U1](docs/printers/snapmaker-u1.md) | `snapmaker.u1` | Moonraker HTTP (local only) | **Full** | Yes; smooth video with [extended firmware](docs/printers/snapmaker-u1.md#camera-stock-firmware-vs-extended-firmware) | Yes | Real uptime |
+| [Generic Klipper](docs/printers/klipper.md) | `klipper.generic` | Moonraker HTTP (local only) | **Full** | External URL | Yes (if reported) | Real uptime |
+| [Elegoo Centauri Carbon](docs/printers/elegoo-centauri-carbon.md) | `elegoo.cc1` | SDCP WebSocket (local only) | Pause / resume / stop | Yes (MJPEG, [viewer limit](docs/printers/elegoo-centauri-carbon.md#camera)) | No (shown as "Paused") | Reboot detection |
+| [Anycubic Kobra S1 / S1 Max](docs/printers/anycubic.md) (experimental) | `anycubic.kobra_s1`, `anycubic.kobra_s1_max`, `anycubic.other_kobra` | Printer's LAN Mode (MQTT, local), or [Anycubic cloud](docs/printers/anycubic.md#anycubic-cloud) (unofficial, your own credentials, read-only) | Pause / resume / stop (LAN Mode); none through the cloud | Yes (FLV video, LAN Mode only) | Error code if reported | No |
+| [Anycubic Kobra with Rinkhals](docs/printers/anycubic.md#rinkhals-community-firmware) (experimental) | `anycubic.rinkhals` | Moonraker HTTP (local only) | **Full** | External URL | Yes (if reported) | Real uptime |
+
+**Full** control: start a print, pause, resume, stop, light, speed, temperatures and fans (AMS slots on Bambu).
 
 **Printer notes** (cameras, quirks, what each one can and can't report): click a printer above, or
 [Bambu Lab](docs/printers/bambu-lab.md) · [Snapmaker U1](docs/printers/snapmaker-u1.md) ·
@@ -126,8 +139,8 @@ has no printers, so turning it on for a real setup changes nothing.
 
 ## Installation
 
-After installing, open `http://<that computer's IP>:8765` and press **Add printer**. Later you'll find it at the
-bottom of the sidebar (the **+**), or under **Settings** (⚙ at the top) → Printers → Add printer.
+After installing, open `http://<that computer's IP>:8765` and press **Add printer**. Later it's the **+** at the
+top, or **Settings** (⚙) → Printers → Add printer.
 Everything you set up is kept in one data folder; updates never touch it.
 
 ### Windows (easiest)
@@ -261,21 +274,22 @@ Environment variables:
 | `PF_UPDATES` | *(on for the Windows installer)* | `0` turns off the check for offered updates (Windows only; see [Windows (easiest)](#windows-easiest)). |
 | `PF_APPS` | *(empty)* | Optional: your own web apps shown inside PrintFloor, each as a button in the app switch. `key\|Name\|http://address` entries separated by `;`, e.g. `'notes\|Notes\|http://192.168.0.20:8080'`. Names that start with Print are shown without it (PrintQueue: Queue). Each app is passed through at `/<key>/` on PrintFloor's own address, so it opens in the same tab, follows PrintFloor's Light / Dark choice and its address shows in the browser (reload, bookmarks, back work). See [Your own apps](#your-own-apps). |
 
-Everything else is configured in the app, under **Settings** (⚙ at the top):
+Everything else is set in the app, under **Settings** (⚙ at the top). "Find a setting" searches it.
 
-- **Add printer**: from your Bambu account, from a network search (U1 / Klipper / CC), or by IP.
-- **Bambu account**: sign in (email code or authenticator app). The token is stored server-side only.
-- **Govee plugs**: paste your Govee API key, then pick which printer each plug powers. Full walkthrough:
-  [docs/govee.md](docs/govee.md). The key is stored server-side only and never shown again.
-- **Dashboard & locations**: dashboard name, banner on/off, locations and the default location.
-- **Manage tags**: add tags, choose which printers have each one, rename or delete them everywhere.
-- **Job history**, **Appearance**.
+| Topic | What's there |
+|---|---|
+| **General** | Dashboard name and banner, Light / Dark / Auto, every app's version with a Reload, About |
+| **Printers** | Add and edit printers, locations, tags, **Bambu account** (email code or authenticator app), **Govee plugs** ([walkthrough](docs/govee.md)) |
+| **Alerts** | People, their notification addresses and what each one hears about ([guide](docs/notifications.md)) |
+| **Connections** | The AI connector ([guide](docs/ai-connector.md)) |
+
+Your own apps can add their settings to the same page. Sign-ins and keys are stored on the server only and never shown again.
 
 ## Using the dashboard
 
 - **Details** (button on every card): everything about one printer, plus its settings: name, IP, access code,
   location, connection mode (Bambu), camera URL, tags, plug, automatic power cycle, card position, remove.
-- **Status label tooltip**: hover the "Paused" / "Failed" label to see why (useful in Compact view).
+- **Paused / Failed label**: tap or hover it to see why.
 - **Card bottom line** shows, most important first: "Last seen …" when offline, the automatic power cycle
   ("Reboot in 12 min", with pause / restart buttons), or uptime ("Up 3 d 4 h").
 - **Filters** button: tick what to show under Status, Location, Maker, Model and Tags. Ticks in the same section
@@ -286,12 +300,8 @@ Everything else is configured in the app, under **Settings** (⚙ at the top):
   the same menu, ▲/▼ move a lane (e.g. Paused first, or Snapmaker above Bambu Lab); remembered per browser. Grouped by status,
   printers move lanes on their own as their status changes. Sorting and dragging cards work within a lane; move
   a printer to another location in Details.
-- **Sidebar**: the view, filter, group and sort buttons and **Settings** live in the sidebar on the left. It folds
-  to a narrow strip (with **+** Add printer and **Settings** still showing) while you're not using it and opens when
-  you point at it (tap it on a touch screen). The
-  padlock keeps it open (remembered per browser). On a phone the same buttons are in the bar at the top; its small
-  arrow folds them away for more room.
-- **Cameras** button (in the sidebar, next to Full / Compact / List): camera wall; it follows the current filters and lanes.
+- **Views**: Full, Compact, Lanes and List, at the right of the top bar. The slider next to them sets the card size in Lanes.
+- **Cameras** button: the camera wall; it follows the current filters.
   - **Fit to screen** (on the wall): the cameras you choose fill the whole screen in the best rows and columns for
     their count, with name and progress on each, for a TV at a show. **Choose cameras** picks them (remembered
     per browser). The buttons and mouse pointer hide after 3 seconds; move the mouse or tap to bring them back.
@@ -300,13 +310,16 @@ Everything else is configured in the app, under **Settings** (⚙ at the top):
   While a print runs, **Pause / Resume / Stop** sit under the picture, so you can act on what you see.
 - **Control** (in Details, while a print runs): **Pause**, **Resume** and **Stop**. Stop asks for confirmation.
   The answer from the printer shows next to the buttons.
+- **Control panel** (the sliders button on a card): start a print, light, speed, temperatures, fans and AMS slots
+  ([details](#printer-control)).
 - **Power button** on a card (only when a plug is assigned): green = on, red = off, yellow = plug not online.
 - **Printer alerts** (Settings → Alerts): add people, paste each one's notification address, and tick which events they
   get, for all printers or per printer. Step by step: [docs/notifications.md](docs/notifications.md).
 - **AI connector (MCP)** (Settings → Connections): lets an AI assistant that supports MCP connectors (Claude, ChatGPT and others)
   read printer status, job history, stats and camera snapshots, so you can ask it from any chat. Read-only. Step by
   step: [docs/ai-connector.md](docs/ai-connector.md).
-- **Live** (top right): shows when the page last heard from the dashboard server; double-click it to reload.
+- **Search everything** (magnifier, or Ctrl+K; shown when you have your own apps): printers and everything in your apps.
+- **Live** (next to the name; a green dot on a phone): shows when the page last heard from the dashboard server; double-click it to reload.
 
 Filters, sort, view and grouping are remembered **per browser**. The dashboard name, locations, printers and
 all other settings are **shared** by every browser.
@@ -324,6 +337,12 @@ dashboard, using your dashboard name and the PF PrintFloor icon.
 
 In the installed app there's no browser reload button: use **Settings → General → Reload**. Renaming the
 dashboard later doesn't rename an icon already on the home screen; remove it and add it again.
+
+### On a phone
+
+Two lines stay at the top. The first has the app you're in (tap it to switch, when you have your own apps), search and
+Settings. The second has how many printers are printing, paused, finished and so on: tap one to see just those, tap it
+again for all. **Filter** at the end of that line has everything else: view, cameras, sort, group, filters and job history.
 
 ### Your own apps
 
@@ -465,7 +484,7 @@ These are deliberate rules or printer quirks that can look odd.
 - The cloud connection details come from community projects and have only been tested against a stand-in
   server so far. The printer must stay in normal cloud mode (not LAN Only).
 
-### Printer control (pause / resume / stop)
+### Printer control
 
 - The buttons only show while a print is running or paused; the dashboard checks the state again before sending.
 - **Klipper / U1**: Moonraker's pause, resume and cancel (your `PAUSE` / `RESUME` / `CANCEL_PRINT` macros run).
@@ -604,6 +623,8 @@ python -m venv .venv
 .venv/bin/python -m app                            # http://localhost:8765
 ```
 
+The pictures in this file come from demo mode: `python tools/make_screenshots.py` takes them all again.
+
 Releasing: set the version in `pyproject.toml` and `app/__init__.py`, then publish a GitHub release with a new tag
 `vX.Y.Z` and add the release's section of `CHANGELOG.md`, or press **Generate release notes** (merged pull requests are sorted into sections by label, see
 `.github/release.yml`). GitHub runs the tests, starts the
@@ -636,6 +657,9 @@ app/
   mcp.py                 AI connector: read-only MCP server at /mcp, token handling
   shell.py               your own apps inside PrintFloor (PF_APPS): pass-through at /<key>/
   demo.py                demo mode (PF_DEMO=1): pretend printers for trying it out and for screenshots
+  updates.py             offered updates (Windows)
+  remote_screen.py       the U1's touchscreen in the browser
+  guard.py               which names it answers to, cross-site checks
   files.py               file locations (PF_PATHS): Browse in the control panel
   cloud/bambu.py         optional Bambu account link (covers, devices, cloud MQTT login)
   drivers/
@@ -645,7 +669,7 @@ app/
     sdcp/                Elegoo Centauri Carbon (SDCP, Canvas)
   discovery/             Bambu SSDP listener, U1 / Klipper network search
   transports/            MQTT, FTPS, HTTP, WebSocket, TLS helpers
-  static/                index.html, app.css, app.js (no build step)
+  static/                index.html, app.js, look-b.css, and pf-ui.* shared with your own apps (no build step)
 docker-compose.yml       Docker Compose for any machine
 Dockerfile               the image
 .github/workflows/       tests on every change; tested image published for each release

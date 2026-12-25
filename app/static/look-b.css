@@ -248,20 +248,32 @@
 :root[data-look="b"] .find-kind { flex: none; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 12px; color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
 :root[data-look="b"] .find-note { margin: 0; padding: 10px; color: var(--muted); }
 
-/* ---------------------------------------------------------------- small windows: Filters, Group and Sort fold behind one button */
-:root[data-look="b"] .fold-btn { display: none; }
+/* ---------------------------------------------------------------- small windows: two lines and no more. First the app you're in (tap it for the
+   others) with search and Settings; then the printers by status, and one button for everything else (pfMore) */
+:root[data-look="b"] :is(.st-chips, .mode-pick) { display: none; }
 @media (max-width: 899px) {
-  :root[data-look="b"] .fold-btn { display: grid; place-items: center; position: relative; flex: none; width: 40px; height: 40px; color: var(--ink); }
-  :root:root:root[data-look="b"] .top .tools { order: 6; }
-  :root:root:root[data-look="b"] body:not([data-fold="open"]) .top .tools { display: none; }
-  :root[data-look="b"] .fold-btn[aria-expanded="true"] { background: var(--violet-soft); color: var(--violet-ink); }
-  :root:root:root[data-look="b"] .top .floor-tools { flex-wrap: nowrap; }
-  :root:root:root[data-look="b"] body[data-view="lanes"] .top .floor-tools { flex-wrap: wrap; }
-  :root:root:root[data-look="b"] .top .floor-tools .size-seg { flex: 1 1 0; min-width: 0; display: flex; }
-}
-@media (max-width: 559px) {
-  :root:root:root[data-look="b"] .top .floor-tools .size-seg button { flex: 1 0 auto; padding: 0 8px; }
-  :root:root:root[data-look="b"] .top .floor-tools .cam-btn { padding: 0 10px; }
+  :root:root:root[data-look="b"] .top { flex-wrap: wrap; }
+  :root:root:root[data-look="b"] .top-corner { position: static; order: 1; flex: none; height: auto; margin-left: auto; }
+  :root:root:root[data-look="b"] .top-corner > :not(.live-read) { display: none; }
+  :root:root:root[data-look="b"] .top .live-read.on span { display: none; }          /* connected: the green dot says it */
+  :root:root:root[data-look="b"] .top h1 { flex: 0 1 auto; min-width: 0; padding: 0; line-height: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root:root:root[data-look="b"] .top .mode-seg { display: none; }
+  :root:root:root[data-look="b"] .top-title:has(> .mode-pick:not([hidden])) h1 { display: none; }
+  :root:root:root[data-look="b"] .mode-pick:not([hidden]) { display: inline-flex; order: 0; flex: none; position: relative; }
+  :root[data-look="b"] .mode-pick::after { content: ""; position: absolute; right: 9px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+  :root:root:root[data-look="b"] .top .mode-pick select#modePick { appearance: none; width: auto; height: 40px; max-width: 200px; margin-left: -8px; padding: 0 28px 0 8px; border: 0; border-radius: var(--radius-btn); background: none; box-shadow: none;
+    color: var(--ink); font: 700 20px/40px var(--font-num); letter-spacing: -.02em; text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
+  :root:root:root[data-look="b"] .mode-pick select option { font: 500 16px var(--font-sans); letter-spacing: 0; background: var(--surface); color: var(--ink); }
+  :root:root:root[data-look="b"] .top .tools { display: none; }
+  :root:root:root[data-look="b"] .top .floor-tools { flex: 1 1 100%; min-width: 0; max-width: 100%; flex-wrap: nowrap; align-items: center; }
+  :root:root:root[data-look="b"] .st-chips { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+  :root:root:root[data-look="b"] .st-chips .chip { flex: none; min-height: 36px; padding: 0 12px; font-size: 14px; font-weight: 500; }
+  :root:root:root[data-look="b"] dialog.pf-more .ln-size { display: none; }
+  :root:root:root[data-look="b"] body[data-view="lanes"] dialog.pf-more .ln-size { display: flex; }
+  :root:root:root[data-look="b"] dialog.pf-more .ln-size input { flex: 1; width: auto; }
+  :root:root:root[data-look="b"] dialog.pf-more .sort { display: grid; gap: 6px; }
+  :root:root:root[data-look="b"] dialog.pf-more .sort-seg { display: flex; width: 100%; }
+  :root:root:root[data-look="b"] dialog.pf-more .sort-seg button { flex: 1 1 auto; padding: 0 8px; }
 }
 :root[data-look="b"] .top .find-btn { color: var(--ink); display: grid; place-items: center; }
 :root[data-look="b"] .top .find-btn[hidden] { display: none; }
@@ -312,3 +324,5 @@
   :root[data-look="b"] .set-back { display: inline-block; min-height: 40px; margin: 0 0 4px -4px; padding: 0 8px 0 4px; border: 0; background: none; color: var(--violet-ink); font: inherit; font-weight: 600; cursor: pointer; }
   :root[data-look="b"] .set-row { padding: 12px 14px; }
 }
+/* Settings with no other apps: the gear stays at the right, where it was pressed */
+:root[data-look="b"] body[data-settings="1"] #modeSeg[hidden] ~ .menu-wrap:has(> #settingsBtn) { margin-left: auto; }

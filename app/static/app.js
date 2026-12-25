@@ -43,6 +43,8 @@ const CONN_LABEL = {
   connecting: "Connecting", offline: "Offline", auth_error: "Access code rejected",
   busy: "Connection slots full", error: "Driver error",
 };
+// no name yet while it heats up and reads the file
+const noJob = (st) => (ACTIVE.has(st?.state) ? "Getting ready…" : "No job running");
 const ACTIVE = new Set(["printing", "preparing", "paused"]);
 
 // ---------------------------------------------------------------- api
@@ -313,7 +315,7 @@ function cardHTML(p, inOverlay = false) {
     <div class="media">${thumbEl(p)}${ringEl(st, color)}</div>
     <div class="card-body">
       ${connMsg ? `<p class="job-name conn-note" title="${esc(connMsg + (showJob ? ` (${job.name})` : ""))}">${esc(connMsg)}</p>`
-        : `<p class="job-name ${showJob ? "" : "none"}">${showJob ? esc(job.name) : "No job running"}</p>`}
+        : `<p class="job-name ${showJob ? "" : "none"}">${showJob ? esc(job.name) : noJob(st)}</p>`}
       <dl class="facts">
         <div class="fact"><dt>Done at</dt><dd>${showJob && ACTIVE.has(st.state) ? esc(fmtEta(job.eta)) : ""}</dd></div>
         <div class="fact"><dt>Layer</dt><dd>${showJob && job.total_layers ? `${job.layer ?? 0}<span class="tgt">/${job.total_layers}</span>` : ""}</dd></div>
@@ -483,7 +485,7 @@ function laneHTML(p) {
     <div class="ln-thumb">${thumb}</div>
     <div class="ln-main">
       <h3>${esc(p.name)}${updDot(p)}</h3>
-      <p class="ln-job${showJob ? "" : " none"}">${showJob ? esc(job.name) : "No job running"}</p>
+      <p class="ln-job${showJob ? "" : " none"}">${showJob ? esc(job.name) : noJob(st)}</p>
       <div class="ln-num"><b class="num">${pct == null ? "–" : `${Math.round(pct)}%`}</b><small>${esc(time)}</small></div>
       <span class="bar" aria-hidden="true"><i style="width:${pct == null ? 0 : Math.min(100, Math.max(0, pct)).toFixed(1)}%;${color ? ` background:${esc(color)}` : ""}"></i></span>
       ${problem ? `<button type="button" class="ln-problem" data-details title="${esc(problem)}">${esc(problem)}</button>` : ""}
@@ -534,7 +536,7 @@ function rowHTML(p) {
     <div class="lc lc-thumb"><div class="thumb mini">${thumb}</div></div>
     <div class="lc lc-printer"><b>${esc(p.name)}${updDot(p)}</b><small>${modelLine(p)}</small></div>
     <div class="lc lc-status">${pillEl(st, p)}</div>
-    <div class="lc lc-job${showJob ? "" : " none"}" title="${esc(showJob ? job.name : "")}">${showJob ? esc(job.name) : "No job running"}</div>
+    <div class="lc lc-job${showJob ? "" : " none"}" title="${esc(showJob ? job.name : "")}">${showJob ? esc(job.name) : noJob(st)}</div>
     <div class="lc lc-progress">${pct == null ? "" : `<span class="bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, pct)).toFixed(1)}%;${color ? ` background:${esc(color)}` : ""}"></i></span><b>${Math.round(pct)}%</b>`}</div>
     <div class="lc lc-time">${cyc || esc(time)}</div>
     <div class="lc lc-filament"><div class="spools dense${units.length > 2 || units.reduce((n, u) => n + u.slots.length, 0) > 7 ? " denser" : ""}">${spools}</div></div>
@@ -839,8 +841,26 @@ function renderFilters() {
   if (fc.childNodes.length) morph(fc, chips); else fc.innerHTML = chips;
   $("#filtersBtn").textContent = act.length ? `Filters (${act.length})` : "Filters";
   $("#foldDot").hidden = !act.length;          // small windows: Filters is folded away, so its button shows a dot
-  $("#foldBtn").setAttribute("aria-label", act.length ? `Filter, group and sort (${act.length} filter${act.length === 1 ? "" : "s"} on)` : "Filter, group and sort");
+  $("#foldBtn").setAttribute("aria-label", act.length ? `Filter and view (${act.length} filter${act.length === 1 ? "" : "s"} on)` : "Filter and view");
+  renderStatusChips();
   if (!$("#filtersPop").hidden) renderFiltersPop();
+}
+// Small windows: how many are printing, paused, finished… in one line that scrolls. Tap one to see just those, again for all.
+function renderStatusChips() {
+  const near = state.printers.filter((p) => groupMatch(p) && locMatch(p));
+  const chip = (attr, on, label, n, color = "") => `<button type="button" class="chip" ${attr} aria-pressed="${on}">${color ? `<i style="background:${color}"></i>` : ""}${esc(label)}${n == null ? ` <span class="n" aria-hidden="true">✕</span>` : ` <span class="n">${n}</span>`}</button>`;
+  const html = (wall.on ? chip(`data-chip-wall title="Leave the camera wall"`, true, "Cameras") : "")
+    + chip(`data-chip=""`, !state.filter.size, "All", near.length)
+    + FILTERS.map(([k, label, color]) => [k, label, color, near.filter((p) => category(p) === k).length]).filter(([k, , , n]) => n || state.filter.has(k))
+      .map(([k, label, color, n]) => chip(`data-chip="${k}"`, state.filter.has(k), label, n, color)).join("")
+    + activeFilters().filter(([k]) => k === "status:cycle" || !k.startsWith("status:")).map(([k, label]) => chip(`data-unfilter="${esc(k)}" title="Remove this filter"`, true, label)).join("");
+  const box = $("#statusChips");
+  if (box.childNodes.length) morph(box, html); else box.innerHTML = html;
+}
+function unfilter(k) {
+  const kind = k.slice(0, k.indexOf(":")), val = k.slice(k.indexOf(":") + 1);
+  ({ status: state.filter, loc: state.locs, grp: state.groups })[kind]?.delete(val);
+  saveFilter(); renderSummary();
 }
 function renderFiltersPop() {
   const n = (f) => state.printers.filter(f).length;
@@ -898,10 +918,21 @@ function setupFilters() {
     if (e.target.closest("[data-filters-clear]")) { clearFilters(); return; }
     const b = e.target.closest("[data-unfilter]");
     if (!b) return;
-    const k = b.dataset.unfilter, kind = k.slice(0, k.indexOf(":")), val = k.slice(k.indexOf(":") + 1);
-    ({ status: state.filter, loc: state.locs, grp: state.groups })[kind]?.delete(val);
+    unfilter(b.dataset.unfilter);
+  });
+  $("#statusChips").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.unfilter) { unfilter(b.dataset.unfilter); return; }
+    if ("chipWall" in b.dataset) { setWall(false); return; }
+    const k = b.dataset.chip, only = state.filter.size === 1 && state.filter.has(k);
+    state.filter.clear();
+    if (k && !only) state.filter.add(k);
     saveFilter(); renderSummary();
   });
+  // Small windows: everything else about the page is behind one button. The filters are open when it opens.
+  pfMore($("#foldBtn"), [$(".size-seg"), $(".ln-size"), $("#wallBtn"), $(".sort"), $("#groupBtn").parentNode, $("#filtersBtn").parentNode, $("#historyBtn")],
+    { title: "Filter and view", media: "(max-width: 899px)", opened: () => setFiltersPop(true) });
   $("#noMatch").addEventListener("click", (e) => { if (e.target.closest("[data-filter-all]")) clearFilters(); });
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#filtersPop, #filtersBtn")) setFiltersPop(false);
@@ -933,7 +964,7 @@ function renderBarSum() {          // folded: say what's still in effect, so a f
 let sideCtl = null;
 function setupBar() {
   // phone / narrow: the toolbar folds with its button (remembered). Desktop: the sidebar folds by itself unless locked (sideAuto).
-  const narrowMin = () => { try { return localStorage.getItem("bar") === "min"; } catch { return false; } };
+  const narrowMin = () => document.documentElement.dataset.look !== "b" && (() => { try { return localStorage.getItem("bar") === "min"; } catch { return false; } })();   // new look: two lines, nothing to fold
   $("#barToggle").addEventListener("click", () => setBar(document.body.dataset.bar !== "min"));
   $("#barSum").addEventListener("click", () => setBar(false));
   // new look: no sidebar on wide screens, a top bar instead (never folds)
@@ -982,11 +1013,6 @@ function sideAuto({ side, lock, key, attr, active = () => true, whenOff = () => 
 }
 
 
-$("#foldBtn").addEventListener("click", () => {
-  const open = document.body.dataset.fold !== "open";
-  document.body.dataset.fold = open ? "open" : "";
-  $("#foldBtn").setAttribute("aria-expanded", String(open));
-});
 // what the search over everything (find.js) knows about the printers, and how it opens one
 window.pfPrinters = () => state.printers.map((p) => ({ id: p.id, name: p.name, model: p.model || "", maker: p.maker || "",
   location: locItems().find((l) => l.id === locOf(p))?.name || "", state: p.status?.state || "", job: p.status?.job?.name || "" }));
@@ -2120,7 +2146,9 @@ function syncMode() {
   document.querySelectorAll("#modeSeg [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
   const strip = $("#modeSeg"), on = strip.querySelector('[aria-pressed="true"]');       // phones: the strip scrolls; keep the app you're in in view
   if (on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+  $("#modePick").value = m;
   $("#wallBtn").setAttribute("aria-pressed", String(!!wall.on && m === "floor"));
+  if (state.printers.length) renderStatusChips();
   // on the camera wall no card size is "on"
   document.querySelectorAll(".size-seg [data-view]").forEach((b) =>
     b.setAttribute("aria-pressed", String(!wall.on && b.dataset.view === state.view)));
@@ -2131,6 +2159,10 @@ $("#modeSeg").addEventListener("click", (e) => {
   if (b.dataset.mode.startsWith("app:")) { window.pfShell?.open(b.dataset.mode.slice(4)); return; }
   window.pfShell?.hide();
   syncMode();
+});
+$("#modePick").addEventListener("change", (e) => {
+  const m = e.target.value;
+  if (m.startsWith("app:")) window.pfShell?.open(m.slice(4)); else { window.pfShell?.hide(); syncMode(); }
 });
 $("#wallBtn").addEventListener("click", () => {
   if (document.body.dataset.app) return;
@@ -3478,7 +3510,8 @@ connect();
 // every layout (sidebar, top bar, phone), then on into the page. The bar's parts sit in a different order in the
 // page than on the screen (CSS moves them per layout), so the browser's own Tab order jumped around.
 function visualOrder(els) {
-  const box = new Map(els.map((e) => [e, e.getBoundingClientRect()]));
+  // a strip that scrolls sideways (the statuses on a phone) counts as one place: its buttons keep their own order, also the ones out of sight
+  const box = new Map(els.map((e) => [e, (e.closest(".st-chips") || e).getBoundingClientRect()]));
   const rows = [];
   for (const e of [...els].sort((a, b) => box.get(a).top - box.get(b).top)) {
     const r = box.get(e), mid = r.top + r.height / 2;

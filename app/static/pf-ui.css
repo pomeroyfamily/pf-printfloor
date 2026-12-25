@@ -119,3 +119,23 @@
 /* ---------------------------------------------------------------- "are you sure?" (pf-ui.js) */
 :root:root:root[data-look="b"] dialog.pf-ask { width: min(420px, calc(100vw - 32px)); }
 :root:root:root[data-look="b"] dialog.pf-ask p { margin: 0; padding: 0 20px 18px; color: var(--muted); font-size: 14.5px; line-height: 21px; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- phones: what doesn't fit on an app's one line of tools (pfMore in pf-ui.js) */
+.pf-morebtn, .pf-morebtn.btn { display: none; }
+:root:root:root[data-look="b"] .pf-morebtn.on-phone { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; position: relative; }
+.pf-morebtn > svg { width: 18px; height: 18px; flex: none; }
+.pf-morebtn .pf-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--paused); }
+.pf-morebtn .pf-dot[hidden] { display: none; }
+:root:root:root[data-look="b"] dialog.pf-more[open] { display: flex; flex-direction: column; }
+:root:root:root[data-look="b"] dialog.pf-more { position: fixed; inset: auto 0 0; box-sizing: border-box; width: 100vw; max-width: none; height: auto; max-height: 82dvh; margin: 0; padding: 0; overflow: hidden;
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-dialog); border: solid var(--line); border-width: 1px 0 0; border-radius: var(--radius-shell) var(--radius-shell) 0 0; }
+:root:root:root[data-look="b"] dialog.pf-more::backdrop { background: rgba(8,8,10,.35); backdrop-filter: none; }      /* what a tool changes stays in sight above it */
+:root:root:root[data-look="b"] dialog.pf-more .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 14px var(--page-x) 10px; }
+:root:root:root[data-look="b"] dialog.pf-more .pf-more-body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 4px var(--page-x) calc(20px + env(safe-area-inset-bottom)); }
+:root:root:root[data-look="b"] dialog.pf-more .pf-more-body > * { flex: none; max-width: 100%; margin: 0; }
+:root:root:root[data-look="b"] dialog.pf-more .pf-more-body > [hidden] { display: none; }
+:root:root:root[data-look="b"] dialog.pf-more .seg { display: flex; width: 100%; }
+:root:root:root[data-look="b"] dialog.pf-more .seg button { flex: 1 1 auto; }
+/* menus open in the sheet itself, under their button */
+:root:root:root[data-look="b"] dialog.pf-more .menu.pop { position: static; width: auto; max-width: none; max-height: none; margin: 8px 0 0; box-shadow: none; }
+:root:root:root[data-look="b"] dialog.pf-more .menu-wrap > .btn { width: 100%; }
