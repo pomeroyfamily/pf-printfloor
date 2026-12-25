@@ -16,6 +16,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
+from http.cookiejar import DefaultCookiePolicy
 from typing import Any, Callable, Optional
 from urllib.parse import urlsplit
 
@@ -140,6 +141,21 @@ class ShellProxy:
         self.app = app
         self.apps = {a.key: a for a in apps}
         self.transport_factory = transport_factory     # tests hand in an in-process transport
+        self._clients: dict[str, httpx.AsyncClient] = {}
+
+    def _client(self, app: ShellApp) -> httpx.AsyncClient:
+        """One client per app, kept: its open connections are used again (a new client costs several ms per request)."""
+        http = self._clients.get(app.key)
+        if http is None:
+            kw: dict = {"timeout": httpx.Timeout(10.0, read=None), "follow_redirects": False, "trust_env": False,
+                        # live updates hold connections, so no upper limit; spare ones close before the app closes them (5 s)
+                        "limits": httpx.Limits(max_connections=None, max_keepalive_connections=20, keepalive_expiry=3)}
+            if self.transport_factory:
+                kw["transport"] = self.transport_factory(app)
+            http = self._clients[app.key] = httpx.AsyncClient(**kw)
+            # Everyone's requests go through it: it must never remember a cookie (one person's login) for the next one
+            http.cookies.jar.set_policy(DefaultCookiePolicy(allowed_domains=[]))
+        return http
 
     def match(self, path: str) -> Optional[ShellApp]:
         seg = path[1:].split("/", 1)[0] if path.startswith("/") else ""
@@ -201,68 +217,65 @@ class ShellProxy:
                 if not msg.get("more_body"):
                     return
 
-        kw: dict = {"timeout": httpx.Timeout(10.0, read=None), "follow_redirects": False, "trust_env": False}
-        if self.transport_factory:
-            kw["transport"] = self.transport_factory(app)
         has_body = scope["method"] not in ("GET", "HEAD", "OPTIONS")
-        async with httpx.AsyncClient(**kw) as http:
-            try:
-                req = http.build_request(scope["method"], target, headers=headers,
-                                         content=body() if has_body else None)
-                resp = await http.send(req, stream=True)
-            except httpx.HTTPError as e:
-                log.info("app %s not answering: %s", app.key, e)
-                status, h, b = _page(502, f"{app.name} isn't answering",
-                                     f"PrintFloor couldn't reach {app.name} at its address. Check that it's "
-                                     f"running, then reload.")
-                await send({"type": "http.response.start", "status": status, "headers": h})
-                await send({"type": "http.response.body", "body": b})
+        http = self._client(app)
+        try:
+            req = http.build_request(scope["method"], target, headers=headers,
+                                     content=body() if has_body else None)
+            resp = await http.send(req, stream=True)
+        except httpx.HTTPError as e:
+            log.info("app %s not answering: %s", app.key, e)
+            status, h, b = _page(502, f"{app.name} isn't answering",
+                                 f"PrintFloor couldn't reach {app.name} at its address. Check that it's "
+                                 f"running, then reload.")
+            await send({"type": "http.response.start", "status": status, "headers": h})
+            await send({"type": "http.response.body", "body": b})
+            return
+        try:
+            out: list[tuple[bytes, bytes]] = []
+            for k, v in resp.headers.multi_items():
+                lk = k.lower()
+                if lk in HOP:
+                    continue
+                if lk == "location":
+                    v = _rewrite_location(v, app, prefix)
+                elif lk == "set-cookie":
+                    v = _rewrite_cookie(v, prefix)
+                out.append((lk.encode("latin-1"), v.encode("latin-1")))
+            await send({"type": "http.response.start", "status": resp.status_code, "headers": out})
+            if scope["method"] == "HEAD":
+                await send({"type": "http.response.body", "body": b""})
                 return
-            try:
-                out: list[tuple[bytes, bytes]] = []
-                for k, v in resp.headers.multi_items():
-                    lk = k.lower()
-                    if lk in HOP:
-                        continue
-                    if lk == "location":
-                        v = _rewrite_location(v, app, prefix)
-                    elif lk == "set-cookie":
-                        v = _rewrite_cookie(v, prefix)
-                    out.append((lk.encode("latin-1"), v.encode("latin-1")))
-                await send({"type": "http.response.start", "status": resp.status_code, "headers": out})
-                if scope["method"] == "HEAD":
-                    await send({"type": "http.response.body", "body": b""})
-                    return
-                if not has_body:            # watch for the browser going away (SSE streams never end)
-                    async def watch():
-                        while True:
-                            if (await receive())["type"] == "http.disconnect":
-                                disconnected.set()
-                                return
-                    watcher = asyncio.create_task(watch())
-                else:
-                    watcher = None
-                try:
-                    it = resp.aiter_raw().__aiter__()
+            if not has_body:            # watch for the browser going away (SSE streams never end)
+                async def watch():
                     while True:
-                        nxt = asyncio.ensure_future(it.__anext__())
-                        gone = asyncio.ensure_future(disconnected.wait())
-                        done, _ = await asyncio.wait({nxt, gone}, return_when=asyncio.FIRST_COMPLETED)
-                        if gone in done:
-                            nxt.cancel()
+                        if (await receive())["type"] == "http.disconnect":
+                            disconnected.set()
                             return
-                        gone.cancel()
-                        try:
-                            chunk = nxt.result()
-                        except StopAsyncIteration:
-                            break
-                        if chunk:
-                            await send({"type": "http.response.body", "body": chunk, "more_body": True})
-                    await send({"type": "http.response.body", "body": b""})
-                finally:
-                    if watcher:
-                        watcher.cancel()
-            except httpx.HTTPError as e:
-                log.info("app %s stream ended: %s", app.key, e)
+                watcher = asyncio.create_task(watch())
+            else:
+                watcher = None
+            try:
+                it = resp.aiter_raw().__aiter__()
+                while True:
+                    nxt = asyncio.ensure_future(it.__anext__())
+                    gone = asyncio.ensure_future(disconnected.wait())
+                    done, _ = await asyncio.wait({nxt, gone}, return_when=asyncio.FIRST_COMPLETED)
+                    if gone in done:
+                        nxt.cancel()
+                        return
+                    gone.cancel()
+                    try:
+                        chunk = nxt.result()
+                    except StopAsyncIteration:
+                        break
+                    if chunk:
+                        await send({"type": "http.response.body", "body": chunk, "more_body": True})
+                await send({"type": "http.response.body", "body": b""})
             finally:
-                await resp.aclose()
+                if watcher:
+                    watcher.cancel()
+        except httpx.HTTPError as e:
+            log.info("app %s stream ended: %s", app.key, e)
+        finally:
+            await resp.aclose()

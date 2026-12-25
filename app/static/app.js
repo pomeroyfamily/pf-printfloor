@@ -3131,7 +3131,7 @@ function openLinkedPrinter() {
   if (state.printers.some((p) => p.id === id)) openDetails(id);
 }
 function connect() {
-  const es = new EventSource("/api/events");
+  const es = pfLive("/api/events");
   liveES = es; liveLast = Date.now();
   es.onopen = () => { liveLast = Date.now(); };
   es.onerror = () => setLive(false);
