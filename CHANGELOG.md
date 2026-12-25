@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.32.0
+
+- **Many tabs no longer lock the page up.** All the tabs of a browser share one live connection. Before, each tab held its
+  own, a browser allows only 6 to one plain-http address, and then nothing would load.
+- Pages and data are sent compressed, and the browser keeps scripts and styles until an update: much quicker on a phone
+  or a weak signal.
+- Your own apps answer faster through PrintFloor: its connections to them are used again.
+- An open page goes live again by itself after the server it listens to was restarted.
+
 ## 0.31.0
 
 - AMS slots: tap one and a box opens with its type and color; Save sends both and closes. Closing it with changes asks first.

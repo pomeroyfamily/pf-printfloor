@@ -205,3 +205,37 @@ def test_apps_file_in_the_data_folder_adds_apps(monkeypatch, tmp_path):
     monkeypatch.delenv("PF_APPS")
     (tmp_path / "apps.txt").unlink()
     assert shell.apps_from_env() == [] and shell.switch_from_env() == []
+
+
+def test_one_persons_login_never_reaches_the_next(client):
+    """Requests to an app share one client: it must not remember a cookie the app sets (somebody's login)."""
+    r = client.get("/hub/login", follow_redirects=False)
+    assert "sid=abc" in r.headers["set-cookie"]
+    client.cookies.clear()                                      # somebody else, who never logged in
+    assert client.get("/hub/echo").json()["cookie"] is None
+    assert client.get("/hub/echo", headers={"Cookie": "sid=mine"}).json()["cookie"] == "sid=mine"
+
+
+def test_the_apps_connection_is_used_again(tmp_path, monkeypatch):
+    seen = []
+    d = FastAPI()
+
+    @d.get("/who")
+    async def who(request: Request):
+        seen.append(request.client.port)
+        return {}
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    srv = uvicorn.Server(uvicorn.Config(d, port=port, log_level="error"))
+    threading.Thread(target=srv.run, daemon=True).start()
+    while not srv.started:
+        time.sleep(0.02)
+    monkeypatch.setenv("PF_APPS", f"hub|PrintHub|http://127.0.0.1:{port}")
+    with TestClient(create_app(tmp_path / "db.sqlite", start_drivers=False, ssdp_ports=())) as c:
+        for _ in range(5):
+            assert c.get("/hub/who").status_code == 200
+    srv.should_exit = True
+    assert len(set(seen)) == 1
+

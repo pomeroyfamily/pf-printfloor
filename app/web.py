@@ -14,7 +14,6 @@ from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__, config, demo, files, shell, updates
@@ -27,6 +26,7 @@ from .errors import ControlRefused, DriverError
 from .cameras import CameraUnavailable, FRAME_TIMEOUT_S
 from .history import usage_key
 from .plugs import GoveeAuthError, GoveeError, suggest_plugs
+from .speed import Compress, VersionedStatic, versioned_page
 from .manager import Manager
 from . import mcp as mcp_server
 from . import remote_screen
@@ -180,20 +180,6 @@ class ImportBambu(BaseModel):
     location: Optional[str] = Field(default=None, max_length=40)
 
 
-class RevalidatedStatic(StaticFiles):
-    """Static files with Cache-Control: no-cache.
-
-    Without it the browser guesses how long to keep CSS/JS and, after an update,
-    can pair the new page with an old cached stylesheet. no-cache makes it ask each
-    time; an unchanged file costs a 304 (ETag), so it's cheap on the LAN.
-    """
-
-    def file_response(self, *args, **kwargs):
-        resp = super().file_response(*args, **kwargs)
-        resp.headers["Cache-Control"] = "no-cache"
-        return resp
-
-
 def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
                ssdp_ports: Optional[tuple[int, ...]] = None, app_transport=None) -> FastAPI:
     state: dict[str, Any] = {"pending_login": None}
@@ -259,19 +245,8 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     # ------------------------------------------------------------------ page
     # The page asks for app.css / app.js with ?v=<content hash>: after an update the browser fetches the new files
     # instead of using cached old ones (2026-10-30: new toggle showed up but the old CSS ignored it).
-    import hashlib
-    _ver = hashlib.sha1(b"".join((STATIC / f).read_bytes() for f in ("app.css", "theme.css", "look-b.css", "pf-ui.css", "pf-ui.js", "app.js", "files.js", "panel.js", "find.js", "settings.js", "shell.js"))).hexdigest()[:10]
-    _page = (STATIC / "index.html").read_text(encoding="utf-8").replace('href="/static/app.css"', f'href="/static/app.css?v={_ver}"') \
-        .replace('href="/static/theme.css"', f'href="/static/theme.css?v={_ver}"') \
-        .replace('href="/static/look-b.css"', f'href="/static/look-b.css?v={_ver}"') \
-        .replace('href="/static/pf-ui.css"', f'href="/static/pf-ui.css?v={_ver}"') \
-        .replace('src="/static/pf-ui.js"', f'src="/static/pf-ui.js?v={_ver}"') \
-        .replace('src="/static/app.js"', f'src="/static/app.js?v={_ver}"') \
-        .replace('src="/static/files.js"', f'src="/static/files.js?v={_ver}"') \
-        .replace('src="/static/panel.js"', f'src="/static/panel.js?v={_ver}"')\
-        .replace('src="/static/find.js"', f'src="/static/find.js?v={_ver}"')\
-        .replace('src="/static/settings.js"', f'src="/static/settings.js?v={_ver}"')\
-        .replace('src="/static/shell.js"', f'src="/static/shell.js?v={_ver}"')
+    _page, _ver = versioned_page(STATIC, (STATIC / "index.html").read_text(encoding="utf-8"))
+    app.add_middleware(Compress)             # innermost: your own apps compress their own answers
     # your own apps at /<key>/ (PF_APPS); the guard wraps them too
     apps = shell.apps_from_env()
     if apps:
@@ -329,7 +304,7 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
                              "icons": icons}, media_type="application/manifest+json",
                             headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", RevalidatedStatic(directory=STATIC), name="static")
+    app.mount("/static", VersionedStatic(directory=STATIC, version=_ver), name="static")
 
     # ------------------------------------------------------------------ data
     @app.get("/api/catalog")
