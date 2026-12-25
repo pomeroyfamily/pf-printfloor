@@ -130,6 +130,12 @@
     }
   }
   window.addEventListener("popstate", () => fromAddress(false));
+  // Installed as an app and opened a second time: the browser brings this window up (launch_handler in the manifest) and says
+  // which address was asked for. One that names a page goes there; the plain address leaves you where you were.
+  window.launchQueue?.setConsumer(({ targetURL }) => {
+    const to = targetURL ? new URL(targetURL).hash : "";
+    if (to && to !== location.hash) location.hash = to;
+  });
   // a theme picked inside an app reaches the header and the other apps
   window.addEventListener("storage", (e) => {
     if (e.key === "theme" && window.applyTheme) window.applyTheme(e.newValue || "auto");

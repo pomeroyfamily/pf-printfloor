@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.32.1
+
+- **Installed as an app, it opens once** (Chrome and Edge on a computer): starting it again brings the open window to the front
+  and leaves you where you were. An app installed earlier may need to be opened twice, or installed again, to pick this up.
+
 ## 0.32.0
 
 - **Many tabs no longer lock the page up.** All the tabs of a browser share one live connection. Before, each tab held its

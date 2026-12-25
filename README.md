@@ -335,6 +335,8 @@ dashboard, using your dashboard name and the PF PrintFloor icon.
 - **Desktop (Chrome / Edge):** the install icon in the address bar. Chrome and Edge only offer this on
   `https://` or `localhost`; on a plain `http://` network address use a bookmark instead.
 
+Opening the installed app again brings its open window to the front (Chrome and Edge on a computer).
+
 In the installed app there's no browser reload button: use **Settings → General → Reload**. Renaming the
 dashboard later doesn't rename an icon already on the home screen; remove it and add it again.
 

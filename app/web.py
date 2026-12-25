@@ -300,7 +300,9 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
         icons.append({"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png",
                       "purpose": "maskable"})
         return JSONResponse({"name": name, "short_name": name[:30], "id": "/", "start_url": "/", "scope": "/",
-                             "display": "standalone", "background_color": "#14191F", "theme_color": "#14191F",
+                             "display": "standalone",
+                             # opening the app again brings its window to the front (Chrome, Edge); shell.js follows the address
+                             "launch_handler": {"client_mode": "focus-existing"}, "background_color": "#14191F", "theme_color": "#14191F",
                              "icons": icons}, media_type="application/manifest+json",
                             headers={"Cache-Control": "no-cache"})
 
