@@ -839,7 +839,22 @@ html { scrollbar-gutter: stable; }
 .pnl-set { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; }
 .pnl-set input[type=number] { width: 84px; }
 .pnl-set input, .pnl-set select, .pnl-maprow select { border: 1px solid var(--line); background: var(--surface-2); border-radius: 8px; padding: 6px 8px; min-height: 36px; color: inherit; font: inherit; }
-.pnl-set input[type=color] { width: 48px; padding: 2px; }
+.pnl-unsent { flex: none; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; color: var(--ink); background: color-mix(in srgb, var(--paused) 26%, var(--surface)); }
+.pnl-slots { display: grid; gap: 8px; margin-top: 8px; }
+.pnl-slot { display: grid; grid-template-columns: 40px 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 6px 14px; text-align: left;
+  border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.pnl-slot:hover { background: var(--surface-2); }
+.pnl-slot .pnl-sw, .slot-now .pnl-sw { width: 28px; height: 28px; }
+.slot-now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 32px; }
+.slot-h { font-size: 13px; margin-bottom: 8px; }
+.slot-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.slot-kinds .btn { padding: 0 6px; }
+.slot-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px; justify-items: center; }
+.slot-color { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); cursor: pointer; }
+.slot-color[aria-pressed="true"] { outline: 3px solid var(--printing); outline-offset: 2px; }
+.slot-other { display: flex; align-items: center; gap: 10px; margin-top: 12px; cursor: pointer; }
+.slot-other input { width: 56px; height: 40px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+#slotMsg:empty { display: none; }
 .pnl-name { min-width: 96px; font-weight: 600; font-size: 14px; }
 .pnl-seg button { min-width: 72px; }
 
@@ -848,7 +863,8 @@ html { scrollbar-gutter: stable; }
 .cam-dlg.pnl-dlg[open] { display: flex; }
 .pnl-dlg .sheet-body { overflow-y: auto; padding: 4px 20px 24px; }
 .pnl-body { display: grid; gap: 22px; align-content: start; }
-@media (max-width: 560px) { .cam-dlg.pnl-dlg { inset: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; } }
+@media (max-width: 560px) { .cam-dlg.pnl-dlg { inset: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } }   /* the title stays below the phone's clock */
 
 /* ------------------------------------------------------------------ pinned header (0.8.0)
    Title, the app's toolbar and the app switch stay at the top while the page scrolls. */

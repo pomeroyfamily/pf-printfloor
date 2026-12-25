@@ -222,6 +222,22 @@
   <input type="hidden" id="panelPick">
 </dialog>
 
+<!-- One AMS slot: its type and color, saved together -->
+<dialog class="modal" id="slotDlg" aria-labelledby="slotTitle">
+  <div class="modal-head">
+    <div><h2 id="slotTitle">Slot</h2><p class="muted" id="slotSub"></p></div>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="modal-body">
+    <p class="slot-now" id="slotNow" role="status"></p>
+    <div><h3 class="slot-h">Type</h3><div class="slot-kinds" id="slotKinds" role="group" aria-label="Type"></div></div>
+    <div><h3 class="slot-h">Color</h3><div class="slot-colors" id="slotColors" role="group" aria-label="Color"></div>
+      <label class="slot-other"><input type="color" id="slotCustom"> <span>Any other color</span></label></div>
+    <p class="form-error" id="slotMsg" role="alert"></p>
+  </div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="slotSave">Save</button></div>
+</dialog>
+
 <!-- Stop print confirmation -->
 <!-- why a printer is paused / failed (tap its status) -->
 <dialog class="modal why-dlg" id="whyDlg" aria-labelledby="whyTitle">
