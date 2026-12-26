@@ -39,7 +39,7 @@
     f.className = "app-frame";
     f.title = a.name;
     f.dataset.app = a.key;
-    f.src = `/${a.key}/?shell=1${route || ""}`;
+    f.src = `/${a.of || a.key}/${a.path || ""}?shell=1${route || ""}`;
     f.addEventListener("load", () => {
       themeInto(f);
       try { window.pfFind?.keys(f.contentWindow); } catch (_) { /* another address */ }
@@ -49,7 +49,7 @@
       if (current === a.key) syncAddress(false);
     });
     // the version this page came with (see renew)
-    f.addEventListener("load", () => { a.opened = ""; versionAt(`/${a.key}/api/`, ["version", "status"]).then((v) => { if (isVersion(v)) a.opened = v; }); });
+    f.addEventListener("load", () => { a.opened = ""; versionAt(`/${a.of || a.key}/api/`, ["version", "status"]).then((v) => { if (isVersion(v)) a.opened = v; }); });
     // a reload starts a new page: its old settings items are gone until it adds them again
     f.addEventListener("load", () => {
       let doc = null; try { doc = f.contentDocument; } catch (_) { /* another address */ }
@@ -101,7 +101,7 @@
       if (key === "floor") { hide(); return true; }
       return show(key, route);
     },
-    current: () => current,
+    current: () => apps.get(current)?.of || current,      // for its settings: a page belongs to its app
     hide,
     // older: an app adds its settings, pfShell.setMenu(window, [{ label: "Categories", run: () => … }]); see settings.js
     setMenu(win, items) {
@@ -110,7 +110,7 @@
       setItems(a, win, Array.isArray(items) ? items : []);
       return true;
     },
-    apps: () => [...apps.values()].map(({ key, name, full }) => ({ key, name, full })),
+    apps: () => [...apps.values()].filter((a) => !a.of).map(({ key, name, full }) => ({ key, name, full })),
     itemsOf: (key) => apps.get(key)?.items?.list || [],
     version: (key) => (key === "floor" ? versionAt("/api/", ["about"]) : versionAt(`/${key}/api/`, ["version", "status"])),
     reload(key) { apps.get(key)?.frame?.contentWindow.location.reload(); },
@@ -178,7 +178,7 @@
     const floor = await versionAt("/api/", ["about"]);
     if (isVersion(floor)) { if (!seen.floor) seen.floor = floor; else if (seen.floor !== floor) old.push("floor"); }
     if (a?.frame && a.opened) {
-      const v = await versionAt(`/${a.key}/api/`, ["version", "status"]);
+      const v = await versionAt(`/${a.of || a.key}/api/`, ["version", "status"]);
       if (isVersion(v) && v !== a.opened) old.push(a.key);
     }
     if ((a?.key || "") !== current) return renew(true);            // switched meanwhile: look at the one on screen
@@ -198,7 +198,7 @@
   // "PrintQueue" is "Queue" in the switch and the menu: every app here starts with Print, so the word only takes room
   const short = (name) => { const s = name.replace(/^print\s*(?=\S)/i, ""); return s[0].toUpperCase() + s.slice(1); };
 
-  function addApp(a) {
+  function addApp(a, after = null) {
     a = { ...a, full: a.name, name: short(a.name) };
     const b = document.createElement("button");
     b.type = "button";
@@ -206,9 +206,34 @@
     b.setAttribute("aria-pressed", "false");
     b.textContent = a.name;
     if (a.full !== a.name) b.title = a.full;
-    seg.appendChild(b);
-
+    if (after) after.after(b); else seg.appendChild(b);
     apps.set(a.key, { ...a, frame: null, items: null });
+  }
+
+  const buttonOf = (key) => seg.querySelector(`[data-mode="app:${key}"]`);
+  function phoneList() {                                       // the same list for phones
+    const pick = document.getElementById("modePick");
+    pick.replaceChildren(...[...seg.querySelectorAll("[data-mode]")].map((b) => new Option(b.textContent, b.dataset.mode)));
+    pick.parentNode.hidden = false; window.syncMode?.();
+  }
+  // An app can have a page that deserves a button of its own. It answers GET api/shell-pages, without a login, with
+  // {"pages": [{"key": "notes", "name": "Notes", "path": "notes"}]}: the button comes right after the app's and opens that page.
+  async function pagesOf(app) {
+    let list = [];
+    try {
+      const r = await fetch(`/${app.key}/api/shell-pages`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (r.ok && (r.headers.get("content-type") || "").includes("json")) list = (await r.json()).pages;
+    } catch (_) { /* not answering, or it has none */ }
+    let after = buttonOf(app.key), added = false;
+    for (const p of Array.isArray(list) ? list.slice(0, 5) : []) {
+      const key = String(p?.key || ""), path = String(p?.path || ""), name = String(p?.name || "").trim().slice(0, 40);
+      if (!/^[a-z][a-z0-9-]{0,19}$/.test(key) || !/^[a-z0-9][a-z0-9/_-]{0,60}$/i.test(path) || !name || key === "floor" || key === "settings" || apps.has(key)) continue;
+      addApp({ key, name, path, of: app.key }, after);
+      after = buttonOf(key); added = true;
+    }
+    if (!added) return;
+    phoneList();
+    if (!current && location.hash) fromAddress(false);         // the address was one of these pages
   }
 
   fetch("/api/shell/apps", { cache: "no-store" })
@@ -222,11 +247,10 @@
         else addApp(a);
       }
       seg.hidden = false;
-      const pick = document.getElementById("modePick");         // the same list for phones
-      pick.replaceChildren(...[...seg.querySelectorAll("[data-mode]")].map((b) => new Option(b.textContent, b.dataset.mode)));
-      pick.parentNode.hidden = false; window.syncMode?.();
+      phoneList();
       window.pfFind?.start();                  // one search over all of them (find.js)
       fromAddress(false);
+      for (const a of [...apps.values()]) pagesOf(a);
     })
     .catch(() => { /* no apps */ });
 })();

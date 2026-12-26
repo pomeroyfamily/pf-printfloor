@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.33.0
+
+- Your own apps can have more than one button in the menu: a page of an app that answers `GET api/shell-pages` gets its own,
+  right after the app's (see [Your own apps](README.md) in the README, `PF_APPS`). Nothing to set.
+
 ## 0.32.1
 
 - **Installed as an app, it opens once** (Chrome and Edge on a computer): starting it again brings the open window to the front
