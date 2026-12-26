@@ -34,6 +34,12 @@ class _App(http.server.BaseHTTPRequestHandler):
             kind = "application/json"
             body = json.dumps({"pages": [{"id": "ink", "topic": "ink", "name": "Ink", "about": "Colors", "order": 15, "title": "Ink colors",
                                           "words": "pen"}, {"id": "../bad", "title": "No"}]}).encode()
+        if u.path == "/api/shell-pages":
+            kind = "application/json"
+            body = json.dumps({"pages": [{"key": "ideas", "name": "Print Ideas", "path": "ideas"}, {"key": "notes", "name": "Taken", "path": "x"},
+                                         {"key": "bad", "name": "Bad", "path": "//example.com"}, {"key": "worse", "name": "Worse", "path": "../down"}]}).encode()
+        if u.path == "/ideas":
+            body = b"<!doctype html><title>Ideas</title><h1>Ideas</h1>"
         if u.path == "/api/status":
             kind, body = "application/json", json.dumps({"version": _App.version}).encode()
         self.send_response(code)
@@ -71,8 +77,21 @@ def _look(s, q):
 
 
 def test_short_names_in_the_switch_and_the_menu(s):
-    assert s.page.locator("#modeSeg button").all_inner_texts() == ["Notes", "Floor", "Shop"]
+    assert s.page.locator("#modeSeg button").all_inner_texts() == ["Notes", "Ideas", "Floor", "Shop"]
     assert s.page.get_attribute('#modeSeg [data-mode="app:notes"]', "title") == "PrintNotes"
+
+
+def test_a_page_with_its_own_button(s, url):
+    """Right after its app, in the switch and in the phones' list; the address leads back to it; no version line of its own."""
+    p = s.page
+    assert p.locator("#modePick option").all_inner_texts() == ["Notes", "Ideas", "Floor", "Shop"]
+    p.goto(url + "/api/about")
+    p.goto(url + "/#ideas/one")
+    p.locator('iframe[data-app="ideas"]').wait_for()
+    assert p.get_attribute('iframe[data-app="ideas"]', "src") == "/notes/ideas?shell=1#/one"
+    assert p.frame_locator('iframe[data-app="ideas"]').locator("h1").inner_text() == "Ideas"
+    assert p.get_attribute('#modeSeg [data-mode="app:ideas"]', "aria-pressed") == "true" and p.url.endswith("#ideas/one")
+    assert [a["key"] for a in p.evaluate("pfShell.apps()")] == ["notes", "down"] and p.evaluate("pfShell.current()") == "notes"
 
 
 def test_settings_of_an_app_that_has_them(s):
@@ -188,7 +207,7 @@ def test_phone_header_is_two_lines_with_everything_else_behind_one_button(browse
     s = Screen(browser, url, 390, 844).open()
     assert s.page.locator(".card").first.bounding_box()["y"] < 130
     assert not s.page.is_visible("#modeSeg") and not s.page.is_visible(".size-seg") and not s.page.is_visible("#foldDot")
-    assert s.page.locator("#modePick option").all_inner_texts() == ["Notes", "Floor", "Shop"] and s.page.input_value("#modePick") == "floor"
+    assert s.page.locator("#modePick option").all_inner_texts() == ["Notes", "Ideas", "Floor", "Shop"] and s.page.input_value("#modePick") == "floor"
     # one tap on a status shows just those; again, all of them
     n = lambda: s.page.locator("#grid .card:visible").count()   # noqa: E731
     everything = n()

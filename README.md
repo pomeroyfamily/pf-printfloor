@@ -372,6 +372,9 @@ What an app needs to look right inside PrintFloor:
 - Optional: read the theme from `localStorage["theme"]` (`light`, `dark`, anything else = follow the system).
   PrintFloor also sets `data-theme` on the app's `<html>` when you change it.
 - Optional link to another app: `window.top.pfShell?.open("notes", "#/page")`.
+- Optional: give one of its pages a button of its own in the menu, right after the app's. Answer `GET api/shell-pages`, without
+  a login, with `{"pages": [{"key": "notes", "name": "Notes", "path": "notes"}]}`. The button opens `/<app>/notes?shell=1`; the
+  key has to be one no app uses.
 - Optional: put the app's settings on PrintFloor's **Settings** page. Answer `GET api/settings-pages` with
   `{"pages": [{"id": "ink", "topic": "ink", "name": "Ink", "about": "Colors and pens", "order": 45, "title": "Ink colors", "words": "pen"}]}`,
   and when the app's page is opened with `?set=ink`, show only that part of its settings (PrintFloor makes the frame as tall
