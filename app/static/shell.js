@@ -224,16 +224,17 @@
       const r = await fetch(`/${app.key}/api/shell-pages`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (r.ok && (r.headers.get("content-type") || "").includes("json")) list = (await r.json()).pages;
     } catch (_) { /* not answering, or it has none */ }
-    let after = buttonOf(app.key), added = false;
+    const added = [];
+    let after = buttonOf(app.key);
     for (const p of Array.isArray(list) ? list.slice(0, 5) : []) {
       const key = String(p?.key || ""), path = String(p?.path || ""), name = String(p?.name || "").trim().slice(0, 40);
       if (!/^[a-z][a-z0-9-]{0,19}$/.test(key) || !/^[a-z0-9][a-z0-9/_-]{0,60}$/i.test(path) || !name || key === "floor" || key === "settings" || apps.has(key)) continue;
       addApp({ key, name, path, of: app.key }, after);
-      after = buttonOf(key); added = true;
+      after = buttonOf(key); added.push(key);
     }
-    if (!added) return;
+    if (!added.length) return;
     phoneList();
-    if (!current && location.hash) fromAddress(false);         // the address was one of these pages
+    if (!current && added.includes(/^#([a-z0-9-]+)/.exec(location.hash)?.[1])) fromAddress(false);     // the address was waiting for this page
   }
 
   fetch("/api/shell/apps", { cache: "no-store" })
