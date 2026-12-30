@@ -1,4 +1,6 @@
 """Every view, popup and menu fits the window and works, in both looks, at every width, dark and light."""
+import os
+
 import pytest
 
 from .conftest import SHORT, WIDTHS
@@ -266,4 +268,18 @@ def test_tap_paused_shows_why(screen, look, view, w, h):
     s.page.wait_for_selector("#whyDlg", state="hidden")
     s.page.wait_for_selector("dialog[open]")                     # Details for that printer
     assert not s.page.query_selector_all(".card:has-text('Voron 2.4') [data-why]")   # no reason: plain pill
+    assert s.errors == []
+
+
+@pytest.mark.parametrize("w,h", [(390, 844), (360, 740)])
+def test_lanes_show_the_time_left_on_a_phone(screen, w, h):
+    """The time was cut off to "1..." when a printer had a camera, screen, panel and power button (2026-12-29)."""
+    s = screen(w, h, "b", True, {"view": "lanes"}).open()
+    s.page.wait_for_selector(".card.ln .ln-num small")
+    s.page.evaluate("""() => { for (const e of document.querySelectorAll(".card.ln")) { const b = e.querySelector(".ln-btns"); while (b.children.length < 5) b.append(b.firstElementChild.cloneNode(true)); } }""")
+    seen = s.page.eval_on_selector_all(".card.ln", """(l) => l.map((e) => { const t = e.querySelector(".ln-num small"), b = e.querySelector(".ln-btns").getBoundingClientRect(), c = e.getBoundingClientRect();
+      return [t.textContent, t.scrollWidth <= t.clientWidth + 1, b.right <= c.right && b.bottom <= c.bottom, new Set([...e.querySelectorAll(".ln-btns > *")].map((x) => Math.round(x.getBoundingClientRect().top))).size]; })""")
+    assert any(t.endswith("left") for t, *_ in seen) and all(whole and fits and rows == 1 for _, whole, fits, rows in seen), seen
+    if os.environ.get("SHOTS"):
+        s.page.screenshot(path=f"{os.environ['SHOTS']}/pf-lanes-{w}.png")
     assert s.errors == []

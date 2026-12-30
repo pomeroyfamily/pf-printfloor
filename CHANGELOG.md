@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.33.1
+
+- Phones: the time left shows in full in the Lanes view. The buttons moved under the picture and the text.
+
 ## 0.33.0
 
 - Your own apps can have more than one button in the menu: a page of an app that answers `GET api/shell-pages` gets its own,
