@@ -111,30 +111,62 @@
 :root[data-look="b"] dialog::backdrop { background: rgba(8,8,10,.55); backdrop-filter: blur(2px); }
 :root[data-look="b"] .sheet-head h2 { font-family: var(--font-num); font-size: 22px; font-weight: 800; }
 
-/* Details: what needs you on top, the job and now on the left, this printer on the right, settings at the bottom */
+/* Details: what needs you, then the controls and the filament; everything else in rows that open */
 :root[data-look="b"] #detailsBody .det-problem { display: flex; flex-direction: column; gap: 2px; grid-column: 1 / -1; padding: 12px 16px; border-radius: 14px;
   background: color-mix(in srgb, var(--paused) 16%, transparent); border: 1px solid color-mix(in srgb, var(--paused) 40%, transparent); }
 :root[data-look="b"] #detailsBody .det-problem b { color: var(--paused); font-size: 15px; }
 :root[data-look="b"] #detailsBody .det-problem[data-kind="failed"], :root[data-look="b"] #detailsBody .det-problem[data-kind="error"] {
   background: color-mix(in srgb, var(--fail) 14%, transparent); border-color: color-mix(in srgb, var(--fail) 40%, transparent); }
 :root[data-look="b"] #detailsBody .det-problem[data-kind="failed"] b, :root[data-look="b"] #detailsBody .det-problem[data-kind="error"] b { color: var(--fail); }
-@media (min-width: 900px) {
-  :root[data-look="b"] #detailsBody { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: 14px 16px; padding: 4px 22px 22px; }
-  :root[data-look="b"] #detailsBody > [data-sec] { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; align-content: start; }
-  :root[data-look="b"] #detailsBody > [data-sec="problem"] { order: 0; }
-  :root[data-look="b"] #detailsBody > [data-sec="control"] { order: 1; grid-column: 2; }
-  :root[data-look="b"] #detailsBody > [data-sec="job"] { order: 1; grid-column: 1; grid-row: span 2; }
-  :root[data-look="b"] #detailsBody > [data-sec="usage"] { order: 2; grid-column: 2; }
-  :root[data-look="b"] #detailsBody > [data-sec="temps"], :root[data-look="b"] #detailsBody > [data-sec="fans"],
-  :root[data-look="b"] #detailsBody > [data-sec="filament"] { order: 3; grid-column: 1; }
-  :root[data-look="b"] #detailsBody > [data-sec="errors"] { order: 3; grid-column: 2; }
-  :root[data-look="b"] #detailsBody > [data-sec="camera"] { order: 5; }
-  :root[data-look="b"] #detailsBody > [data-sec="conn"], :root[data-look="b"] #detailsBody > [data-sec="bambu"],
-  :root[data-look="b"] #detailsBody > [data-sec="edit"], :root[data-look="b"] #detailsBody > [data-sec="location"],
-  :root[data-look="b"] #detailsBody > [data-sec="tags"], :root[data-look="b"] #detailsBody > [data-sec="position"],
-  :root[data-look="b"] #detailsBody > [data-sec="remove"] { order: 5; }
-  :root[data-look="b"] #detailsBody > [data-sec="remove"] { grid-column: 1 / -1; background: transparent; }
+:root[data-look="b"] #detailsDlg { width: min(880px, calc(100vw - 32px)); }
+:root[data-look="b"] #detailsBody { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+:root[data-look="b"] #detailsBody [hidden] { display: none; }
+:root[data-look="b"] #detailsBody > #detError:empty { display: none; }
+:root[data-look="b"] #detailsBody > .sec { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; align-content: start; }
+:root[data-look="b"] #detailsBody > .det-problem { background: color-mix(in srgb, var(--paused) 16%, transparent); border-color: color-mix(in srgb, var(--paused) 40%, transparent); }
+:root[data-look="b"] #detailsBody > .det-problem:is([data-kind="failed"], [data-kind="error"]) { background: color-mix(in srgb, var(--fail) 14%, transparent); border-color: color-mix(in srgb, var(--fail) 40%, transparent); }
+@media (min-width: 760px) {
+  :root[data-look="b"] #detailsBody { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 4px 22px 22px; }
+  :root[data-look="b"] #detailsBody > :not(#ctlSec, [data-sec="filament"]) { grid-column: 1 / -1; }
 }
+:root[data-look="b"] .ip-copy { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; margin-left: auto; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+:root[data-look="b"] .ip-copy[hidden] { display: none; }
+:root[data-look="b"] .ip-copy b { font-variant-numeric: tabular-nums; font-weight: 650; user-select: text; }
+:root[data-look="b"] .ip-copy span { color: var(--muted); }
+:root[data-look="b"] .ip-copy:hover { border-color: var(--muted); }
+:root[data-look="b"] #ctlSec { display: grid; gap: 12px; }
+:root[data-look="b"] .det-now { display: flex; align-items: center; gap: 12px; min-width: 0; }
+:root[data-look="b"] .det-now .thumb { flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; }
+:root[data-look="b"] .det-now > div:last-child { display: grid; gap: 1px; min-width: 0; }
+:root[data-look="b"] .det-now b { font-size: 16px; }
+:root[data-look="b"] .det-job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+:root[data-look="b"] #detailsBody .sub { color: var(--muted); font-size: 13px; }
+:root[data-look="b"] .det-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root[data-look="b"] .det-ctl .ctl { display: contents; }
+:root[data-look="b"] .det-ctl .ctl-msg { order: 9; flex-basis: 100%; }
+:root[data-look="b"] .det-power { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+:root[data-look="b"] .det-power:empty { display: none; }
+:root[data-look="b"] .det-power .pw-now { margin: 0 auto 0 0; font-size: 14px; }
+:root[data-look="b"] .det-power .row-actions { margin: 0; }
+:root[data-look="b"] .det-power :is(.power-warn, .form-error) { flex-basis: 100%; }
+:root[data-look="b"] .det-power .form-error:empty { display: none; }
+:root[data-look="b"] #detailsBody [data-sec="filament"] .slot-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; }
+:root[data-look="b"] .folds { border: 1px solid var(--line); border-radius: 16px; overflow: clip; }
+:root[data-look="b"] .fold + .fold:not([hidden]) { border-top: 1px solid var(--line); }
+:root[data-look="b"] .fold > summary { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px; cursor: pointer; list-style: none; font-size: 14px; }
+:root[data-look="b"] .fold > summary::-webkit-details-marker { display: none; }
+:root[data-look="b"] .fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 3px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: 45deg; }
+:root[data-look="b"] .fold[open] > summary::after { rotate: 225deg; margin-top: 4px; }
+:root[data-look="b"] .fold > summary:hover { background: var(--surface-2); }
+:root[data-look="b"] .fold > summary:focus-visible { outline-offset: -3px; }
+:root[data-look="b"] .fold > summary b { flex: none; font-weight: 600; }
+:root[data-look="b"] .fold > summary .sub { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-look="b"] .fold-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 6px 16px 18px; }
+:root[data-look="b"] .fold-in > * { margin: 0; min-width: 0; }
+:root[data-look="b"] .fold-in > div:is(#usageSec, #powerSec) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+:root[data-look="b"] .det-jobrow { display: flex; flex-wrap: wrap; gap: 16px; }
+:root[data-look="b"] .det-jobrow > div:last-child { flex: 1; min-width: 200px; }
 
 /* Camera: big, with arrows to the next printer */
 :root[data-look="b"] #camDlg { width: min(1200px, calc(100vw - 32px)); max-height: 94dvh; border-radius: var(--radius-shell); background: #000; color: #F5F5F7; border: 1px solid #26262C; }
@@ -334,3 +366,4 @@
 }
 /* Settings with no other apps: the gear stays at the right, where it was pressed */
 :root[data-look="b"] body[data-settings="1"] #modeSeg[hidden] ~ .menu-wrap:has(> #settingsBtn) { margin-left: auto; }
+:root[data-look="b"] .copy-src { position: fixed; top: 0; width: 1px; height: 1px; opacity: 0; }
