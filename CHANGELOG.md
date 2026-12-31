@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.34.0
+
+- **Printer details, tidied up.** The IP address is at the top, one tap copies it. Under it: what the printer is doing with its
+  controls (Pause, Resume, Stop, More controls, Camera, Remote Screen, power), next to the filament. Everything else is in rows
+  that open, each showing its main fact while closed. Rows you leave open stay open, for every printer.
+- Details keeps updating after you press one of its buttons; it used to stop until you clicked elsewhere.
+
 ## 0.33.2
 
 - Your own apps: an app's address opened by itself (`/notes/`, from a bookmark or a link) now opens inside PrintFloor, with the

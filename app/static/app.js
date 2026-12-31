@@ -394,16 +394,28 @@ function ctlHTML(p, where) {
     ? `<button type="button" class="btn" data-devcheck="${esc(p.id)}" title="Sends the external spool's own settings back unchanged: only Developer Mode accepts it">Check Developer Mode</button>` : "";
   if (!btns.length && where === "cam") return `${more}${n ? `<span class="ctl-msg${n.err ? " err" : ""}">${esc(n.text)}</span>` : ""}`;
   return `<div class="ctl" data-ctl-for="${esc(p.id)}">
-    ${btns.length ? `<span class="ctl-btns">${btns.join("")}</span>` : `<span class="muted">Pause, Resume and Stop show here while a print runs.</span>`}
+    ${btns.length ? `<span class="ctl-btns">${btns.join("")}</span>` : `${where === "details" ? "" : `<span class="muted">Pause, Resume and Stop show here while a print runs.</span>`}`}
     ${more}${check}
     ${note ? `<span class="ctl-msg${n?.err ? " err" : ""}" role="status">${esc(note)}</span>` : ""}
   </div>`;
+}
+/** The top of Details: what it's doing, and everything you can press. */
+function controlsHTML(p) {
+  const st = p.status || {}, job = st.job || {}, active = ACTIVE.has(st.state);
+  const facts = [job.progress_pct != null && active ? `${Math.round(job.progress_pct)}%` : "", active && job.remaining_s != null ? `${fmtDur(job.remaining_s)} left` : "",
+    active && job.eta ? `done at ${fmtEta(job.eta)}` : ""].filter(Boolean).join(" · ");
+  const camera = p.camera?.kind && !(viaCloud(p) && p.camera.kind === "builtin");
+  return `<div class="det-now">${thumbEl(p)}<div><b>${esc(pillText(st, true, p))}</b>
+      ${st.state !== "idle" && job.name ? `<span class="det-job" title="${esc(job.name)}">${esc(job.name)}</span>` : ""}${facts ? `<span class="sub">${esc(facts)}</span>` : ""}</div></div>
+    <div class="det-ctl">${ctlHTML(p, "details")}
+      ${camera ? `<button class="btn" type="button" data-camera-open>Camera</button>` : ""}${st.screen_url ? `<button class="btn" type="button" data-screen-open>Remote Screen</button>` : ""}</div>
+    <div class="det-power">${powerSwitchHTML(p)}</div>`;
 }
 function renderCtl(id) {
   const p = state.printers.find((x) => x.id === id);
   if ($("#camDlg").open && $("#camDlg").dataset.for === id) morph($("#camCtl"), ctlHTML(p, "cam"));
   const sec = $("#ctlSec");
-  if (sec && state.detailsId === id) morph(sec, `<h3>Control</h3>${ctlHTML(p, "details")}`);
+  if (sec && state.detailsId === id) morph(sec, controlsHTML(p));
   if (window.panelCtl) window.panelCtl(id);
 }
 async function sendCtl(id, action) {
@@ -1519,10 +1531,7 @@ const RESULT = { finished: ["Finished", "var(--done)"], failed: ["Failed", "var(
 
 async function loadUsage(id) {
   try { state.usage[id] = await api("GET", `/api/printers/${id}/usage`); } catch (_) { return; }
-  if (state.detailsId === id) {
-    const sec = $("#usageSec");
-    if (sec && !sec.contains(document.activeElement)) morph(sec, usageHTML(state.printers.find((x) => x.id === id)));
-  }
+  if (state.detailsId === id && !typingInDetails()) renderDetails();
 }
 
 function jobRow(j, withPrinter = false) {
@@ -1535,7 +1544,7 @@ function jobRow(j, withPrinter = false) {
 
 function usageHTML(p) {
   const u = p && state.usage[p.id];
-  if (!u) return `<h3>Usage</h3><p class="muted">Loading…</p>`;
+  if (!u) return `<p class="muted">Loading…</p>`;
   const src = { printer: "from the printer", manual: "entered by you" }[u.baseline_source] || "not set";
   const a = u.audit;
   const auditHTML = !a ? "" : `
@@ -1557,8 +1566,7 @@ function usageHTML(p) {
       <div class="row-actions"><select data-link-key>${u.linkable.map((o) => `<option value="${esc(o.key)}">${esc(o.last_name || o.key)}: ${esc(fmtH(o.total_seconds))}, ${esc(jobsN(o.jobs))}</option>`).join("")}</select>
       <button type="button" class="btn" data-usage="link">Link</button></div>
     </details>` : "";
-  return `<h3>Usage</h3>
-    ${kv([
+  return `${kv([
       ["Total print time", `<b>${esc(fmtH(u.total_seconds))}</b>`],
       ["Total jobs", esc(fmtN(u.total_jobs))],
       ["Success rate", u.success_rate == null ? NO_RATE : `${u.success_rate}% <span class="sub">(${u.finished} finished, ${u.failed} failed since tracking began)</span>`],
@@ -1602,7 +1610,7 @@ function setupUsage() {
     $("#usageSec").innerHTML = usageHTML(state.printers.find((x) => x.id === id));
   });
 }
-function alertInline(msg) { const el = $("#editError"); if (el) el.textContent = msg; }
+function alertInline(msg) { const el = $("#detError"); if (el) { el.textContent = msg; el.scrollIntoView({ block: "nearest" }); } }
 
 // Job history (Settings -> Job history)
 const hist = { printer: "", result: "", rows: [], more: false };
@@ -1667,27 +1675,22 @@ async function loadPowerLog(id) {
   try { state.powerLog[id] = (await api("GET", `/api/printers/${id}/power`)).log; } catch (_) { return; }
   rerenderPower();
 }
-function powerHTML(p) {
-  const g = state.govee;
-  if (!g?.linked) return "";
-  const pw = p.power;
-  const opts = (sel) => `<option value="">No plug</option>` + g.plugs.map((x) => {
+const plugPick = (p, sel) => {
+  const g = state.govee, opts = `<option value="">No plug</option>` + g.plugs.map((x) => {
     const other = x.printer_id && x.printer_id !== p.id ? state.printers.find((q) => q.id === x.printer_id)?.name : null;
     return `<option value="${esc(x.device)}" ${sel === x.device ? "selected" : ""} ${other ? "disabled" : ""}>${esc(x.name)}${other ? ` (used by ${esc(other)})` : ""}</option>`;
   }).join("");
-  const log = (state.powerLog[p.id] || []).map((l) => `<li>${esc(fmtWhen(l.at))}: turned <b>${esc(l.action)}</b>${l.ok ? "" : " - <span class=\"fail-text\">failed</span>"}${l.note ? ` <span class="sub">(${esc(l.note)})</span>` : ""}</li>`).join("");
+  return `<div class="row-actions"><select data-plug-pick aria-label="Plug">${opts}</select><button class="btn" type="button" data-plug-save>Save</button></div>
+    <p class="form-error" data-plug-error role="alert"></p>`;
+};
+/** The plug's switch: on or off, and turning it. */
+function powerSwitchHTML(p) {
+  const pw = p.power;
+  if (!state.govee?.linked || !pw) return "";
   const c = state.powerConfirm && state.powerConfirm.id === p.id ? state.powerConfirm : null;
-  if (!pw) {
-    const sug = g.suggestions?.[p.id] || "";
-    return `<section class="sec" id="powerSec"><h3>Power</h3>
-      <p class="note">Pick the Govee plug this printer is plugged into${sug ? " (suggested from the plug names)" : ""}.</p>
-      <div class="row-actions"><select data-plug-pick aria-label="Plug">${opts(sug)}</select><button class="btn" type="button" data-plug-save>Save</button></div>
-      <p class="form-error" id="powerError" role="alert"></p></section>`;
-  }
   const stateTxt = pw.on === true ? "On" : pw.on === false ? "Off" : "Unknown";
   const checked = pw.from_printer ? "the printer is online" : pw.checked_at ? `checked ${fmtWhen(pw.checked_at)}` : "";
-  return `<section class="sec" id="powerSec"><h3>Power</h3>
-    ${kv([["Plug", esc(pw.name)], ["Plug power", `<b>${stateTxt}</b>${pw.online === false ? ` <span class="sub">(plug offline)</span>` : ""}${checked ? ` <span class="sub">${esc(checked)}</span>` : ""}`]])}
+  return `<p class="pw-now">Power <b>${stateTxt}</b>${pw.online === false ? ` <span class="sub">(plug offline)</span>` : ""}${checked ? ` <span class="sub">${esc(checked)}</span>` : ""}</p>
     ${c ? `<div class="power-warn" role="alertdialog" aria-labelledby="pwTitle">
         <p id="pwTitle"><b>Emergency stop: cut power to ${esc(p.name)}?</b></p>
         <p>${esc(c.reason)}</p>
@@ -1698,12 +1701,24 @@ function powerHTML(p) {
         <button class="btn" type="button" data-power="on" ${busy || pw.on === true || pw.on_wait_s > 0 ? "disabled" : ""}>${busy?.on === true ? "Turning on…" : pw.on_wait_s > 0 ? `Turn on in ${pw.on_wait_s} s` : "Turn on"}</button>
         <button class="btn danger${state.powerArm === p.id ? " armed" : ""}" type="button" data-power="off" ${busy || pw.on === false ? "disabled" : ""}>${busy?.on === false ? "Turning off…" : state.powerArm === p.id ? "Click again to turn off" : "Turn off"}</button>`; })()}
       </div>`}
-    <p class="form-error" id="powerError" role="alert"></p>
-    ${log ? `<h4 class="minor">Recent</h4><ul class="power-log">${log}</ul>` : ""}
-    ${cycleSettingsHTML(p)}
-    <details class="link-hist"><summary>Change plug</summary><div class="row-actions"><select data-plug-pick aria-label="Plug">${opts(p.power?.device || "")}</select><button class="btn" type="button" data-plug-save>Save</button></div></details>
-  </section>`;
+    <p class="form-error" id="powerError" role="alert"></p>`;
 }
+/** The rest about the plug: which one, what was switched, the daily power cycle. */
+function plugHTML(p) {
+  const g = state.govee, pw = p.power;
+  if (!g?.linked) return "";
+  if (!pw) {
+    const sug = g.suggestions?.[p.id] || "";
+    return `<p class="note">Pick the Govee plug this printer is plugged into${sug ? " (suggested from the plug names)" : ""}.</p>${plugPick(p, sug)}`;
+  }
+  const log = (state.powerLog[p.id] || []).map((l) => `<li>${esc(fmtWhen(l.at))}: turned <b>${esc(l.action)}</b>${l.ok ? "" : " - <span class=\"fail-text\">failed</span>"}${l.note ? ` <span class="sub">(${esc(l.note)})</span>` : ""}</li>`).join("");
+  return `${cycleSettingsHTML(p)}
+    ${kv([["Plug", esc(pw.name)]])}
+    ${log ? `<h4 class="minor">Recent</h4><ul class="power-log">${log}</ul>` : ""}
+    <details class="link-hist"><summary>Change plug</summary>${plugPick(p, pw.device || "")}</details>`;
+}
+/** Everything about power, in its own window. */
+const powerHTML = (p) => `<section class="sec" id="powerSec"><h3>Power</h3>${powerSwitchHTML(p)}${plugHTML(p)}</section>`;
 function cycleSettingsHTML(p) {
   const a = p.autocycle || { enabled: false, time: "06:00", idle_min: 30 };
   const c = cycleInfo(p);
@@ -1773,7 +1788,7 @@ function setupPower() {
       if (e.target.closest("[data-plug-save]")) {
         const dev = e.target.closest(".row-actions").querySelector("[data-plug-pick]").value || null;
         try { await api("PUT", `/api/printers/${id}/plug`, { device: dev }); await loadGovee(); }
-        catch (err) { root.querySelector("#powerError").textContent = err.message; }
+        catch (err) { const el = root.querySelector("[data-plug-error]"); if (el) el.textContent = err.message; }
       }
     });
     root.addEventListener("input", (e) => {
@@ -2186,6 +2201,8 @@ function renderDetails() {
   const job = st.job || {};
   $("#detailsTitle").textContent = p.name;
   $("#detailsSub").textContent = `${p.maker} ${p.model}`;
+  $("#detailsIp").hidden = !p.host;
+  if ($("#detailsIp").dataset.ip !== (p.host || "")) { $("#detailsIp").dataset.ip = p.host || ""; $("#detailsIp b").textContent = p.host || ""; }
   const active = ACTIVE.has(st.state);
   const account = state.account;
   const bambuThumbNote = p.family === "bambu" && !(account && account.linked && account.state === "linked")
@@ -2196,7 +2213,7 @@ function renderDetails() {
       <div class="unit-head">${esc(u.kind)}<span>${[u.humidity_pct != null ? `Humidity ${u.humidity_pct}%` : "", u.temperature != null ? `${Math.round(u.temperature)}°` : ""].filter(Boolean).join(", ")}</span></div>
       <ul class="slot-list">${u.slots.map((s) => `
         <li>${spoolEl(s)}
-          <span>${esc(slotName(s))}${s.active ? " (in use)" : ""}<br><span class="sub">${esc([s.brand, s.color_hex].filter(Boolean).join(", ") || (s.present ? "" : "Nothing loaded"))}</span></span>
+          <span>${s.source === "external" || s.index == null ? "" : `${s.index + 1} · `}${esc(slotName(s))}${s.active ? " (in use)" : ""}<br><span class="sub">${esc([s.brand, s.color_hex].filter(Boolean).join(", ") || (s.present ? "" : "Nothing loaded"))}</span></span>
           <span class="sub">${s.remaining_pct != null ? `${s.remaining_pct}% left` : ""}</span>
         </li>`).join("")}</ul>
     </div>`).join("");
@@ -2207,16 +2224,20 @@ function renderDetails() {
 
   const armed = state.removeArmed === p.id;
   const problem = p.power?.on === false ? "" : st.reason && ["paused", "failed", "error"].includes(st.state) ? withState(st.state, st.reason) : "";
+  const temps = tempsFor(st).concat((st.temps || []).slice(3)), errors = st.errors || [], usage = state.usage[p.id], cyc = p.autocycle;
+  // Every part is always there, hidden when it has nothing: updating in place then never mixes one part's fields with another's
   const html = `
-    ${problem ? `<section class="sec det-problem" data-sec="problem" data-kind="${esc(st.state)}"><b>${esc(problem)}</b><span class="muted">${esc(job.name || "")}${job.layer != null && job.total_layers ? ` · stopped at layer ${job.layer} of ${job.total_layers}` : ""}</span></section>` : ""}
-    <section class="sec" data-sec="job">
-      <h3>Job</h3>
-      <div style="display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap">
-        ${thumbEl(p, true)}
-      </div>
-      ${bambuThumbNote}
-      ${kv([
-        ["Status", esc(pillText(st, true, p))],
+    <section class="sec det-problem" data-sec="problem" data-kind="${esc(st.state || "")}" ${problem ? "" : "hidden"}><b>${esc(problem)}</b><span class="muted">${esc(job.name || "")}${job.layer != null && job.total_layers ? ` · stopped at layer ${job.layer} of ${job.total_layers}` : ""}</span></section>
+    <p class="form-error" id="detError" role="alert"></p>
+    <section class="sec" id="ctlSec" data-sec="control">${controlsHTML(p)}</section>
+    <section class="sec" data-sec="filament">
+      <h3>Filament</h3>
+      ${units || `<p class="muted">${p.family === "sdcp" ? "Canvas filament is read while the printer is idle, then kept until the next idle moment." : "No filament data."}</p>`}
+    </section>
+    <div class="folds">
+    ${fold("errors", "Errors", errors.length ? String(errors.length) : "", `<ul class="err-list">${errors.map((e) => `<li><b>${esc(e.message || "No description for this code")}</b><br><span class="sub">${esc(e.code)}</span></li>`).join("")}</ul>`, !errors.length)}
+    ${fold("job", "Job details", esc(job.total_layers ? `Layer ${job.layer ?? 0} of ${job.total_layers}` : ""), `
+      <div class="det-jobrow">${thumbEl(p, true)}<div>${kv([
         ["Job", esc(st.state !== "idle" ? job.name : "")],
         ["File", esc(job.file_name)],
         ["Progress", job.progress_pct != null ? `${Math.round(job.progress_pct)}%` : ""],
@@ -2226,41 +2247,13 @@ function renderDetails() {
         ["Layer", job.total_layers ? `${job.layer ?? 0} of ${job.total_layers}` : ""],
         ["Plate", job.plate ? `${job.plate}${job.plate_count ? ` of ${job.plate_count}` : ""}` : ""],
         ["Preview from", esc(job.thumbnail_source === "cloud" ? "Bambu cloud" : job.thumbnail_source === "printer" ? "The printer" : "")],
-      ])}
-    </section>
-    ${p.control?.supported ? `<section class="sec" id="ctlSec" data-sec="control"><h3>Control</h3>${ctlHTML(p, "details")}</section>` : ""}
-    <section class="sec" id="usageSec" data-sec="usage">${usageHTML(p)}</section>
-    <section class="sec" data-sec="temps">
-      <h3>Temperatures</h3>
-      ${kv(tempsFor(st).concat((st.temps || []).slice(3)).map((t) => [t.label, fmtTemp(t)]))}
-    </section>
-    <section class="sec" data-sec="fans">
-      <h3>Fans</h3>
-      ${kv((st.fans || []).map((f) => [f.label, f.percent != null ? `${f.percent}%` : ""]))}
-    </section>
-    <section class="sec" data-sec="filament">
-      <h3>Filament</h3>
-      ${units || `<p class="muted">${p.family === "sdcp" ? "Canvas filament is read while the printer is idle, then kept until the next idle moment." : "No filament data."}</p>`}
-    </section>
-    <section class="sec" data-sec="errors">
-      <h3>Errors</h3>
-      ${(st.errors || []).length ? `<ul class="err-list">${st.errors.map((e) => `<li><b>${esc(e.message || "No description for this code")}</b><br><span class="sub">${esc(e.code)}</span></li>`).join("")}</ul>` : `<p class="muted">None reported.</p>`}
-    </section>
-    <section class="sec" data-sec="conn">
-      <h3>Connection</h3>
-      ${kv([
-        ["State", esc(st.connection ? (CONN_LABEL[st.connection] || "Online") : "")],
-        ["Detail", esc(st.connection_detail)],
-        ["Address", `${esc(p.host)}${p.settings?.address_changed ? ` <small class="sub">(changed from ${esc(p.settings.address_changed.from)} on ${esc(fmtWhen(p.settings.address_changed.at))}: the printer announced its new address)</small>` : ""}`],
-        ["Serial", esc(p.serial)],
-        ["Firmware", `${esc(st.firmware)}${st.update_available ? ` <span class="upd-note">Update available: ${esc(st.update_available)}</span>` : ""}`],
-        ["Last update", esc(st.updated_at ? new Date(st.updated_at).toLocaleString() : "")],
-        ["Up", st.booted_at && st.connection === "online" ? `${esc(fmtUp(st.booted_at))} <span class="sub">(since ${esc(fmtWhen(st.booted_at))})</span>` : ""],
-      ])}
-    </section>
-    <section class="sec" data-sec="edit">
-      <h3>Edit</h3>
-      <form id="editForm" class="modal-body" style="padding:0" novalidate>
+      ])}</div></div>${bambuThumbNote}`)}
+    ${fold("temps", "Temperatures and fans", temps.filter((t) => t.current != null).slice(0, 2).map((t) => `${esc(t.label)} ${Math.round(t.current)}°`).join(", "), `
+      ${kv(temps.map((t) => [t.label, fmtTemp(t)]))}
+      ${(st.fans || []).length ? `<h4 class="minor">Fans</h4>${kv(st.fans.map((f) => [f.label, f.percent != null ? `${f.percent}%` : ""]))}` : ""}`)}
+    ${fold("usage", "Usage and history", usage ? `${esc(fmtH(usage.total_seconds))}, ${esc(jobsN(usage.total_jobs))}` : "", `<div id="usageSec">${usageHTML(p)}</div>`)}
+    ${fold("plug", "Plug and daily power cycle", !p.power ? "No plug" : cyc?.enabled ? `Daily at ${esc(fmtClock(cyc.time))}` : "No daily cycle", `<div id="powerSec">${plugHTML(p)}</div>`, !state.govee?.linked)}
+    ${fold("edit", "Name, IP address and access", esc(p.host || ""), `<form id="editForm" class="modal-body" style="padding:0" novalidate>
         <label class="field"><span>Name on the dashboard</span><input name="name" value="${esc(p.name)}" maxlength="60" required ${p.follow_name ? "readonly" : ""}></label>
         <label class="follow-check"><input type="checkbox" id="followName" ${p.follow_name ? "checked" : ""}> Use the printer's name
           <small class="sub">${p.reported_name ? `(it reports “${esc(p.reported_name)}”)` : "(it hasn't reported one yet)"}. Follows renames made on the printer.</small></label>
@@ -2268,13 +2261,24 @@ function renderDetails() {
         ${secretFields.map((f) => `<label class="field"><span>${esc(f.label)}</span><input name="secret:${esc(f.key)}" type="password" autocomplete="off" placeholder="${p.secrets_set?.[f.key] ? "Saved. Type a new one to replace it" : "Not set"}"></label>`).join("")}
         <p class="form-error" id="editError" role="alert"></p>
         <div class="row-actions"><button class="btn" type="submit">Save changes</button></div>
-      </form>
-    </section>
-    ${powerHTML(p)}
-    <section class="sec" data-sec="camera">
-      <h3>Camera</h3>
+      </form>`)}
+    ${fold("conn", "Connection and firmware", `${st.firmware ? `Firmware ${esc(st.firmware)}` : ""}${st.update_available ? ` <span class="upd-note">Update available</span>` : ""}`, `
+      ${kv([
+        ["State", esc(st.connection ? (CONN_LABEL[st.connection] || "Online") : "")],
+        ["Detail", esc(st.connection_detail)],
+        ["Address", `${esc(p.host || "")}${p.settings?.address_changed ? ` <small class="sub">(changed from ${esc(p.settings.address_changed.from)} on ${esc(fmtWhen(p.settings.address_changed.at))}: the printer announced its new address)</small>` : ""}`],
+        ["Serial", esc(p.serial)],
+        ["Firmware", `${esc(st.firmware)}${st.update_available ? ` <span class="upd-note">Update available: ${esc(st.update_available)}</span>` : ""}`],
+        ["Last update", esc(st.updated_at ? new Date(st.updated_at).toLocaleString() : "")],
+        ["Up", st.booted_at && st.connection === "online" ? `${esc(fmtUp(st.booted_at))} <span class="sub">(since ${esc(fmtWhen(st.booted_at))})</span>` : ""],
+      ])}
+      ${p.family === "bambu" ? `<label class="field"><span>How the dashboard reaches this printer</span>
+        <select id="connSelect">${[["auto", "Automatic: this network, Bambu cloud when away"], ["local", "This network only"], ["cloud", "Bambu cloud only"]]
+          .map(([v, l]) => `<option value="${v}" ${(p.connection || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="note">${st.connection === "online" ? (st.link === "cloud" ? "Now: through the Bambu cloud (no camera or file previews from the printer this way)." : "Now: on this network.") : ""}
+        Cloud needs the printer on the linked Bambu account (Settings → Bambu account).</p>` : ""}`)}
+    ${fold("camera", "Camera setup", p.camera?.kind === "external" ? "External camera" : p.camera?.kind === "builtin" ? "Built in" : "None", `
       <p class="note">${p.camera?.kind === "external" ? "Using the external camera below." : p.camera?.kind === "builtin" ? "Using the printer's built-in camera." : "No built-in camera the dashboard can show yet. Add an external camera below."}</p>
-      ${p.camera?.kind ? `<div class="row-actions" style="margin:8px 0"><button class="btn" type="button" data-camera-open>Open camera</button></div>` : ""}
       <form id="camForm" class="modal-body" style="padding:0" novalidate>
         <label class="field"><span>External camera URL (optional)</span>
           <input name="camera_url" value="${esc(p.camera?.url || "")}" placeholder="http://10.0.0.50:8080/stream.mjpg" inputmode="url" autocomplete="off">
@@ -2283,50 +2287,41 @@ function renderDetails() {
           <select name="camera_kind">${[["auto", "Detect automatically"], ["mjpeg", "MJPEG stream"], ["snapshot", "Snapshot (refreshed)"]].map(([v, l]) => `<option value="${v}" ${(p.camera?.url_kind || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <p class="form-error" id="camError" role="alert"></p>
         <div class="row-actions"><button class="btn" type="submit">Save camera</button></div>
-      </form>
-    </section>
-    ${p.family === "bambu" ? `<section class="sec" data-sec="bambu">
-      <h3>Connection</h3>
-      <label class="field"><span>How the dashboard reaches this printer</span>
-        <select id="connSelect">${[["auto", "Automatic: this network, Bambu cloud when away"], ["local", "This network only"], ["cloud", "Bambu cloud only"]]
-          .map(([v, l]) => `<option value="${v}" ${(p.connection || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <p class="note">${st.connection === "online" ? (st.link === "cloud" ? "Now: through the Bambu cloud (no camera or file previews from the printer this way)." : "Now: on this network.") : ""}
-        Cloud needs the printer on the linked Bambu account (Settings → Bambu account).</p>
-    </section>` : ""}
-    <section class="sec" data-sec="location">
-      <h3>Location</h3>
+      </form>`)}
+    ${fold("place", "Location, tags and card position", esc([locItems().length > 1 ? locItems().find((l) => l.id === locOf(p))?.name : "", ...(p.tags || [])].filter(Boolean).join(", ")), `
       <label class="field"><span>Where this printer is</span>
         <select id="locSelect">${locItems().map((l) => `<option value="${esc(l.id)}" ${l.id === locOf(p) ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
       <p class="note">Changes right away. Add or rename locations under Settings → Dashboard &amp; locations.</p>
-    </section>
-    <section class="sec" data-sec="tags">
-      <h3>Tags</h3>
+      <h4 class="minor">Tags</h4>
       <div class="tag-edit">
         ${(p.tags || []).map((t) => `<span class="tag-pill">${esc(t)}<button type="button" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">✕</button></span>`).join("")}
         <input id="tagInput" list="tagList" maxlength="30" placeholder="${(p.tags || []).length ? "Add another tag" : "Add a tag, e.g. hardened steel"}" aria-label="Add a tag">
         <datalist id="tagList">${allTags().filter((t) => !(p.tags || []).some((x) => x.toLowerCase() === t.toLowerCase())).map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
       </div>
       <p class="note">Press Enter to add. Tags show up under Groups at the top.</p>
-    </section>
-    <section class="sec" data-sec="position">
-      <h3>Card position</h3>
+      <h4 class="minor">Card position</h4>
       ${state.sort !== "manual" ? `<p class="note">Cards are sorted by ${esc(SORT_LABEL[state.sort])}. Switch Sort to My order to move cards.</p>` : ""}
       <div class="row-actions">
         <button class="btn" type="button" data-move="-1" ${idx <= 0 || state.sort !== "manual" ? "disabled" : ""}>Move earlier</button>
         <button class="btn" type="button" data-move="1" ${idx >= peers.length - 1 || state.sort !== "manual" ? "disabled" : ""}>Move later</button>
-      </div>
-    </section>
-    <section class="sec" data-sec="remove">
-      <h3>Remove</h3>
+      </div>`)}
+    ${fold("remove", "Remove printer", "", `
       <p class="note" style="margin-bottom:8px">Stops watching this printer and removes its card. Nothing on the printer changes.</p>
-      <button class="btn danger${armed ? " armed" : ""}" type="button" id="removeBtn">${armed ? `Click again to remove ${esc(p.name)}` : `Remove ${esc(p.name)}`}</button>
-    </section>
+      <button class="btn danger${armed ? " armed" : ""}" type="button" id="removeBtn">${armed ? `Click again to remove ${esc(p.name)}` : `Remove ${esc(p.name)}`}</button>`)}
+    </div>
     ${printerDocs(p.driver) ? `<p class="note help-foot">Camera, quirks and what this printer can report:
       <a href="${esc(printerDocs(p.driver))}" target="_blank" rel="noopener">${esc(p.maker)} notes</a></p>` : ""}`;
   const body = $("#detailsBody");
   if (body.dataset.for === p.id && body.childNodes.length) morph(body, html);
   else { body.innerHTML = html; body.dataset.for = p.id; body.scrollTop = 0; }
 }
+/** One closed row in Details: its name, the thing you'd open it for, and the rest inside. Open ones stay open, for every printer. */
+function fold(key, title, now, inside, none = false) {
+  return `<details class="fold" data-sec="${key}" ${detOpen.has(key) ? "open" : ""} ${none ? "hidden" : ""}><summary><b>${title}</b><span class="sub">${now || ""}</span></summary><div class="fold-in">${inside}</div></details>`;
+}
+const detOpen = new Set((() => { try { return JSON.parse(localStorage.getItem("detailsOpen") || "[]"); } catch (_) { return []; } })());
+const typingInDetails = () => !!$("#detailsBody").querySelector("input:not([type=checkbox]):focus, select:focus, textarea:focus");
+const fmtClock = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return Number.isFinite(h) ? new Date(2000, 0, 1, h, m || 0).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""; };
 
 function setupDetailsActions() {
   const body = $("#detailsBody");
@@ -2357,7 +2352,16 @@ function setupDetailsActions() {
       $("#camError").textContent = "";
     } catch (err) { $("#camError").textContent = err.message; }
   });
-  body.addEventListener("click", (e) => { if (e.target.closest("[data-camera-open]")) openCamera(state.detailsId); });
+  body.addEventListener("click", (e) => {
+    if (e.target.closest("[data-camera-open]")) openCamera(state.detailsId);
+    if (e.target.closest("[data-screen-open]")) openScreen(state.detailsId);
+  });
+  body.addEventListener("toggle", (e) => {                         // toggle doesn't bubble: caught on the way down
+    if (!e.target.matches(".fold")) return;
+    if (e.target.open) detOpen.add(e.target.dataset.sec); else detOpen.delete(e.target.dataset.sec);
+    localStorage.setItem("detailsOpen", JSON.stringify([...detOpen]));
+  }, true);
+  $("#detailsIp").addEventListener("click", () => copyIp($("#detailsIp")));
   body.addEventListener("change", async (e) => {
     if (e.target.id !== "followName") return;
     const p = current();
@@ -2370,18 +2374,18 @@ function setupDetailsActions() {
     const p = current();
     if (!p) return;
     try { await api("PATCH", `/api/printers/${p.id}`, { connection: e.target.value }); }
-    catch (err) { $("#editError").textContent = err.message; }
+    catch (err) { alertInline(err.message); }
   });
   body.addEventListener("change", async (e) => {
     if (e.target.id !== "locSelect") return;
     const p = current();
     if (!p) return;
     try { await api("PATCH", `/api/printers/${p.id}`, { location: e.target.value }); }
-    catch (err) { $("#editError").textContent = err.message; }
+    catch (err) { alertInline(err.message); }
   });
   const saveTags = async (p, tags) => {
     try { await api("PATCH", `/api/printers/${p.id}`, { tags }); }
-    catch (err) { $("#editError").textContent = err.message; }
+    catch (err) { alertInline(err.message); }
   };
   body.addEventListener("keydown", async (e) => {
     if (e.target.id !== "tagInput" || (e.key !== "Enter" && e.key !== ",")) return;
@@ -2422,6 +2426,20 @@ function setupDetailsActions() {
     try { await api("DELETE", `/api/printers/${p.id}`); state.removeArmed = null; state.detailsId = null; $("#detailsDlg").close(); }
     catch (err) { rm.disabled = false; rm.textContent = err.message; }
   });
+}
+
+/** Copies the printer's address. On a plain-http page the browser has no clipboard for us: then through a selection. */
+async function copyIp(btn) {
+  const ip = btn.dataset.ip, say = btn.querySelector("span");
+  let ok = false;
+  try { await navigator.clipboard.writeText(ip); ok = true; } catch (_) {
+    const t = Object.assign(document.createElement("textarea"), { value: ip, readOnly: true, className: "copy-src" });
+    btn.after(t); t.select();
+    try { ok = document.execCommand("copy"); } catch (_) { /* told below */ }
+    t.remove(); btn.focus();
+  }
+  say.textContent = ok ? "Copied" : "Couldn't copy";
+  clearTimeout(copyIp.t); copyIp.t = setTimeout(() => { say.textContent = "Copy"; }, 1500);
 }
 
 function openDetails(id) {
@@ -3151,7 +3169,7 @@ function connect() {
       if (state.sort !== "manual" || gb() === "status") applyOrder();   // grouped by status: may change lane
       renderSummary();
       if (state.overlayId === p.id) overlayCard();
-      if (state.detailsId === p.id && !$("#detailsBody").contains(document.activeElement)) renderDetails();
+      if (state.detailsId === p.id && !typingInDetails()) renderDetails();
       else renderCtl(p.id);
       if ($("#camDlg").open && $("#camDlg").dataset.for === p.id) renderCtl(p.id);
     } else if (ev.type === "account") loadAccount();
