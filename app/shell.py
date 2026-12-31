@@ -178,7 +178,20 @@ class ShellProxy:
                         "headers": [(b"location", loc), (b"content-length", b"0")]})
             await send({"type": "http.response.body", "body": b""})
             return
+        if self._bare(scope, prefix):                 # typed, bookmarked or linked: with PrintFloor's bar round it (shell.js)
+            await send({"type": "http.response.start", "status": 302,
+                        "headers": [(b"location", f"/?app={app.key}".encode()), (b"cache-control", b"no-store"),
+                                    (b"vary", b"Sec-Fetch-Dest"), (b"content-length", b"0")]})
+            await send({"type": "http.response.body", "body": b""})
+            return
         await self._forward(app, prefix, scope, receive, send)
+
+    @staticmethod
+    def _bare(scope, prefix: str) -> bool:
+        """An app's own front page asked for as a whole browser page, not in PrintFloor's frame. Browsers say which it is
+        (Sec-Fetch-Dest) on https and localhost; on a plain-http address they don't, and the app opens by itself."""
+        return (scope["method"] == "GET" and scope["path"] == prefix + "/" and not scope.get("query_string")
+                and any(k.lower() == b"sec-fetch-dest" and v == b"document" for k, v in scope.get("headers", [])))
 
     async def _forward(self, app: ShellApp, prefix: str, scope, receive, send):
         raw_path = scope.get("raw_path") or scope["path"].encode()

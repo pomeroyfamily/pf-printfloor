@@ -243,3 +243,13 @@ def test_phone_header_is_two_lines_with_everything_else_behind_one_button(browse
     s.page.wait_for_timeout(300)
     assert s.page.locator(".top #filtersBtn").is_visible() and s.page.locator(".top .size-seg").is_visible() and not s.page.is_visible("#foldBtn")
     s.ctx.close()
+
+
+def test_an_apps_own_address_opens_with_the_bar(screen):
+    s = screen(1440, 900).open("/notes/#/note/7")
+    s.page.wait_for_selector('iframe[data-app="notes"]')
+    assert s.page.evaluate("location.pathname + location.search + location.hash") == "/#notes/note/7"
+    assert s.page.get_attribute('iframe[data-app="notes"]', "src") == "/notes/?shell=1#/note/7"
+    s.page.reload()
+    s.page.wait_for_selector('iframe[data-app="notes"]')
+    assert s.page.evaluate("location.hash") == "#notes/note/7"
