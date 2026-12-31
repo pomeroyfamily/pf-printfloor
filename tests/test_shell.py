@@ -125,6 +125,15 @@ def test_pass_through(client):
     assert client.get("/api/about").json()["name"] == "PF PrintFloor"
 
 
+def test_an_apps_own_address_opens_inside_printfloor(client):
+    page = {"Sec-Fetch-Dest": "document"}
+    r = client.get("/hub/", headers=page, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/?app=hub" and r.headers["cache-control"] == "no-store"
+    # in the frame, with something asked of it, other pages and files, and browsers that don't say: the app itself
+    for path, headers in (("/hub/", {"Sec-Fetch-Dest": "iframe"}), ("/hub/?shell=1", page), ("/hub/echo", page), ("/hub/", {})):
+        assert client.get(path, headers=headers, follow_redirects=False).status_code == 200, (path, headers)
+
+
 def test_cookies_kept_under_the_app_and_redirects_prefixed(client):
     r = client.get("/hub/login", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/hub/"

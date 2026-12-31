@@ -129,6 +129,9 @@
       hide(push);
     }
   }
+  // /hub/#/orders opened as a page of its own: the server sends it here as /?app=hub#/orders, and it's #hub/orders from now on
+  const asked = new URLSearchParams(location.search).get("app");
+  if (asked && /^[a-z][a-z0-9-]*$/.test(asked)) history.replaceState(null, "", location.pathname + hashFor(asked, location.hash.startsWith("#/") ? location.hash : ""));
   window.addEventListener("popstate", () => fromAddress(false));
   // Installed as an app and opened a second time: the browser brings this window up (launch_handler in the manifest) and says
   // which address was asked for. One that names a page goes there; the plain address leaves you where you were.
