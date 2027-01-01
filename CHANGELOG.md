@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.35.1
+
+- The order of the apps at the top is followed on wide screens too: PrintFloor always came first there, whatever you chose.
+
 ## 0.35.0
 
 - **The apps at the top, in your order.** With apps of your own, Settings > General has a list to move them in, PrintFloor and the

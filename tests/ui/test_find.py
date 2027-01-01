@@ -306,7 +306,9 @@ def test_the_apps_in_your_own_order(browser, tmp_path_factory):
         for w, h in SIZES:
             s = Screen(browser, base, w, h, axe=True).open("/#settings/general")
             p = s.page
-            names = lambda: p.locator("#modeSeg button").all_inner_texts()      # noqa: E731
+            # as they're seen, left to right: a style can move a button too
+            names = lambda: p.evaluate("""() => [...document.querySelectorAll('#modeSeg button')].map((b) => [b.getBoundingClientRect().left, b.textContent])
+              .sort((a, b) => a[0] - b[0]).map((x) => x[1])""") if w > 1000 else p.locator("#modeSeg button").all_inner_texts()      # noqa: E731
             p.wait_for_selector("#appOrder li:nth-child(4)")
             if w > 1000:
                 assert names() == ["Floor", "Notes", "Ideas", "Shop"]
