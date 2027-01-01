@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.35.0
+
+- **Opens on.** With apps of your own in the app switch, choose what this address shows first: PrintFloor or one of them
+  (Settings > General). Each address has its own choice, so the address you use away from home can open on another app than
+  the one on your own network. Floor then has the address `#floor`.
+
 ## 0.34.0
 
 - **Printer details, tidied up.** The IP address is at the top, one tap copies it. Under it: what the printer is doing with its

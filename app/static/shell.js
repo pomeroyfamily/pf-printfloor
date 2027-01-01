@@ -7,6 +7,9 @@
   const seg = document.getElementById("modeSeg");
   const apps = new Map();          // key -> {key, name, frame}
   let current = "";
+  // What this address opens on (Settings > General): "floor", or an app. Then Floor needs an address of its own, #floor.
+  let start = "floor";
+  const plain = () => location.pathname + location.search + (start === "floor" ? "" : "#floor");
   // How wide the scroll bar is (0 on phones). An app's own page scrolls inside its frame, right at the window's edge;
   // the bar above keeps the same room, so the app switch and Settings stay where they are (look-b.css, --sbw).
   const measure = () => { if (!current) document.documentElement.style.setProperty("--sbw", `${window.innerWidth - document.documentElement.getBoundingClientRect().width}px`); };
@@ -28,7 +31,7 @@
   }
   function syncAddress(push) {
     if (window.pfSettings?.isOpen()) return;                  // the address is the Settings page's
-    const url = current ? hashFor(current, routeOf(apps.get(current).frame)) : location.pathname + location.search;
+    const url = current ? hashFor(current, routeOf(apps.get(current).frame)) : plain();
     if (url === (current ? location.hash : location.pathname + location.search + location.hash)) return;
     history[push ? "pushState" : "replaceState"](null, "", url);
   }
@@ -71,6 +74,7 @@
       try { f.contentWindow.location.hash = route; } catch (_) { /* loading */ }
     }
     current = key;
+    document.documentElement.classList.remove("opening");
     document.body.dataset.app = key;
     for (const x of apps.values()) if (x.frame) x.frame.hidden = x.key !== key;
     host.hidden = false;
@@ -125,6 +129,8 @@
     if (m && apps.has(m[1])) {
       const route = m[2] ? "#" + m[2] : "";
       show(m[1], route, push);
+    } else if (start !== "floor" && !location.hash && apps.has(start)) {
+      show(start, "", false);                                  // the plain address: nothing to go back to before it
     } else if (current) {
       hide(push);
     }
@@ -237,12 +243,31 @@
     }
     if (!added.length) return;
     phoneList();
-    if (!current && added.includes(/^#([a-z0-9-]+)/.exec(location.hash)?.[1])) fromAddress(false);     // the address was waiting for this page
+    if (!current && added.includes(/^#([a-z0-9-]+)/.exec(location.hash)?.[1] || (location.hash ? "" : start))) fromAddress(false);     // the address was waiting for this page
+    opensList();
   }
 
-  fetch("/api/shell/apps", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : []))
-    .then((list) => {
+  // Settings > General > Opens on
+  const opensPick = document.getElementById("opensOn");
+  function opensList() {
+    opensPick.replaceChildren(...[...seg.querySelectorAll("[data-mode]")].map((b) => new Option(b.textContent, b.dataset.mode.replace(/^app:/, ""))));
+    opensPick.value = start;
+  }
+  opensPick.addEventListener("change", async () => {
+    try {
+      const r = await fetch("/api/shell/opens-on", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ app: opensPick.value }) });
+      if (!r.ok) throw new Error();
+      start = (await r.json()).app;
+    } catch (_) { opensPick.value = start; }                    // not saved: it shows what it was
+  });
+  // don't show the printers for a moment first
+  const opening = () => document.documentElement.classList.toggle("opening", !location.hash && start !== "floor" && !current);
+  const json = (path, none) => fetch(path, { cache: "no-store" }).then((r) => (r.ok ? r.json() : none)).catch(() => none);
+  const opens = json("/api/shell/opens-on", {}).then((o) => { start = o.app || "floor"; document.getElementById("opensAt").textContent = o.address || "this address"; opening(); });
+
+  Promise.all([json("/api/shell/apps", []), opens])
+    .then(([list]) => {
+      if (!list.length) start = "floor";
       if (!list.length) { window.pfSettings?.route(); return; }                // no apps of your own: no switch, just PrintFloor
       const floorBtn = seg.querySelector('[data-mode="floor"]');
       floorBtn.textContent = "Floor"; floorBtn.title = "PrintFloor";
@@ -251,10 +276,12 @@
         else addApp(a);
       }
       seg.hidden = false;
-      phoneList();
+      phoneList(); opensList();
+      document.getElementById("opensPart").hidden = false;
       window.pfFind?.start();                  // one search over all of them (find.js)
       fromAddress(false);
-      for (const a of [...apps.values()]) pagesOf(a);
+      return Promise.all([...apps.values()].map(pagesOf));
     })
-    .catch(() => { /* no apps */ });
+    .catch(() => { /* no apps */ })
+    .finally(() => document.documentElement.classList.remove("opening"));
 })();

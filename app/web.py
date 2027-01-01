@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import __version__, config, demo, files, shell, updates
-from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
+from .guard import Guard, allowed_hosts_from_env, csp, script_hashes, split_host
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
 from .discovery.bambu_ssdp import BambuSSDP
@@ -70,6 +70,10 @@ class LocationItem(BaseModel):
 class Locations(BaseModel):
     items: list[LocationItem] = Field(min_length=1, max_length=50)
     default: Optional[str] = Field(default=None, max_length=40)
+
+
+class OpensOn(BaseModel):
+    app: str
 
 
 class Dashboard(BaseModel):
@@ -259,6 +263,19 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     @app.get("/api/shell/apps")
     async def shell_apps():
         return switch
+
+    # which app this address opens on; another address of the same dashboard has its own answer
+    @app.get("/api/shell/opens-on")
+    async def opens_on(request: Request):
+        host = split_host(request.headers.get("host", ""))
+        return {"address": host, "app": mgr(request).opens_on(host)}
+
+    @app.put("/api/shell/opens-on")
+    async def put_opens_on(body: OpensOn, request: Request):
+        if body.app != "floor" and not shell.KEY_RE.match(body.app):
+            raise HTTPException(400, "no such app")
+        host = split_host(request.headers.get("host", ""))
+        return {"address": host, "app": mgr(request).set_opens_on(host, body.app)}
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index(request: Request):

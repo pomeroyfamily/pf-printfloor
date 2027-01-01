@@ -838,6 +838,18 @@ class Manager:
         self.broadcast_printers()
         return cur
 
+    def opens_on(self, host: str) -> str:
+        """Which app (its key) the dashboard opens on at this address; "floor" unless somebody chose another."""
+        return (self.store.get_app_setting("opens_on") or {}).get(host) or "floor"
+
+    def set_opens_on(self, host: str, key: str) -> str:
+        every = self.store.get_app_setting("opens_on") or {}
+        every.pop(host, None)
+        if key != "floor":
+            every[host] = key
+        self.store.set_app_setting("opens_on", every)
+        return key
+
     def layout(self) -> dict[str, Any]:
         return {"dashboard": self.dashboard(), "locations": self.locations()}
 
