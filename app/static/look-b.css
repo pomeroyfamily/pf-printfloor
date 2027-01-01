@@ -368,4 +368,7 @@
 :root[data-look="b"] body[data-settings="1"] #modeSeg[hidden] ~ .menu-wrap:has(> #settingsBtn) { margin-left: auto; }
 :root[data-look="b"] .copy-src { position: fixed; top: 0; width: 1px; height: 1px; opacity: 0; }
 /* this address opens on another app (shell.js): no printers for a moment first */
-html.opening :is(#grid, #topTools) { visibility: hidden; }
+:root[data-look="b"].opening :is(#grid, #topTools) { visibility: hidden; }
+:root[data-look="b"] .set-order { margin: 0; padding: 0 18px 10px; list-style: none; }
+:root[data-look="b"] .set-order li { display: flex; align-items: center; gap: 6px; min-height: 44px; } :root[data-look="b"] .set-order span { flex: 1; }
+:root[data-look="b"] .set-order button { width: 40px; min-height: 36px; padding: 0; } :root[data-look="b"] .set-order button:disabled { opacity: .35; }

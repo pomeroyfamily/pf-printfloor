@@ -4,8 +4,10 @@ What changed in each release, newest first. Updating: see [Updating](README.md#u
 
 ## 0.35.0
 
+- **The apps at the top, in your order.** With apps of your own, Settings > General has a list to move them in, PrintFloor and the
+  pages apps add themselves included. Until you move one, the order is the one in `PF_APPS`.
 - **Opens on.** With apps of your own in the app switch, choose what this address shows first: PrintFloor or one of them
-  (Settings > General). Each address has its own choice, so the address you use away from home can open on another app than
+  (Settings > General > The apps at the top). Each address has its own choice, so the address you use away from home can open on another app than
   the one on your own network. Floor then has the address `#floor`.
 
 ## 0.34.0

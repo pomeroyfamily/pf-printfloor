@@ -72,8 +72,9 @@ class Locations(BaseModel):
     default: Optional[str] = Field(default=None, max_length=40)
 
 
-class OpensOn(BaseModel):
-    app: str
+class Switch(BaseModel):
+    opens: Optional[str] = None
+    order: Optional[list[str]] = None
 
 
 class Dashboard(BaseModel):
@@ -264,18 +265,24 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     async def shell_apps():
         return switch
 
-    # which app this address opens on; another address of the same dashboard has its own answer
-    @app.get("/api/shell/opens-on")
-    async def opens_on(request: Request):
+    # the order of the switch, and which app this address opens on (another address of the same dashboard has its own answer)
+    @app.get("/api/shell/switch")
+    async def get_switch(request: Request):
         host = split_host(request.headers.get("host", ""))
-        return {"address": host, "app": mgr(request).opens_on(host)}
+        return {"address": host, "opens": mgr(request).opens_on(host), "order": mgr(request).app_order()}
 
-    @app.put("/api/shell/opens-on")
-    async def put_opens_on(body: OpensOn, request: Request):
-        if body.app != "floor" and not shell.KEY_RE.match(body.app):
-            raise HTTPException(400, "no such app")
-        host = split_host(request.headers.get("host", ""))
-        return {"address": host, "app": mgr(request).set_opens_on(host, body.app)}
+    @app.put("/api/shell/switch")
+    async def put_switch(body: Switch, request: Request):
+        for key in [*(body.order or []), *([body.opens] if body.opens is not None else [])]:
+            if not shell.KEY_RE.match(key):
+                raise HTTPException(400, "no such app")
+        if body.order is not None:
+            if len(body.order) > 60 or len(set(body.order)) != len(body.order):
+                raise HTTPException(400, "each app once")
+            mgr(request).set_app_order(body.order)
+        if body.opens is not None:
+            mgr(request).set_opens_on(split_host(request.headers.get("host", "")), body.opens)
+        return await get_switch(request)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index(request: Request):

@@ -251,11 +251,21 @@ def test_the_apps_connection_is_used_again(tmp_path, monkeypatch):
 
 
 def test_an_address_opens_on_the_app_chosen_for_it(client):
-    at = lambda host: client.get("/api/shell/opens-on", headers={"host": host}).json()      # noqa: E731
+    def at(host):
+        got = client.get("/api/shell/switch", headers={"host": host}).json()
+        return {"address": got["address"], "app": got["opens"]}
     assert at("testserver") == {"address": "testserver", "app": "floor"}
-    assert client.put("/api/shell/opens-on", json={"app": "notes"}, headers={"host": "192.168.1.2:8765"}).json()["app"] == "notes"
+    assert client.put("/api/shell/switch", json={"opens": "notes"}, headers={"host": "192.168.1.2:8765"}).json()["opens"] == "notes"
     assert at("192.168.1.2:8765") == {"address": "192.168.1.2", "app": "notes"} and at("testserver")["app"] == "floor"      # each its own
     for bad in ("../x", "", "A B"):
-        assert client.put("/api/shell/opens-on", json={"app": bad}).status_code == 400
-    client.put("/api/shell/opens-on", json={"app": "floor"}, headers={"host": "192.168.1.2"})
+        assert client.put("/api/shell/switch", json={"opens": bad}).status_code == 400
+    client.put("/api/shell/switch", json={"opens": "floor"}, headers={"host": "192.168.1.2"})
     assert at("192.168.1.2")["app"] == "floor"
+
+
+def test_the_order_of_the_switch_is_kept(client):
+    assert client.get("/api/shell/switch").json()["order"] == []
+    assert client.put("/api/shell/switch", json={"order": ["notes", "floor"]}).json()["order"] == ["notes", "floor"]
+    assert client.get("/api/shell/switch", headers={"host": "192.168.1.2"}).json()["order"] == ["notes", "floor"]      # the same everywhere
+    for bad in (["notes", "notes"], ["../x"], ["a"] * 70):
+        assert client.put("/api/shell/switch", json={"order": bad}).status_code == 400

@@ -123,8 +123,11 @@
             <button type="button" role="radio" data-theme-pick="dark" aria-checked="false">Dark</button>
           </div></div>
       </div>
-      <div class="set-part set-card" id="opensPart" data-topic="general" data-title="Opens on" hidden>
+      <div class="set-part set-card" id="opensPart" data-topic="general" data-title="The apps at the top" hidden>
+        <h3>The apps at the top</h3>
         <div class="set-row"><div><b>Opens on</b><small>What <span id="opensAt">this address</span> shows first, for everyone who uses it</small></div><select id="opensOn" aria-label="Opens on"></select></div>
+        <div class="set-row"><div><b>Order</b><small>From left to right, the same on every device</small></div></div>
+        <ol class="set-order" id="appOrder"></ol>
       </div>
       <div class="set-part set-card" data-topic="general" data-title="Versions and reload"><h3>Versions</h3><div id="setVersions"></div></div>
       <div class="set-part set-card" data-topic="general" data-title="About">

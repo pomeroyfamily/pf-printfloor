@@ -7,7 +7,7 @@
   const seg = document.getElementById("modeSeg");
   const apps = new Map();          // key -> {key, name, frame}
   let current = "";
-  // What this address opens on (Settings > General): "floor", or an app. Then Floor needs an address of its own, #floor.
+  // What this address opens on (Settings > General > The apps at the top): "floor", or an app. Then Floor needs an address of its own, #floor.
   let start = "floor";
   const plain = () => location.pathname + location.search + (start === "floor" ? "" : "#floor");
   // How wide the scroll bar is (0 on phones). An app's own page scrolls inside its frame, right at the window's edge;
@@ -242,28 +242,62 @@
       after = buttonOf(key); added.push(key);
     }
     if (!added.length) return;
-    phoneList();
+    arrange(); phoneList();
     if (!current && added.includes(/^#([a-z0-9-]+)/.exec(location.hash)?.[1] || (location.hash ? "" : start))) fromAddress(false);     // the address was waiting for this page
-    opensList();
+    switchSettings();
   }
 
-  // Settings > General > Opens on
-  const opensPick = document.getElementById("opensOn");
-  function opensList() {
-    opensPick.replaceChildren(...[...seg.querySelectorAll("[data-mode]")].map((b) => new Option(b.textContent, b.dataset.mode.replace(/^app:/, ""))));
-    opensPick.value = start;
+  // Settings > General > The apps at the top: their order, and what this address opens on
+  const opensPick = document.getElementById("opensOn"), orderList = document.getElementById("appOrder");
+  const buttons = () => [...seg.querySelectorAll("[data-mode]")], keyOf = (b) => b.dataset.mode.replace(/^app:/, "");
+  let order = [];
+  function arrange() {                                         // an app that isn't in the order yet goes last
+    const at = (b) => { const i = order.indexOf(keyOf(b)); return i < 0 ? 999 : i; };
+    if (order.length) seg.append(...buttons().sort((a, b) => at(a) - at(b)));
   }
-  opensPick.addEventListener("change", async () => {
+  async function keep(body) {
     try {
-      const r = await fetch("/api/shell/opens-on", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ app: opensPick.value }) });
-      if (!r.ok) throw new Error();
-      start = (await r.json()).app;
-    } catch (_) { opensPick.value = start; }                    // not saved: it shows what it was
+      const r = await fetch("/api/shell/switch", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.ok ? await r.json() : null;
+    } catch (_) { return null; }
+  }
+  function switchSettings() {
+    const all = buttons();
+    opensPick.replaceChildren(...all.map((b) => new Option(b.textContent, keyOf(b))));
+    opensPick.value = start;
+    orderList.replaceChildren(...all.map((b, i) => {
+      const li = document.createElement("li"), name = document.createElement("span");
+      name.textContent = b.textContent;
+      li.append(name, ...[[-1, "↑", "Move left", i === 0], [1, "↓", "Move right", i === all.length - 1]].map(([by, sign, what, end]) => {
+        const k = document.createElement("button");
+        k.type = "button"; k.className = "btn"; k.textContent = sign; k.disabled = end; k.dataset.by = by; k.dataset.key = keyOf(b);
+        k.setAttribute("aria-label", `${what}: ${b.textContent}`);
+        return k;
+      }));
+      return li;
+    }));
+  }
+  orderList.addEventListener("click", async (e) => {
+    const k = e.target.closest("button");
+    if (!k) return;
+    const was = order, keys = buttons().map(keyOf), i = keys.indexOf(k.dataset.key), to = i + Number(k.dataset.by);
+    if (to < 0 || to >= keys.length) return;
+    [keys[i], keys[to]] = [keys[to], keys[i]];
+    const show1 = (o) => { order = o; arrange(); phoneList(); switchSettings(); };
+    show1(keys);
+    const again = orderList.querySelectorAll(`[data-key="${k.dataset.key}"]`);      // the keyboard stays on it
+    (again[Number(k.dataset.by) < 0 ? 0 : 1].disabled ? again[Number(k.dataset.by) < 0 ? 1 : 0] : again[Number(k.dataset.by) < 0 ? 0 : 1]).focus();
+    if (!await keep({ order: keys }) && order === keys) show1(was.length ? was : keys);
+  });
+  opensPick.addEventListener("change", async () => {
+    const o = await keep({ opens: opensPick.value });
+    if (o) start = o.opens;
+    opensPick.value = start;                                   // not saved: it shows what it was
   });
   // don't show the printers for a moment first
   const opening = () => document.documentElement.classList.toggle("opening", !location.hash && start !== "floor" && !current);
   const json = (path, none) => fetch(path, { cache: "no-store" }).then((r) => (r.ok ? r.json() : none)).catch(() => none);
-  const opens = json("/api/shell/opens-on", {}).then((o) => { start = o.app || "floor"; document.getElementById("opensAt").textContent = o.address || "this address"; opening(); });
+  const opens = json("/api/shell/switch", {}).then((o) => { start = o.opens || "floor"; order = o.order || []; document.getElementById("opensAt").textContent = o.address || "this address"; opening(); });
 
   Promise.all([json("/api/shell/apps", []), opens])
     .then(([list]) => {
@@ -276,7 +310,7 @@
         else addApp(a);
       }
       seg.hidden = false;
-      phoneList(); opensList();
+      arrange(); phoneList(); switchSettings();
       document.getElementById("opensPart").hidden = false;
       window.pfFind?.start();                  // one search over all of them (find.js)
       fromAddress(false);

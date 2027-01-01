@@ -280,18 +280,44 @@ def test_the_address_opens_on_the_app_you_chose(browser, url):
         p.wait_for_selector('iframe[data-app="notes"]:visible')
         p.goto(url + "/#down")                                        # a link to another app still goes there
         p.wait_for_selector('iframe[data-app="down"]:visible')
-        p.evaluate("fetch('/api/shell/opens-on', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'ideas' }) })")
+        p.evaluate("fetch('/api/shell/switch', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opens: 'ideas' }) })")
         p.wait_for_timeout(300)
         p.goto("about:blank")
         p.goto(url + "/")                                             # a page of an app, with its own button
         p.wait_for_selector('iframe[data-app="ideas"]:visible')
-        p.evaluate("fetch('/api/shell/opens-on', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'gone' }) })")
+        p.evaluate("fetch('/api/shell/switch', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opens: 'gone' }) })")
         p.wait_for_timeout(300)
         p.goto("about:blank")
         p.goto(url + "/")                                             # an app that isn't there any more: the printers
         p.wait_for_timeout(1200)
         assert at() == ["", "", False] and p.is_visible("#grid")
     finally:
-        p.evaluate("fetch('/api/shell/opens-on', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'floor' }) })")
+        p.evaluate("fetch('/api/shell/switch', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opens: 'floor' }) })")
         p.wait_for_timeout(300)
         s.ctx.close()
+
+
+def test_the_apps_in_your_own_order(browser, tmp_path_factory):
+    """A page of another app, with its own button, goes anywhere too."""
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _App)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    proc, base = _start(tmp_path_factory, apps=f"floor;notes|PrintNotes|http://127.0.0.1:{srv.server_address[1]};down|Print Shop|http://127.0.0.1:9")
+    try:
+        for w, h in SIZES:
+            s = Screen(browser, base, w, h, axe=True).open("/#settings/general")
+            p = s.page
+            names = lambda: p.locator("#modeSeg button").all_inner_texts()      # noqa: E731
+            p.wait_for_selector("#appOrder li:nth-child(4)")
+            if w > 1000:
+                assert names() == ["Floor", "Notes", "Ideas", "Shop"]
+                p.click("[aria-label='Move right: Ideas']")
+                assert p.evaluate("document.activeElement.ariaLabel") == "Move left: Ideas"      # it's last now: the other one
+                p.click("[aria-label='Move right: Floor']")
+                p.wait_for_timeout(300)
+            assert names() == ["Notes", "Floor", "Shop", "Ideas"] == p.locator("#appOrder span").all_inner_texts() == p.locator("#modePick option").all_inner_texts()
+            assert s.check() == [] and s.errors == []
+            s.ctx.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+        srv.shutdown()

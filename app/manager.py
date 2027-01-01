@@ -850,6 +850,13 @@ class Manager:
         self.store.set_app_setting("opens_on", every)
         return key
 
+    def app_order(self) -> list[str]:
+        """The app switch in the order somebody chose (keys, "floor" among them); empty: as PF_APPS has it."""
+        return self.store.get_app_setting("app_order") or []
+
+    def set_app_order(self, keys: list[str]) -> None:
+        self.store.set_app_setting("app_order", keys)
+
     def layout(self) -> dict[str, Any]:
         return {"dashboard": self.dashboard(), "locations": self.locations()}
 
