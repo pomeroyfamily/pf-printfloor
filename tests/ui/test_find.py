@@ -196,6 +196,7 @@ def test_no_search_without_apps(browser, tmp_path_factory):
         scr.press("#settingsBtn")                             # PrintFloor on its own: only its own settings
         scr.page.wait_for_timeout(500)
         assert scr.page.locator("#setNav button b").all_inner_texts() == ["General", "Printers", "Alerts", "Connections"]
+        assert not scr.page.is_visible("#opensPart") and scr.page.is_visible("#themeSeg")
         scr.ctx.close()
     finally:
         proc.terminate()
@@ -253,3 +254,70 @@ def test_an_apps_own_address_opens_with_the_bar(screen):
     s.page.reload()
     s.page.wait_for_selector('iframe[data-app="notes"]')
     assert s.page.evaluate("location.hash") == "#notes/note/7"
+
+
+def test_the_address_opens_on_the_app_you_chose(browser, url):
+    s = Screen(browser, url, 1440, 900).open()
+    p = s.page
+    at = lambda: p.evaluate("[location.hash, document.body.dataset.app || '', document.documentElement.classList.contains('opening')]")      # noqa: E731
+    try:
+        p.evaluate("location.hash = '#settings/general'")
+        p.wait_for_selector("#opensOn:visible")
+        assert p.locator("#opensOn option").all_inner_texts() == ["Notes", "Ideas", "Floor", "Shop"] and p.input_value("#opensOn") == "floor"
+        assert p.inner_text("#opensAt") == "127.0.0.1"
+        p.select_option("#opensOn", "notes")
+        p.wait_for_timeout(400)
+        p.goto(url + "/")
+        p.wait_for_selector('iframe[data-app="notes"]:visible')
+        assert at() == ["#notes", "notes", False] and not p.is_visible("#grid")
+        p.click('#modeSeg [data-mode="floor"]')                       # Floor has its own address now, and a reload stays there
+        assert at() == ["#floor", "", False] and p.is_visible("#grid")
+        p.reload()
+        p.wait_for_selector("#modeSeg [data-mode='app:notes']:visible")
+        p.wait_for_timeout(500)
+        assert at() == ["#floor", "", False] and p.is_visible("#grid")
+        p.go_back()
+        p.wait_for_selector('iframe[data-app="notes"]:visible')
+        p.goto(url + "/#down")                                        # a link to another app still goes there
+        p.wait_for_selector('iframe[data-app="down"]:visible')
+        p.evaluate("fetch('/api/shell/switch', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opens: 'ideas' }) })")
+        p.wait_for_timeout(300)
+        p.goto("about:blank")
+        p.goto(url + "/")                                             # a page of an app, with its own button
+        p.wait_for_selector('iframe[data-app="ideas"]:visible')
+        p.evaluate("fetch('/api/shell/switch', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opens: 'gone' }) })")
+        p.wait_for_timeout(300)
+        p.goto("about:blank")
+        p.goto(url + "/")                                             # an app that isn't there any more: the printers
+        p.wait_for_timeout(1200)
+        assert at() == ["", "", False] and p.is_visible("#grid")
+    finally:
+        p.evaluate("fetch('/api/shell/switch', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opens: 'floor' }) })")
+        p.wait_for_timeout(300)
+        s.ctx.close()
+
+
+def test_the_apps_in_your_own_order(browser, tmp_path_factory):
+    """A page of another app, with its own button, goes anywhere too."""
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _App)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    proc, base = _start(tmp_path_factory, apps=f"floor;notes|PrintNotes|http://127.0.0.1:{srv.server_address[1]};down|Print Shop|http://127.0.0.1:9")
+    try:
+        for w, h in SIZES:
+            s = Screen(browser, base, w, h, axe=True).open("/#settings/general")
+            p = s.page
+            names = lambda: p.locator("#modeSeg button").all_inner_texts()      # noqa: E731
+            p.wait_for_selector("#appOrder li:nth-child(4)")
+            if w > 1000:
+                assert names() == ["Floor", "Notes", "Ideas", "Shop"]
+                p.click("[aria-label='Move right: Ideas']")
+                assert p.evaluate("document.activeElement.ariaLabel") == "Move left: Ideas"      # it's last now: the other one
+                p.click("[aria-label='Move right: Floor']")
+                p.wait_for_timeout(300)
+            assert names() == ["Notes", "Floor", "Shop", "Ideas"] == p.locator("#appOrder span").all_inner_texts() == p.locator("#modePick option").all_inner_texts()
+            assert s.check() == [] and s.errors == []
+            s.ctx.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+        srv.shutdown()

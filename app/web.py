@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import __version__, config, demo, files, shell, updates
-from .guard import Guard, allowed_hosts_from_env, csp, script_hashes
+from .guard import Guard, allowed_hosts_from_env, csp, script_hashes, split_host
 from .cloud import bambu as bambu_cloud
 from .discovery import klipper_scan
 from .discovery.bambu_ssdp import BambuSSDP
@@ -70,6 +70,11 @@ class LocationItem(BaseModel):
 class Locations(BaseModel):
     items: list[LocationItem] = Field(min_length=1, max_length=50)
     default: Optional[str] = Field(default=None, max_length=40)
+
+
+class Switch(BaseModel):
+    opens: Optional[str] = None
+    order: Optional[list[str]] = None
 
 
 class Dashboard(BaseModel):
@@ -259,6 +264,25 @@ def create_app(db_path: Optional[Path] = None, start_drivers: bool = True,
     @app.get("/api/shell/apps")
     async def shell_apps():
         return switch
+
+    # the order of the switch, and which app this address opens on (another address of the same dashboard has its own answer)
+    @app.get("/api/shell/switch")
+    async def get_switch(request: Request):
+        host = split_host(request.headers.get("host", ""))
+        return {"address": host, "opens": mgr(request).opens_on(host), "order": mgr(request).app_order()}
+
+    @app.put("/api/shell/switch")
+    async def put_switch(body: Switch, request: Request):
+        for key in [*(body.order or []), *([body.opens] if body.opens is not None else [])]:
+            if not shell.KEY_RE.match(key):
+                raise HTTPException(400, "no such app")
+        if body.order is not None:
+            if len(body.order) > 60 or len(set(body.order)) != len(body.order):
+                raise HTTPException(400, "each app once")
+            mgr(request).set_app_order(body.order)
+        if body.opens is not None:
+            mgr(request).set_opens_on(split_host(request.headers.get("host", "")), body.opens)
+        return await get_switch(request)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index(request: Request):

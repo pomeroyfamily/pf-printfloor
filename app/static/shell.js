@@ -7,6 +7,9 @@
   const seg = document.getElementById("modeSeg");
   const apps = new Map();          // key -> {key, name, frame}
   let current = "";
+  // What this address opens on (Settings > General > The apps at the top): "floor", or an app. Then Floor needs an address of its own, #floor.
+  let start = "floor";
+  const plain = () => location.pathname + location.search + (start === "floor" ? "" : "#floor");
   // How wide the scroll bar is (0 on phones). An app's own page scrolls inside its frame, right at the window's edge;
   // the bar above keeps the same room, so the app switch and Settings stay where they are (look-b.css, --sbw).
   const measure = () => { if (!current) document.documentElement.style.setProperty("--sbw", `${window.innerWidth - document.documentElement.getBoundingClientRect().width}px`); };
@@ -28,7 +31,7 @@
   }
   function syncAddress(push) {
     if (window.pfSettings?.isOpen()) return;                  // the address is the Settings page's
-    const url = current ? hashFor(current, routeOf(apps.get(current).frame)) : location.pathname + location.search;
+    const url = current ? hashFor(current, routeOf(apps.get(current).frame)) : plain();
     if (url === (current ? location.hash : location.pathname + location.search + location.hash)) return;
     history[push ? "pushState" : "replaceState"](null, "", url);
   }
@@ -71,6 +74,7 @@
       try { f.contentWindow.location.hash = route; } catch (_) { /* loading */ }
     }
     current = key;
+    document.documentElement.classList.remove("opening");
     document.body.dataset.app = key;
     for (const x of apps.values()) if (x.frame) x.frame.hidden = x.key !== key;
     host.hidden = false;
@@ -125,6 +129,8 @@
     if (m && apps.has(m[1])) {
       const route = m[2] ? "#" + m[2] : "";
       show(m[1], route, push);
+    } else if (start !== "floor" && !location.hash && apps.has(start)) {
+      show(start, "", false);                                  // the plain address: nothing to go back to before it
     } else if (current) {
       hide(push);
     }
@@ -236,13 +242,66 @@
       after = buttonOf(key); added.push(key);
     }
     if (!added.length) return;
-    phoneList();
-    if (!current && added.includes(/^#([a-z0-9-]+)/.exec(location.hash)?.[1])) fromAddress(false);     // the address was waiting for this page
+    arrange(); phoneList();
+    if (!current && added.includes(/^#([a-z0-9-]+)/.exec(location.hash)?.[1] || (location.hash ? "" : start))) fromAddress(false);     // the address was waiting for this page
+    switchSettings();
   }
 
-  fetch("/api/shell/apps", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : []))
-    .then((list) => {
+  // Settings > General > The apps at the top: their order, and what this address opens on
+  const opensPick = document.getElementById("opensOn"), orderList = document.getElementById("appOrder");
+  const buttons = () => [...seg.querySelectorAll("[data-mode]")], keyOf = (b) => b.dataset.mode.replace(/^app:/, "");
+  let order = [];
+  function arrange() {                                         // an app that isn't in the order yet goes last
+    const at = (b) => { const i = order.indexOf(keyOf(b)); return i < 0 ? 999 : i; };
+    if (order.length) seg.append(...buttons().sort((a, b) => at(a) - at(b)));
+  }
+  async function keep(body) {
+    try {
+      const r = await fetch("/api/shell/switch", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.ok ? await r.json() : null;
+    } catch (_) { return null; }
+  }
+  function switchSettings() {
+    const all = buttons();
+    opensPick.replaceChildren(...all.map((b) => new Option(b.textContent, keyOf(b))));
+    opensPick.value = start;
+    orderList.replaceChildren(...all.map((b, i) => {
+      const li = document.createElement("li"), name = document.createElement("span");
+      name.textContent = b.textContent;
+      li.append(name, ...[[-1, "↑", "Move left", i === 0], [1, "↓", "Move right", i === all.length - 1]].map(([by, sign, what, end]) => {
+        const k = document.createElement("button");
+        k.type = "button"; k.className = "btn"; k.textContent = sign; k.disabled = end; k.dataset.by = by; k.dataset.key = keyOf(b);
+        k.setAttribute("aria-label", `${what}: ${b.textContent}`);
+        return k;
+      }));
+      return li;
+    }));
+  }
+  orderList.addEventListener("click", async (e) => {
+    const k = e.target.closest("button");
+    if (!k) return;
+    const was = order, keys = buttons().map(keyOf), i = keys.indexOf(k.dataset.key), to = i + Number(k.dataset.by);
+    if (to < 0 || to >= keys.length) return;
+    [keys[i], keys[to]] = [keys[to], keys[i]];
+    const show1 = (o) => { order = o; arrange(); phoneList(); switchSettings(); };
+    show1(keys);
+    const again = orderList.querySelectorAll(`[data-key="${k.dataset.key}"]`);      // the keyboard stays on it
+    (again[Number(k.dataset.by) < 0 ? 0 : 1].disabled ? again[Number(k.dataset.by) < 0 ? 1 : 0] : again[Number(k.dataset.by) < 0 ? 0 : 1]).focus();
+    if (!await keep({ order: keys }) && order === keys) show1(was.length ? was : keys);
+  });
+  opensPick.addEventListener("change", async () => {
+    const o = await keep({ opens: opensPick.value });
+    if (o) start = o.opens;
+    opensPick.value = start;                                   // not saved: it shows what it was
+  });
+  // don't show the printers for a moment first
+  const opening = () => document.documentElement.classList.toggle("opening", !location.hash && start !== "floor" && !current);
+  const json = (path, none) => fetch(path, { cache: "no-store" }).then((r) => (r.ok ? r.json() : none)).catch(() => none);
+  const opens = json("/api/shell/switch", {}).then((o) => { start = o.opens || "floor"; order = o.order || []; document.getElementById("opensAt").textContent = o.address || "this address"; opening(); });
+
+  Promise.all([json("/api/shell/apps", []), opens])
+    .then(([list]) => {
+      if (!list.length) start = "floor";
       if (!list.length) { window.pfSettings?.route(); return; }                // no apps of your own: no switch, just PrintFloor
       const floorBtn = seg.querySelector('[data-mode="floor"]');
       floorBtn.textContent = "Floor"; floorBtn.title = "PrintFloor";
@@ -251,10 +310,12 @@
         else addApp(a);
       }
       seg.hidden = false;
-      phoneList();
+      arrange(); phoneList(); switchSettings();
+      document.getElementById("opensPart").hidden = false;
       window.pfFind?.start();                  // one search over all of them (find.js)
       fromAddress(false);
-      for (const a of [...apps.values()]) pagesOf(a);
+      return Promise.all([...apps.values()].map(pagesOf));
     })
-    .catch(() => { /* no apps */ });
+    .catch(() => { /* no apps */ })
+    .finally(() => document.documentElement.classList.remove("opening"));
 })();
