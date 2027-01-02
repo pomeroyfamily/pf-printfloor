@@ -194,7 +194,7 @@ def needs_confirmation(st: Optional[PrinterStatus]) -> Optional[str]:
     if st.busy_with:
         return f"It is busy ({st.busy_with}). Cutting power stops that."
     for t in st.temps:
-        if t.key.startswith(("nozzle", "extruder")) and (t.current or 0) > HOT_NOZZLE_C:
+        if t.key.startswith(("nozzle", "extruder", "tool")) and (t.current or 0) > HOT_NOZZLE_C:
             return f"The nozzle is still hot ({round(t.current)}°C). Without power the hotend fan stops, which can clog it."
     return None
 

@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.36.1
+
+- Printers with several toolheads: a hot nozzle on a parked head now holds off the automatic power cycle, and gives the warning before power is
+  cut, the same as the head in use.
+
 ## 0.36.0
 
 - **Sovol M1D.** Add it from Add printer > Sovol, by searching the network or by its IP address. State, progress, all seven nozzles (T0 to
