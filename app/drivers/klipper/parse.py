@@ -77,7 +77,7 @@ def _num(v) -> Optional[float]:
     return float(v) if isinstance(v, (int, float)) else None
 
 
-def temps(st: dict, sensors: list[str], chamber_sensor: Optional[str], active_tool: int) -> list[Temperature]:
+def temps(st: dict, sensors: list[str], chamber_sensor: Optional[str], active_tool: int, first_tool: int = 1) -> list[Temperature]:
     """Card order: Nozzle (active tool), Bed, Chamber; then every toolhead and other sensor."""
     def t(obj, key, label):
         s = st.get(obj) or {}
@@ -91,7 +91,7 @@ def temps(st: dict, sensors: list[str], chamber_sensor: Optional[str], active_to
     out = [t(active_obj, "nozzle", "Nozzle"), t("heater_bed", "bed", "Bed"),
            t(chamber, "chamber", "Chamber") if chamber else Temperature(key="chamber", label="Chamber")]
     if len(tools) > 1:
-        out += [t(n, f"tool{i}", f"T{i + 1} nozzle") for i, n in tools]
+        out += [t(n, f"tool{i}", f"T{i + first_tool} nozzle") for i, n in tools]
     used = {active_obj, "heater_bed", chamber} | {n for _, n in tools}
     for n in sensors:
         if n not in used:
@@ -148,6 +148,24 @@ def slicer_filament(meta: Optional[dict]) -> list[FilamentUnit]:
     return [FilamentUnit(id="slicer", kind="From slicer", slots=slots)] if slots else []
 
 
+def m1d_filament(st: dict, meta: Optional[dict], heads: int, active_tool: int) -> list[FilamentUnit]:
+    """Sovol M1D: its heads, with the material and color the sliced file gives each. The printer itself doesn't say what
+    is loaded. The screen can send a color to another head: save_variables map_nozzles, one digit per tool in the file."""
+    sliced = (slicer_filament(meta) or [FilamentUnit(id="", kind="", slots=[])])[0].slots
+    saved = (st.get("save_variables") or {}).get("variables") or {}
+    order = str(saved.get("map_nozzles") or "") if saved.get("map_nozzles_enabled") in (True, 1, "true", "True") else ""
+    goes = {}
+    for i, s in enumerate(sliced):
+        head = int(order[i]) if i < len(order) and order[i].isdigit() else i
+        goes.setdefault(head, s)
+    slots = []
+    for i in range(heads):
+        s = goes.get(i)
+        slots.append(FilamentSlot(index=i, source="toolhead", present=s is not None, active=s is not None and i == active_tool,
+                                  material=s.material if s else None, color_hex=s.color_hex if s else None))
+    return [FilamentUnit(id="toolheads", kind="Toolheads", slots=slots)] if slots else []
+
+
 def remaining(progress: Optional[float], duration: Optional[float], estimate: Optional[float]) -> Optional[float]:
     """Blend slicer estimate (trusted early) with file-progress extrapolation (trusted late)."""
     if progress is None or progress <= 0:
@@ -163,7 +181,7 @@ def remaining(progress: Optional[float], duration: Optional[float], estimate: Op
 
 def to_status(printer_id: str, st: dict, *, objects: list[str], sensors: list[str],
               meta: Optional[dict], chamber_sensor: Optional[str], u1: bool,
-              firmware: Optional[str], now: Optional[datetime] = None) -> PrinterStatus:
+              firmware: Optional[str], now: Optional[datetime] = None, heads: int = 0, first_tool: int = 1) -> PrinterStatus:
     now = now or datetime.now(timezone.utc)
     ps = st.get("print_stats") or {}
     wh = st.get("webhooks") or {}
@@ -209,7 +227,9 @@ def to_status(printer_id: str, st: dict, *, objects: list[str], sensors: list[st
                   eta=now + timedelta(seconds=rem) if rem is not None and state == JobState.PRINTING else None,
                   layer=info.get("current_layer"), total_layers=total)
 
-    filament = u1_filament(st, active_tool, job_active) if u1 else slicer_filament(meta if job_active else None)
+    sliced = meta if job_active else None
+    filament = u1_filament(st, active_tool, job_active) if u1 else m1d_filament(st, sliced, heads, active_tool) if heads \
+        else slicer_filament(sliced)
     return PrinterStatus(printer_id=printer_id, connection=ConnState.ONLINE, state=state, job=job,
-                         temps=temps(st, sensors, chamber_sensor, active_tool), fans=fans(st, objects),
+                         temps=temps(st, sensors, chamber_sensor, active_tool, first_tool), fans=fans(st, objects),
                          filament=filament, errors=errors, firmware=firmware, updated_at=now, reason=reason)

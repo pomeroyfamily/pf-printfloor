@@ -53,6 +53,8 @@ class FakeMoonraker:
                 if path == "/server/files/list":
                     return self._json({"result": [{"path": "cube.gcode", "modified": 2, "size": 10},
                                                   {"path": "notes.txt", "modified": 3, "size": 1}]})
+                if path == "/server/webcams/list" and "webcams" in fx:
+                    return self._json({"result": {"webcams": fx["webcams"]}})
                 if path == "/server/info":
                     return self._json({"result": fx["server_info"]})
                 if path == "/printer/info":

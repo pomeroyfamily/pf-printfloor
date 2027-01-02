@@ -58,6 +58,8 @@ class KlipperPrinter(PrinterBase):
     default_ports: ClassVar[tuple[int, ...]] = (80, 7125)
     chamber_sensor: ClassVar[Optional[str]] = None
     u1_filament: ClassVar[bool] = False
+    heads: ClassVar[int] = 0                   # toolheads shown as filament slots (0: none, or read from the printer)
+    first_tool: ClassVar[int] = 1              # what the printer itself calls its first toolhead: T1 or T0
     remote_screen: ClassVar[bool] = False      # look for the extended firmware's Remote Screen (/screen/)
     screen_port: ClassVar[int] = 80            # nginx, even when Moonraker is set to 7125
 
@@ -118,7 +120,7 @@ class KlipperPrinter(PrinterBase):
 
     def _query_path(self, static: dict) -> str:
         wanted = ["print_stats", "virtual_sdcard", "toolhead", "webhooks", "gcode_move"]
-        wanted += [o for o in ("print_task_config",) if o in static["objects"]]
+        wanted += [o for o in ("print_task_config", "save_variables") if o in static["objects"]]
         wanted += static["sensors"] + parse.fan_objects(static["objects"])
         return "/printer/objects/query?" + "&".join(quote(o).replace("/", "%2F")
                                                     for o in dict.fromkeys(wanted))
@@ -173,7 +175,7 @@ class KlipperPrinter(PrinterBase):
             raise DriverError(f"unexpected Moonraker reply ({type(e).__name__}: {e})") from e
         status = parse.to_status(self.config.id, st, objects=static["objects"], sensors=static["sensors"],
                                  meta=meta, chamber_sensor=self.chamber_sensor, u1=self.u1_filament,
-                                 firmware=static["firmware"])
+                                 firmware=static["firmware"], heads=self.heads, first_tool=self.first_tool)
         self._printer_stopped(st, status)
         status.device_name = static.get("name") or self._fallback_name(static)
         status.booted_at = self._booted_at
@@ -223,7 +225,7 @@ class KlipperPrinter(PrinterBase):
         i = parse.tool_index(name)
         if i is not None:
             return "Nozzle" if i == 0 and len([h for h in (self._static or {}).get("heaters", [])
-                                               if parse.tool_index(h) is not None]) <= 1 else f"T{i + 1} nozzle"
+                                               if parse.tool_index(h) is not None]) <= 1 else f"T{i + self.first_tool} nozzle"
         if name == "heater_bed":
             return "Bed"
         return name.split(" ", 1)[-1].replace("_", " ").capitalize()
@@ -249,7 +251,7 @@ class KlipperPrinter(PrinterBase):
                 name, t = str(a.get("heater")), int(a.get("target"))
                 if name not in (self._static or {}).get("heaters", []):
                     raise ValueError("unknown heater")
-                if not 0 <= t <= (130 if name == "heater_bed" else 320):
+                if not 0 <= t <= (130 if name == "heater_bed" else 320 if parse.tool_index(name) is not None else 100):   # else: a chamber
                     raise ValueError("temperature out of range")
                 g = f"SET_HEATER_TEMPERATURE HEATER={name.split(' ', 1)[-1]} TARGET={t}"
             elif action == "fan":
@@ -424,6 +426,22 @@ class SnapmakerU1(KlipperPrinter):
 
     def _fallback_name(self, static: dict) -> Optional[str]:
         return None                     # every U1 reports hostname "lava": not a useful name
+
+
+@register
+class SovolM1D(KlipperPrinter):
+    """Sovol M1D (2026): IDEX with one fixed head (T0) and a changer for six more (T1-T6). Sovol's own Klipper and Moonraker.
+    Written before one was here, from what owners and Sovol publish: check it on the real printer."""
+    driver_key = "sovol.m1d"
+    maker = "Sovol"
+    model_name = "M1D"
+    heads = 7
+    first_tool = 0
+
+
+def looks_like_m1d(klipper_path: Any, heaters: list) -> bool:
+    """Sovol's firmware lives in /home/sovol; of its printers only the M1D has more than two heads."""
+    return "/sovol/" in str(klipper_path or "") and sum(parse.tool_index(h) is not None for h in heaters) > 2
 
 
 @register

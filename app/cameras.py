@@ -4,6 +4,7 @@ Sources (measured on real printers 2026-10-30, docs/SPEC.md "Camera probe result
   * Bambu P1/A1   - TLS :6000, 80-byte auth (bblp + access code), 16-byte header + JPEG.        ~0.5 fps idle A1
   * Snapmaker U1  - extended firmware: /webcam/snapshot.jpg (no wake).
                     stock: Moonraker JSON-RPC camera.start_monitor every 5 s + /server/files/camera/monitor.jpg. ~3 fps 1080p
+  * Sovol M1D     - the webcam in Moonraker's list (MJPEG stream through the printer's web server).
   * Elegoo CC     - SDCP Cmd 386 {"Enable":1} -> VideoUrl (MJPEG :3031); {"Enable":0} when the last viewer leaves. 9.5 fps
   * External URL  - any MJPEG stream or JPEG snapshot URL (per printer setting `camera_url`), overrides built-in.
   * Bambu X1C     - RTSPS :322 H.264 (needs "LAN Mode Liveview" on the printer), decoded here with PyAV and
@@ -343,6 +344,45 @@ class U1Auto(Source):
         self.inner.run(emit, stop)
 
 
+class MoonrakerWebcam(Source):
+    """The webcam the printer's own page shows: Moonraker knows its addresses, and the web server beside it serves them."""
+    label = "printer camera"
+
+    def _first(self) -> dict:
+        ports = [int(self.cfg.settings["port"])] if self.cfg.settings.get("port") else [80, 7125]
+        last: Exception = CameraUnavailable("the printer doesn't answer")
+        for port in ports:
+            try:
+                with urllib.request.urlopen(f"http://{self.cfg.host}:{port}/server/webcams/list", timeout=6) as r:
+                    cams = json.loads(r.read(1_000_000))["result"]["webcams"]
+            except Exception as e:  # noqa: BLE001
+                last = e
+                continue
+            cam = next((c for c in cams if c.get("enabled", True) and (c.get("stream_url") or c.get("snapshot_url"))), None)
+            if not cam:
+                raise CameraUnavailable("the printer has no camera set up")
+            return cam
+        raise last
+
+    def _address(self, url: str) -> Optional[str]:
+        """Only ever this printer: a list that names another machine isn't followed."""
+        p = urllib.parse.urlsplit(url or "")
+        if not url or p.scheme not in ("", "http") or (p.hostname and p.hostname not in (self.cfg.host, "localhost", "127.0.0.1")):
+            return None
+        port = p.port or int(self.cfg.settings.get("camera_port") or 80)
+        return f"http://{self.cfg.host}:{port}/{p.path.lstrip('/')}" + (f"?{p.query}" if p.query else "")
+
+    def run(self, emit, stop):
+        cam = self._first()
+        stream, snap = self._address(cam.get("stream_url")), self._address(cam.get("snapshot_url"))
+        if stream and str(cam.get("service") or "").startswith("mjpegstreamer"):
+            MjpegUrl(self.cfg, stream).run(emit, stop)
+        elif snap:
+            SnapshotUrl(self.cfg, snap).run(emit, stop)
+        else:
+            raise CameraUnavailable("the dashboard can't show this kind of camera stream")
+
+
 RTSP_FPS = 10            # X1C: frames a second we pass on (the printer sends more; the rest are decoded and dropped)
 RTSP_JPEG_Q = 5          # MJPEG quantizer (2 best .. 31 worst)
 
@@ -508,6 +548,8 @@ def source_for(cfg: PrinterConfig) -> Optional[Source]:
         return BambuRtsps(cfg)
     if d == "snapmaker.u1":
         return U1Auto(cfg)
+    if d == "sovol.m1d":
+        return MoonrakerWebcam(cfg)
     if d.startswith("elegoo.") and cfg.serial:
         return CentauriCmd386(cfg)
     if d in ("anycubic.kobra_s1", "anycubic.kobra_s1_max", "anycubic.other_kobra") \

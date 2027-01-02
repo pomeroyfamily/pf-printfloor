@@ -677,7 +677,7 @@ class Manager:
     # ------------------------------------------------------------------ network scan (U1 / Klipper)
     def mark_network(self, found: list[dict]) -> list[dict[str, Any]]:
         """Scan results + which are already added (serial first, then IP)."""
-        mine = [c for c in self.store.list() if c.driver in ("snapmaker.u1", "klipper.generic", "elegoo.cc1")]
+        mine = [c for c in self.store.list() if c.driver in ("snapmaker.u1", "klipper.generic", "sovol.m1d", "elegoo.cc1")]
         out = []
         for r in found:
             same = [c for c in mine if c.driver.split(".")[0] == (r.get("driver") or "").split(".")[0]]

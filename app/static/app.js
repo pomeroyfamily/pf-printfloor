@@ -2521,6 +2521,9 @@ const HOW = {
   "Elegoo": [
     ["network", "Find on my network", "Lists the Elegoo printers on your network. No sign-in needed."],
     ["manual", "Enter it myself", "Type the printer's IP address."]],
+  "Sovol": [
+    ["network", "Find on my network", "Lists the M1Ds on your network. No sign-in needed."],
+    ["manual", "Enter it myself", "Type the printer's IP address."]],
   "Klipper (generic)": [
     ["network", "Find on my network", "Lists Klipper printers (Moonraker) on your network."],
     ["manual", "Enter it myself", "Type the printer's IP address."]],
@@ -2563,6 +2566,7 @@ const net = { phase: "idle", snap: null, timer: null, unchecked: new Set() };
 const NET = {
   "Snapmaker": { what: "U1s", match: (p) => p.driver === "snapmaker.u1" },
   "Elegoo": { what: "Elegoo printers", match: (p) => (p.driver || "").startsWith("elegoo.") },
+  "Sovol": { what: "Sovol M1Ds", match: (p) => p.driver === "sovol.m1d" },
   "Klipper (generic)": { what: "Klipper printers", match: (p) => p.driver === "klipper.generic" },
   "Anycubic": { what: "Anycubic printers", match: (p) => (p.driver || "").startsWith("anycubic.") },
 };
@@ -2742,7 +2746,7 @@ async function submitAccountImport() {
 // Printer notes page per driver family (cameras, quirks, what each printer can report)
 const DOCS = "https://github.com/pomeroyfamily/pf-printfloor/blob/main/docs/printers/";
 const PRINTER_DOCS = { bambu: "bambu-lab.md", snapmaker: "snapmaker-u1.md", elegoo: "elegoo-centauri-carbon.md",
-                       klipper: "klipper.md" };
+                       klipper: "klipper.md", sovol: "sovol-m1d.md" };
 function printerDocs(driver) {
   const f = PRINTER_DOCS[(driver || "").split(".")[0]];
   return f ? DOCS + f : null;

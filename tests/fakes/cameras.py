@@ -91,7 +91,7 @@ class FakeHttpCameras:
 
             def do_GET(self):
                 path = self.path.split("?")[0]
-                if path == "/mjpeg" or path == "/video":
+                if path in ("/mjpeg", "/video", "/webcam/"):
                     outer.mjpeg_clients += 1
                     self.send_response(200)
                     self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=--foo")
