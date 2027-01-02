@@ -9,4 +9,4 @@ local network.
 - **Name:** "Use the printer's name" follows Moonraker's device name, or the host name.
 - **Uptime:** real uptime from Moonraker, read every 5 minutes.
 
-The Snapmaker U1 has its own driver: [snapmaker-u1.md](snapmaker-u1.md).
+The Snapmaker U1 and the Sovol M1D have their own drivers: [snapmaker-u1.md](snapmaker-u1.md), [sovol-m1d.md](sovol-m1d.md).

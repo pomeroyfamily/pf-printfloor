@@ -160,7 +160,14 @@ def probe_host(ip: str, port: int = 80, connect_timeout: float = 0.6) -> Optiona
         if "moonraker_version" in info or "klippy_state" in info:
             name = None
             try:
-                name = _get_json(base + "/printer/info", 2)["result"].get("hostname")
+                about = _get_json(base + "/printer/info", 2)["result"]
+                name = about.get("hostname")
+                if "/sovol/" in str(about.get("klipper_path")):
+                    from ..drivers.klipper import looks_like_m1d
+                    heaters = _get_json(base + "/printer/objects/query?heaters", 2)["result"]["status"]["heaters"]["available_heaters"]
+                    if looks_like_m1d(about.get("klipper_path"), heaters):
+                        return {"name": name, "host": ip, "port": port, "serial": None, "firmware": None, "model": "Sovol M1D",
+                                "driver": "sovol.m1d", "how": "http"}
             except Exception:  # noqa: BLE001
                 pass
             return {"name": name, "host": ip, "port": port, "serial": None, "firmware": info.get("moonraker_version"),

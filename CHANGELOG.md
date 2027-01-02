@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Updating: see [Updating](README.md#updating) in the README.
 
+## 0.36.0
+
+- **Sovol M1D.** Add it from Add printer > Sovol, by searching the network or by its IP address. State, progress, all seven nozzles (T0 to
+  T6, as the printer numbers them), bed, chamber, camera, pause / resume / stop. Each head shows the color and material the sliced file gives it.
+  Written from what Sovol and owners publish; not tried on a real one yet.
+- Klipper: a chamber heater can't be set above 100 °C from here.
+
 ## 0.35.1
 
 - The order of the apps at the top is followed on wide screens too: PrintFloor always came first there, whatever you chose.
