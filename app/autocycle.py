@@ -80,7 +80,7 @@ def blocked_by(st: Optional[PrinterStatus]) -> Optional[str]:
     if st.busy_with:
         return st.busy_with
     for t in st.temps:
-        if t.key.startswith(("nozzle", "extruder")) and (t.current or 0) > HOT_NOZZLE_C:
+        if t.key.startswith(("nozzle", "extruder", "tool")) and (t.current or 0) > HOT_NOZZLE_C:
             return "nozzle still hot"
     return None
 
@@ -259,7 +259,7 @@ class AutoCycle:
             if self._last_start and (self.now() - self._last_start).total_seconds() < STAGGER_S:
                 continue
             self._last_start = self.now()
-            asyncio.create_task(self.cycle(cfg))
+            self._cycle = asyncio.create_task(self.cycle(cfg))      # kept: a task nobody holds can be dropped halfway, plug off
         if changed:
             self.on_change()
 
